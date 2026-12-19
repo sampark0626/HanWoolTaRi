@@ -1,0 +1,327 @@
+// 경기 기록 규칙 — 입출력 없이 값만 다룬다 (draft.js와 같은 방식).
+//
+//   경기(match) 한 건 = 한 문서:
+//     { id, date:'YYYY-MM-DD', label:1, kind:'scrimmage'|'opponent', opponent, names:[A,B],
+//       duration:25, lineup:[...], events:[...], video:{url,title,at}|null, note, score:null|[a,b] }
+//
+//   kind
+//     scrimmage  청백전 — 팀 0·1 모두 한울타리 회원. 두 팀 다 라인업·득점자가 있다.
+//     opponent   다른 팀과 경기 — 팀 0이 한울타리, 팀 1은 상대. 라인업·득점자는 팀 0만.
+//
+//   lineup 한 줄 = 한 번 들어가 뛴 구간 (교체로 두 번 들어가면 두 줄)
+//     { member, team, pos, in:0, out:null }   in/out은 경기 시작부터의 분. out이 null이면 끝까지.
+//
+//   events 한 줄 = 골 하나
+//     { id, team, scorer|null, assist|null, minute|null, og:false }
+//     team은 **점수를 얻은 팀**. og(자책골)이면 scorer는 상대 팀 선수이고 득점 기록에 넣지 않는다.
+//
+//   점수는 골 기록을 세서 낸다. 골을 다 적지 못한 날을 위해 score를 직접 넣을 수도 있다 — 넣으면 그게 이긴다.
+//
+//   **출전시간**: 라인업에 있는데 교체 기록이 없으면 경기 시간 전체를 뛴 것으로 친다 (총무 확인 2026-12-19 설계안).
+
+const KINDS = ['scrimmage', 'opponent'];
+const KIND_LABEL = { scrimmage: '청백전', opponent: '상대팀 경기' };
+const POS_IDS = ['GK', 'CB', 'SB', 'DM', 'CM', 'AM', 'WG', 'ST'];
+const DURATION_DEFAULT = 25;
+const DURATION_MAX = 120;
+const LINEUP_MAX = 80;
+const EVENTS_MAX = 60;
+const OPP_MAX = 30;
+
+class MatchError extends Error {
+  constructor(message, status = 400) { super(message); this.status = status; }
+}
+const fail = (msg, status) => { throw new MatchError(msg, status); };
+
+const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + 'T00:00:00Z'));
+const clean = (s, max) => String(s == null ? '' : s).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max);
+const intOrNull = v => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.round(n) : NaN;
+};
+
+// 경기 문서의 기본값.
+function blank(meta = {}) {
+  return {
+    date: meta.date || null,
+    label: meta.label || 1,
+    kind: meta.kind || 'scrimmage',
+    opponent: '',
+    names: ['A팀', 'B팀'],
+    duration: DURATION_DEFAULT,
+    lineup: [],
+    events: [],
+    video: null,
+    note: '',
+    score: null,
+  };
+}
+
+// 경기 정보(날짜·번호·종류·상대·시간·팀 이름·메모·직접 넣은 점수)를 고친다. m을 직접 바꾼다.
+function setMeta(m, f) {
+  if ('date' in f) { if (!isDate(f.date)) fail('날짜를 YYYY-MM-DD로 적어 주세요.'); m.date = f.date; }
+  if ('label' in f) {
+    const n = intOrNull(f.label);
+    if (!Number.isInteger(n) || n < 1 || n > 20) fail('경기 번호는 1~20 사이로 적어 주세요.');
+    m.label = n;
+  }
+  if ('kind' in f) {
+    if (!KINDS.includes(f.kind)) fail('경기 종류는 청백전이나 상대팀 경기 중에서 고르세요.');
+    m.kind = f.kind;
+  }
+  if ('opponent' in f) m.opponent = clean(f.opponent, OPP_MAX);
+  if ('names' in f) {
+    if (!Array.isArray(f.names) || f.names.length !== 2) fail('팀 이름은 두 개입니다.');
+    m.names = f.names.map((s, i) => clean(s, 12) || (i ? 'B팀' : 'A팀'));
+  }
+  if ('duration' in f) {
+    const n = intOrNull(f.duration);
+    if (!Number.isInteger(n) || n < 1 || n > DURATION_MAX) fail(`경기 시간은 1~${DURATION_MAX}분으로 적어 주세요.`);
+    m.duration = n;
+  }
+  if ('note' in f) m.note = clean(f.note, 300);
+  if ('score' in f) {
+    if (f.score === null) m.score = null;
+    else {
+      if (!Array.isArray(f.score) || f.score.length !== 2) fail('점수는 두 숫자입니다.');
+      const s = f.score.map(intOrNull);
+      if (s.some(x => !Number.isInteger(x) || x < 0 || x > 50)) fail('점수가 맞지 않습니다.');
+      m.score = s;
+    }
+  }
+  if (m.kind === 'opponent' && 'kind' in f) {
+    // 상대팀 경기로 바꾸면 팀 1(상대) 라인업은 뜻이 없다.
+    m.lineup = m.lineup.filter(r => r.team === 0);
+    m.events.forEach(e => { if (e.team === 1 && !e.og) { e.scorer = null; e.assist = null; } });
+  }
+  return m;
+}
+
+// 팀 이름 (상대팀 경기의 팀 1은 상대 이름).
+const teamName = (m, t) => (m.kind === 'opponent'
+  ? (t ? (m.opponent || '상대팀') : '한울타리')
+  : (m.names && m.names[t]) || (t ? 'B팀' : 'A팀'));
+
+// 회원 이름이 들어갈 수 있는 팀인가 (상대팀 경기의 팀 1에는 회원이 없다).
+const memberTeam = (m, t) => t === 0 || (t === 1 && m.kind === 'scrimmage');
+
+// 라인업 통째로 바꾸기. roster는 Set 또는 배열.
+function setLineup(m, rows, roster) {
+  if (!Array.isArray(rows)) fail('라인업 형식이 맞지 않습니다.');
+  if (rows.length > LINEUP_MAX) fail('라인업 줄이 너무 많습니다.');
+  const known = roster instanceof Set ? roster : new Set(roster);
+  const out = [];
+  for (const r of rows) {
+    const member = String((r && r.member) || '');
+    if (!known.has(member)) fail(`명부에 없는 이름입니다: ${member || '(빈칸)'}`);
+    const team = r.team === 1 ? 1 : 0;
+    if (!memberTeam(m, team)) fail('상대팀 경기에는 한울타리 선수만 라인업에 넣습니다.');
+    const pos = r.pos ? String(r.pos) : null;
+    if (pos && !POS_IDS.includes(pos)) fail(`포지션이 맞지 않습니다: ${pos}`);
+    const tin = intOrNull(r.in), tout = intOrNull(r.out);
+    const a = tin === null ? 0 : tin;
+    if (!Number.isInteger(a) || a < 0 || a > DURATION_MAX) fail(`${member}: 들어간 분이 맞지 않습니다.`);
+    if (tout !== null && (!Number.isInteger(tout) || tout < 0 || tout > DURATION_MAX)) fail(`${member}: 나온 분이 맞지 않습니다.`);
+    if (tout !== null && tout <= a) fail(`${member}: 나온 분이 들어간 분보다 뒤여야 합니다.`);
+    out.push({ member, team, pos, in: a, out: tout });
+  }
+  // 한 사람이 같은 시간에 두 번 뛸 수는 없다 (두 팀에 동시에 있는 것도 막는다).
+  const by = new Map();
+  for (const r of out) {
+    const list = by.get(r.member) || [];
+    for (const o of list) {
+      const e1 = r.out === null ? Infinity : r.out, e2 = o.out === null ? Infinity : o.out;
+      if (r.in < e2 && o.in < e1) fail(`${r.member}: 뛴 시간이 겹칩니다. 교체로 다시 들어갔다면 나온 분을 적어 주세요.`);
+    }
+    list.push(r); by.set(r.member, list);
+  }
+  m.lineup = out;
+  return m;
+}
+
+// 골 하나를 검사해 정리한다. 새 골이면 id를 붙인다.
+function cleanEvent(m, e, roster, id) {
+  const known = roster instanceof Set ? roster : new Set(roster);
+  const team = e.team === 1 ? 1 : 0;
+  const og = !!e.og;
+  const minute = intOrNull(e.minute);
+  if (minute !== null && (!Number.isInteger(minute) || minute < 0 || minute > DURATION_MAX)) fail('골 넣은 분이 맞지 않습니다.');
+  // 득점자가 속한 팀: 보통은 점수를 얻은 팀, 자책골이면 반대 팀.
+  const scorerTeam = og ? 1 - team : team;
+  let scorer = e.scorer ? String(e.scorer) : null;
+  let assist = e.assist ? String(e.assist) : null;
+  if (!memberTeam(m, scorerTeam)) scorer = null;          // 상대팀 선수 이름은 적지 않는다
+  if (!memberTeam(m, team) || og) assist = null;          // 자책골·상대 골에는 도움이 없다
+  if (scorer && !known.has(scorer)) fail(`명부에 없는 이름입니다: ${scorer}`);
+  if (assist && !known.has(assist)) fail(`명부에 없는 이름입니다: ${assist}`);
+  if (scorer && assist && scorer === assist) fail('득점자와 도움이 같은 사람입니다.');
+  return { id, team, scorer, assist, minute, og };
+}
+
+function addEvent(m, e, roster) {
+  if (m.events.length >= EVENTS_MAX) fail('골 기록이 너무 많습니다.');
+  const id = (m.events.reduce((a, x) => Math.max(a, x.id || 0), 0)) + 1;
+  m.events.push(cleanEvent(m, e, roster, id));
+  sortEvents(m);
+  return m;
+}
+function editEvent(m, id, e, roster) {
+  const i = m.events.findIndex(x => x.id === id);
+  if (i < 0) fail('그 골 기록이 없습니다.', 404);
+  m.events[i] = cleanEvent(m, e, roster, id);
+  sortEvents(m);
+  return m;
+}
+function delEvent(m, id) {
+  const n = m.events.length;
+  m.events = m.events.filter(x => x.id !== id);
+  if (m.events.length === n) fail('그 골 기록이 없습니다.', 404);
+  return m;
+}
+// 분이 있는 골은 분 순서, 없는 골은 적은 순서대로 뒤에.
+function sortEvents(m) {
+  m.events.sort((a, b) => (a.minute ?? Infinity) - (b.minute ?? Infinity) || a.id - b.id);
+}
+
+// HLEditor가 보낸 영상 링크. YouTube 주소만 받는다.
+function cleanVideo(v) {
+  const url = String((v && v.url) || '').trim();
+  if (!/^https:\/\/(youtu\.be\/|(www\.|m\.)?youtube\.com\/)[\w\-?=&/.%]+$/.test(url)) fail('YouTube 주소가 아닙니다.');
+  return { url, title: clean(v.title, 80) || null, at: new Date().toISOString() };
+}
+
+// ---------- 계산 ----------
+
+const scoreFromEvents = m => {
+  const s = [0, 0];
+  for (const e of m.events) s[e.team] += 1;
+  return s;
+};
+const scoreOf = m => (Array.isArray(m.score) ? m.score.slice() : scoreFromEvents(m));
+
+// 라인업 한 줄의 출전시간(분).
+function stintMinutes(m, r) {
+  const end = r.out === null || r.out === undefined ? m.duration : Math.min(r.out, m.duration);
+  return Math.max(0, end - Math.min(r.in || 0, m.duration));
+}
+
+// 경기 결과(회원 쪽에서 본): 'W'|'D'|'L'. 상대팀 경기는 팀 0 기준, 청백전은 그 회원 팀 기준.
+function resultFor(m, team) {
+  const s = scoreOf(m);
+  if (s[team] > s[1 - team]) return 'W';
+  if (s[team] < s[1 - team]) return 'L';
+  return 'D';
+}
+
+// 경기 목록을 걸러 낸다. f: {year, month:'YYYY-MM', kind}
+function filterMatches(matches, f = {}) {
+  return matches.filter(m => {
+    if (!m.date) return false;
+    if (f.year && m.date.slice(0, 4) !== String(f.year)) return false;
+    if (f.month && m.date.slice(0, 7) !== f.month) return false;
+    if (f.kind && m.kind !== f.kind) return false;
+    return true;
+  });
+}
+
+// 회원별 기록. 출전(경기 수)·출전시간·골·도움·자책골·승무패.
+function playerStats(matches, f = {}) {
+  const rows = new Map();
+  const row = n => {
+    if (!rows.has(n)) rows.set(n, { member: n, apps: 0, minutes: 0, goals: 0, assists: 0, og: 0, w: 0, d: 0, l: 0, pos: {} });
+    return rows.get(n);
+  };
+  for (const m of filterMatches(matches, f)) {
+    const seen = new Map();                      // 이 경기에서 회원 → 팀
+    for (const r of m.lineup) {
+      const x = row(r.member);
+      x.minutes += stintMinutes(m, r);
+      if (r.pos) x.pos[r.pos] = (x.pos[r.pos] || 0) + 1;
+      if (!seen.has(r.member)) seen.set(r.member, r.team);
+    }
+    for (const [n, team] of seen) {
+      const x = row(n);
+      x.apps += 1;
+      x[resultFor(m, team).toLowerCase()] += 1;
+    }
+    for (const e of m.events) {
+      if (e.scorer) { if (e.og) row(e.scorer).og += 1; else row(e.scorer).goals += 1; }
+      if (e.assist) row(e.assist).assists += 1;
+    }
+  }
+  return [...rows.values()].map(x => ({
+    ...x,
+    points: x.goals + x.assists,
+    mainPos: Object.entries(x.pos).sort((a, b) => b[1] - a[1])[0]?.[0] || null,
+  })).sort((a, b) => b.points - a.points || b.goals - a.goals || b.minutes - a.minutes
+    || a.member.localeCompare(b.member, 'ko'));
+}
+
+// 한 회원이 뛴 경기 목록 (개인 기록 화면).
+function playerGames(matches, member) {
+  const out = [];
+  for (const m of matches) {
+    const stints = m.lineup.filter(r => r.member === member);
+    const goals = m.events.filter(e => e.scorer === member && !e.og).length;
+    const assists = m.events.filter(e => e.assist === member).length;
+    if (!stints.length && !goals && !assists) continue;
+    const team = stints.length ? stints[0].team : 0;
+    out.push({
+      id: m.id, date: m.date, label: m.label, kind: m.kind,
+      title: matchTitle(m), score: scoreOf(m), team,
+      result: stints.length ? resultFor(m, team) : null,
+      minutes: stints.reduce((a, r) => a + stintMinutes(m, r), 0),
+      pos: stints.map(r => r.pos).filter(Boolean),
+      goals, assists, video: m.video ? m.video.url : null,
+    });
+  }
+  return out.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.label - a.label);
+}
+
+// 화면 제목: "12/14 1경기 · 청백전" / "12/14 2경기 · vs 성수FC"
+function matchTitle(m) {
+  const d = m.date ? `${+m.date.slice(5, 7)}/${+m.date.slice(8, 10)}` : '날짜 미정';
+  const what = m.kind === 'opponent' ? `vs ${m.opponent || '상대팀'}` : '청백전';
+  return `${d} ${m.label}경기 · ${what}`;
+}
+
+// 포메이션 보드의 팀·자리를 청백전 라인업으로 옮긴다.
+//   board: draft.js 상태, core: public/core.js (FORMATION_BY_ID·SLOT_TO_POS)
+//   필드에 놓인 말은 가장 가까운 슬롯(0.1 안)의 포지션으로 선발, 벤치 선수는 bench로 따로 돌려준다
+//   (뛰었는지 모르니 라인업에 바로 넣지 않는다). 감독이 말을 하나도 안 놓았으면 팀원 전부를 선발로 본다.
+const NEAR = 0.1;
+function lineupFromBoard(board, roster, core) {
+  const known = roster instanceof Set ? roster : new Set(roster);
+  const rows = [], bench = [];
+  [0, 1].forEach(t => {
+    const fm = (board.formation || [])[t] || {};
+    const pieces = fm.pieces || {};
+    const slots = ((core.FORMATION_BY_ID || {})[fm.id] || { slots: [] }).slots;
+    const anyPlaced = Object.keys(pieces).length > 0;
+    for (const n of (board.teams || [])[t] || []) {
+      if (!known.has(n)) continue;
+      const pc = pieces[n];
+      if (!pc) {
+        if (anyPlaced) bench.push({ member: n, team: t });
+        else rows.push({ member: n, team: t, pos: null, in: 0, out: null });
+        continue;
+      }
+      let best = null, bd = NEAR;
+      for (const s of slots) {
+        const d = Math.hypot(s.x - pc.x, s.y - pc.y);
+        if (d < bd) { bd = d; best = s; }
+      }
+      const pos = best ? (core.SLOT_TO_POS[best.role] || null) : null;
+      rows.push({ member: n, team: t, pos, in: 0, out: null });
+    }
+  });
+  return { rows, bench, names: (board.names || ['A팀', 'B팀']).slice(0, 2) };
+}
+
+module.exports = {
+  KINDS, KIND_LABEL, POS_IDS, DURATION_DEFAULT, MatchError,
+  isDate, blank, setMeta, setLineup, addEvent, editEvent, delEvent, cleanVideo,
+  teamName, memberTeam, scoreOf, scoreFromEvents, stintMinutes, resultFor,
+  filterMatches, playerStats, playerGames, matchTitle, lineupFromBoard,
+};

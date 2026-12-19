@@ -431,15 +431,36 @@ try {
 
 // ---------- 자체전 포메이션 보드 (/board.html) ----------
 // 투표와 한 서버에 있지만 따로 돈다. 보드가 시작에 실패해도 투표는 계속 받는다.
+// 보드 저장소는 경기 기록도 읽는다(감독 = 기록원, 보드 팀을 라인업으로 가져오기). 한 번만 만든다.
+let boardStore = null;
+try { boardStore = require('./board-store')(pgPool); }
+catch (e) { console.error('[보드] 저장소 준비 실패:', e); }
 try {
   require('./board-routes')(app, {
-    store: require('./board-store')(pgPool),
+    store: boardStore,
     ROSTER, ROSTER_VIEW, LABELS, DORMANT, AGE, AUTH, NEED_CODE,
     codeOk, guard, tooMany, noteFail, fails,
     IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
   });
 } catch (e) {
   console.error('[보드] 시작 실패 — 투표는 그대로 동작합니다:', e);
+}
+
+// ---------- 경기 기록 (/matches.html) ----------
+// 경기마다 라인업·골·도움을 적고, 모아서 출전시간·개인 기록을 본다. HLEditor가 하이라이트 링크를 붙인다.
+// 따로 돈다. 여기서 시작에 실패해도 투표·보드·등번호는 그대로 돈다.
+try {
+  require('./match-routes')(app, {
+    store: require('./match-store')(pgPool),
+    settings: { get: k => store.get(k), set: (k, v) => store.set(k, v) },
+    boardStore,
+    ROSTER, ROSTER_VIEW, LABELS, AUTH, NEED_CODE,
+    codeOk, guard, tooMany, noteFail, fails,
+    IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
+    HL_KEY: process.env.HL_KEY || '',
+  });
+} catch (e) {
+  console.error('[경기] 시작 실패 — 투표·보드·등번호는 그대로 동작합니다:', e);
 }
 
 const PORT = process.env.PORT || 3000;

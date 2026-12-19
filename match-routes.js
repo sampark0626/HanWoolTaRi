@@ -1,0 +1,288 @@
+// 경기 기록 API.  /api/matches/*  /api/match-stats/*
+//
+//   누가 무엇을 하나
+//     누구나(링크를 아는 사람)   경기 목록·경기 상세·개인 기록·순위 보기
+//     기록원                     경기 만들기, 경기 정보·라인업·골 기록 고치기
+//                                = 총무가 지정한 기록원 + 지금 자체전 보드의 감독·위임받은 분
+//                                (이름 + 전화 뒷 4자리. 틀리면 막는다 — 감독 확인과 같다)
+//     총무(열쇠, ?key=)          위 전부 + 경기 지우기 + 기록원 지정
+//     HLEditor(헤더 x-hl-key)    하이라이트 영상 링크 붙이기: POST /api/matches/video
+//
+//   공개 응답에는 이름(화면 라벨)과 기록만 싣는다. 연락처·연령대는 여기서 다루지 않는다.
+const crypto = require('crypto');
+const R = require('./match-rules');
+const C = require('./public/core');
+
+module.exports = function mountMatches(app, deps) {
+  const {
+    store, settings, boardStore, ROSTER, ROSTER_VIEW, LABELS, AUTH, NEED_CODE,
+    codeOk, guard, tooMany, noteFail, fails, IS_PROD, HL_KEY,
+  } = deps;
+  const ROSTER_SET = new Set(ROSTER);
+  const labelOf = n => LABELS[n] || n;
+
+  const wrap = fn => async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { await fn(req, res); }
+    catch (e) {
+      if (e instanceof R.MatchError) return res.status(e.status).json({ error: e.message });
+      console.error('[경기]', e);
+      res.status(503).json({ error: '경기 기록을 불러오지 못했습니다. 잠시 뒤에 다시 해주세요.' });
+    }
+  };
+  const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
+  const idOf = req => { const n = Number(req.params.id); return Number.isInteger(n) && n > 0 ? n : null; };
+
+  // ---------- 기록원 ----------
+  async function recorders() {
+    const raw = await settings.get('match_recorders').catch(() => null);
+    try { const a = JSON.parse(raw || '[]'); return Array.isArray(a) ? a.filter(n => ROSTER_SET.has(n)) : []; }
+    catch (e) { return []; }
+  }
+  async function coachesNow() {
+    if (!boardStore) return [];
+    const st = await boardStore.state().catch(() => null);
+    if (!st) return [];
+    return [...(st.coaches || []), ...((st.delegates || []).flat())].filter(Boolean);
+  }
+  async function canRecord(name) {
+    if (!ROSTER_SET.has(name)) return false;
+    if ((await recorders()).includes(name)) return true;
+    return (await coachesNow()).includes(name);
+  }
+
+  // 기록원 확인. 총무 열쇠가 있으면 그것으로 통과. 성공하면 {admin, name}.
+  async function recAuth(req, res) {
+    if (req.query.key) {
+      if (!guard(req, res)) return null;
+      return { admin: true, name: null };
+    }
+    const who = (req.body && req.body.who) || {};
+    const name = String(who.name || '');
+    if (!(await canRecord(name))) { bad(res, '기록원이나 자체전 감독만 기록할 수 있습니다. 총무에게 기록원 지정을 요청해 주세요.', 403); return null; }
+    if (NEED_CODE) {
+      if (!Object.prototype.hasOwnProperty.call(AUTH, name)) {
+        bad(res, '연락처가 등록되지 않아 본인 확인을 할 수 없습니다. 총무에게 대신 요청해 주세요.', 403);
+        return null;
+      }
+      const bucket = 'rec|' + name + '|' + (req.ip || '');
+      if (tooMany(bucket)) { bad(res, '여러 번 틀렸습니다. 10분 뒤에 다시 해주세요.', 429); return null; }
+      const code = String(who.code || '').replace(/\D/g, '');
+      if (code.length !== 4 || !codeOk(name, code)) {
+        noteFail(bucket);
+        bad(res, '전화번호 뒷 4자리가 맞지 않습니다.', 403);
+        return null;
+      }
+      fails.delete(bucket);
+    } else if (IS_PROD) {
+      bad(res, '본인 확인 설정이 없어 지금은 총무만 기록할 수 있습니다.', 403);
+      return null;
+    }
+    return { admin: false, name };
+  }
+
+  // ---------- 응답 모양 ----------
+  function summary(m) {
+    const s = R.scoreOf(m);
+    return {
+      id: m.id, date: m.date, label: m.label, kind: m.kind, title: R.matchTitle(m),
+      teams: [R.teamName(m, 0), R.teamName(m, 1)], score: s, manualScore: Array.isArray(m.score),
+      players: new Set(m.lineup.map(r => r.member)).size,
+      goals: m.events.length,
+      video: m.video ? m.video.url : null,
+    };
+  }
+  function detail(m) {
+    return {
+      ...summary(m),
+      opponent: m.opponent, names: m.names, duration: m.duration, note: m.note,
+      manual: m.score, eventScore: R.scoreFromEvents(m),
+      lineup: m.lineup.map(r => ({ ...r, label: labelOf(r.member), minutes: R.stintMinutes(m, r) })),
+      events: m.events.map(e => ({
+        ...e,
+        scorerLabel: e.scorer ? labelOf(e.scorer) : null,
+        assistLabel: e.assist ? labelOf(e.assist) : null,
+      })),
+      videoInfo: m.video,
+    };
+  }
+  const filt = q => ({
+    year: /^\d{4}$/.test(q.year || '') ? q.year : null,
+    month: /^\d{4}-\d{2}$/.test(q.month || '') ? q.month : null,
+    kind: R.KINDS.includes(q.kind) ? q.kind : null,
+  });
+  const yearsOf = all => [...new Set(all.map(m => (m.date || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+
+  // ---------- 보기 (누구나) ----------
+  app.get('/api/matches/meta', wrap(async (req, res) => {
+    const [all, recs, coaches] = await Promise.all([store.all(), recorders(), coachesNow()]);
+    res.json({
+      members: ROSTER_VIEW,
+      positions: C.POSITIONS.map(p => ({ id: p.id, name: p.name, group: p.group })),
+      kinds: R.KINDS.map(k => ({ id: k, name: R.KIND_LABEL[k] })),
+      duration: R.DURATION_DEFAULT,
+      recorders: [...new Set([...recs, ...coaches])].map(n => ({ v: n, label: labelOf(n) })),
+      years: yearsOf(all),
+      needCode: NEED_CODE,
+    });
+  }));
+
+  app.get('/api/matches', wrap(async (req, res) => {
+    const all = await store.all();
+    const list = R.filterMatches(all, filt(req.query))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.label - a.label);
+    res.json({ matches: list.map(summary), years: yearsOf(all) });
+  }));
+
+  app.get('/api/matches/:id(\\d+)', wrap(async (req, res) => {
+    const m = await store.get(idOf(req));
+    if (!m) return bad(res, '그 경기가 없습니다.', 404);
+    res.json(detail(m));
+  }));
+
+  app.get('/api/match-stats', wrap(async (req, res) => {
+    const all = await store.all();
+    const f = filt(req.query);
+    const rows = R.playerStats(all, f).map(x => ({ ...x, label: labelOf(x.member) }));
+    res.json({ rows, matches: R.filterMatches(all, f).length, years: yearsOf(all) });
+  }));
+
+  app.get('/api/match-stats/player', wrap(async (req, res) => {
+    const name = String(req.query.name || '');
+    if (!ROSTER_SET.has(name)) return bad(res, '명부에 없는 이름입니다.', 404);
+    const all = await store.all();
+    const f = filt(req.query);
+    const mine = R.playerStats(all, f).find(x => x.member === name)
+      || { member: name, apps: 0, minutes: 0, goals: 0, assists: 0, og: 0, w: 0, d: 0, l: 0, points: 0, mainPos: null };
+    res.json({ ...mine, label: labelOf(name), games: R.playerGames(R.filterMatches(all, f), name), years: yearsOf(all) });
+  }));
+
+  // ---------- 기록 (기록원·총무) ----------
+  // 화면이 「기록 모드」로 들어갈 때 한 번 확인한다.
+  app.post('/api/matches/auth', wrap(async (req, res) => {
+    const a = await recAuth(req, res);
+    if (!a) return;
+    res.json({ ok: true, admin: a.admin, name: a.name, label: a.name ? labelOf(a.name) : '총무' });
+  }));
+
+  // 새 경기. fromBoard면 지금 자체전 보드의 두 팀·자리를 라인업으로 가져온다.
+  app.post('/api/matches', wrap(async (req, res) => {
+    const a = await recAuth(req, res);
+    if (!a) return;
+    const b = req.body || {};
+    const m = R.blank();
+    R.setMeta(m, {
+      date: b.date, label: b.label || 1, kind: b.kind || 'scrimmage',
+      ...(b.opponent !== undefined ? { opponent: b.opponent } : {}),
+      ...(b.duration !== undefined ? { duration: b.duration } : {}),
+    });
+    let bench = [];
+    if (b.fromBoard && m.kind === 'scrimmage' && boardStore) {
+      const st = await boardStore.state();
+      const got = R.lineupFromBoard(st, ROSTER_SET, C);
+      R.setMeta(m, { names: got.names });
+      R.setLineup(m, got.rows, ROSTER_SET);
+      bench = got.bench.map(x => ({ ...x, label: labelOf(x.member) }));
+    }
+    const made = await store.create(m);
+    res.json({ ok: true, match: detail(made), bench });
+  }));
+
+  app.post('/api/matches/:id(\\d+)/meta', wrap(async (req, res) => {
+    const a = await recAuth(req, res);
+    if (!a) return;
+    const f = { ...(req.body || {}) }; delete f.who;
+    const m = await store.update(idOf(req), d => R.setMeta(d, f));
+    res.json({ ok: true, match: detail(m) });
+  }));
+
+  app.post('/api/matches/:id(\\d+)/lineup', wrap(async (req, res) => {
+    const a = await recAuth(req, res);
+    if (!a) return;
+    const rows = (req.body || {}).rows;
+    const m = await store.update(idOf(req), d => R.setLineup(d, rows, ROSTER_SET));
+    res.json({ ok: true, match: detail(m) });
+  }));
+
+  app.post('/api/matches/:id(\\d+)/events', wrap(async (req, res) => {
+    const a = await recAuth(req, res);
+    if (!a) return;
+    const ev = (req.body || {}).event || {};
+    const m = await store.update(idOf(req), d => R.addEvent(d, ev, ROSTER_SET));
+    res.json({ ok: true, match: detail(m) });
+  }));
+
+  app.post('/api/matches/:id(\\d+)/events/:eid(\\d+)', wrap(async (req, res) => {
+    const a = await recAuth(req, res);
+    if (!a) return;
+    const eid = Number(req.params.eid);
+    const body = req.body || {};
+    const m = await store.update(idOf(req), d => (body.remove
+      ? R.delEvent(d, eid) : R.editEvent(d, eid, body.event || {}, ROSTER_SET)));
+    res.json({ ok: true, match: detail(m) });
+  }));
+
+  // 경기 지우기는 총무만.
+  app.post('/api/matches/:id(\\d+)/delete', wrap(async (req, res) => {
+    if (!guard(req, res)) return;
+    const n = await store.del(idOf(req));
+    res.json({ ok: true, deleted: n });
+  }));
+
+  app.get('/api/matches/admin/recorders', wrap(async (req, res) => {
+    if (!guard(req, res)) return;
+    const recs = await recorders();
+    res.json({ recorders: recs.map(n => ({ v: n, label: labelOf(n) })), coaches: (await coachesNow()).map(n => ({ v: n, label: labelOf(n) })) });
+  }));
+  app.post('/api/matches/admin/recorders', wrap(async (req, res) => {
+    if (!guard(req, res)) return;
+    const names = (req.body || {}).names;
+    if (!Array.isArray(names) || names.length > 20) return bad(res, '기록원 목록이 맞지 않습니다.');
+    const ok = [...new Set(names.map(String))].filter(n => ROSTER_SET.has(n));
+    await settings.set('match_recorders', JSON.stringify(ok));
+    res.json({ ok: true, recorders: ok.map(n => ({ v: n, label: labelOf(n) })) });
+  }));
+
+  // ---------- HLEditor 연동 ----------
+  // HLEditor가 YouTube에 올린 뒤 부른다. 날짜+경기 번호로 경기를 찾아 영상을 붙이고, 없으면 빈 경기를 만든다.
+  //   헤더 x-hl-key: HL_KEY (Render 환경변수). 없으면 이 기능은 꺼져 있다.
+  //   body: {date:'YYYY-MM-DD', label:1, url, title?, kind?:'scrimmage'|'opponent', opponent?}
+  // 이미 적힌 경기 종류·상대 이름은 덮지 않는다 — 사람이 적은 값이 이긴다. 비어 있을 때만 채운다.
+  const keyOk = k => {
+    if (!HL_KEY) return false;
+    const a = Buffer.from(String(k || '')), b = Buffer.from(HL_KEY);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  };
+  app.post('/api/matches/video', wrap(async (req, res) => {
+    if (!HL_KEY) return bad(res, '영상 연동이 설정되지 않았습니다 (HL_KEY).', 503);
+    if (!keyOk(req.get('x-hl-key'))) return bad(res, '연동 키가 맞지 않습니다.', 403);
+    const b = req.body || {};
+    if (!R.isDate(b.date)) return bad(res, '날짜를 YYYY-MM-DD로 보내 주세요.');
+    const label = Number(b.label);
+    if (!Number.isInteger(label) || label < 1 || label > 20) return bad(res, '경기 번호가 맞지 않습니다.');
+    const video = R.cleanVideo({ url: b.url, title: b.title });
+    const fill = d => {
+      d.video = video;
+      const untouched = !d.lineup.length && !d.events.length && !d.opponent;
+      if (R.KINDS.includes(b.kind) && untouched) d.kind = b.kind;
+      if (d.kind === 'opponent' && !d.opponent && b.opponent) R.setMeta(d, { opponent: b.opponent });
+      return d;
+    };
+    const found = await store.find(b.date, label);
+    if (found) {
+      const m = await store.update(found.id, fill);
+      return res.json({ ok: true, id: m.id, created: false });
+    }
+    const m = fill(R.setMeta(R.blank(), { date: b.date, label }));
+    try {
+      const made = await store.create(m);
+      return res.json({ ok: true, id: made.id, created: true });
+    } catch (e) {
+      // 동시에 두 번 오면 한쪽이 겹침으로 막힌다 — 그때는 생긴 경기에 붙인다.
+      if (!(e instanceof R.MatchError) || e.status !== 409) throw e;
+      const again = await store.find(b.date, label);
+      const upd = await store.update(again.id, fill);
+      return res.json({ ok: true, id: upd.id, created: false });
+    }
+  }));
+};

@@ -596,6 +596,12 @@
         '<a class="ghost linkbtn" href="/board.html">보드 열기</a>'));
     }
 
+    // 경기 기록 — 라인업·골·도움·출전시간과 하이라이트 영상. 내 기록으로 바로 간다.
+    out.push(card('matches', '경기 기록', '골·도움·출전시간과 하이라이트',
+      '<p class="note">경기마다 라인업과 골 기록을 모아 봅니다. 하이라이트 영상도 같이 붙습니다.</p>',
+      `<a class="primary linkbtn" href="/matches.html#p/${encodeURIComponent(voter)}">내 기록 보기</a>`
+      + '<a class="ghost linkbtn" style="margin-top:8px" href="/matches.html">전체 경기·순위</a>', true));
+
     $('cards').innerHTML = out.length ? out.join('')
       : '<p class="lead">지금은 하실 일이 없습니다. 고맙습니다.</p>';
 

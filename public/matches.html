@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>한울타리 경기 기록</title>
+<meta name="description" content="한울타리 FC 경기 기록 — 라인업, 골·도움, 출전시간, 하이라이트 영상.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css?v=27">
+<link rel="stylesheet" href="/board.css?v=9">
+<link rel="stylesheet" href="/matches.css?v=1">
+</head>
+<body class="board matches">
+
+<header class="b-bar">
+  <div class="b-title"><small>한울타리 FC</small><b>경기 기록</b></div>
+  <span id="modeChip" class="b-chip" hidden></span>
+  <a class="b-my" href="/">⌂ 마이페이지</a>
+</header>
+
+<nav class="b-tabs" role="tablist" aria-label="경기 기록 메뉴">
+  <button type="button" role="tab" data-tab="list" class="on">경기</button>
+  <button type="button" role="tab" data-tab="stats">기록 순위</button>
+</nav>
+
+<main class="b-main" id="main">
+  <p id="loadErr" class="err" hidden></p>
+  <section id="view" aria-live="polite"></section>
+  <div class="b-foot">
+    <button type="button" id="recBtn" class="b-link">기록하기</button>
+    <span>·</span>
+    <a class="b-link" href="/board.html">자체전 보드</a>
+    <span>·</span>
+    <a class="b-link" href="/">마이페이지</a>
+  </div>
+</main>
+
+<!-- 기록원 확인 -->
+<div id="recSheet" class="m-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="recTitle">
+  <div class="m-sheet-box">
+    <h2 id="recTitle">기록하기</h2>
+    <p class="m-help">기록원이나 자체전 감독만 경기를 적을 수 있습니다. 총무는 아래 총무 칸을 쓰세요.</p>
+    <label class="m-field">이름
+      <select id="recName"></select>
+    </label>
+    <label class="m-field" id="recCodeRow">전화번호 뒷 4자리
+      <input id="recCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000">
+    </label>
+    <details class="m-admin">
+      <summary>총무로 들어가기</summary>
+      <label class="m-field">총무 비밀번호
+        <input id="recKey" type="password" autocomplete="off">
+      </label>
+    </details>
+    <p id="recErr" class="err" hidden></p>
+    <div class="m-row">
+      <button type="button" class="ghost" id="recCancel">닫기</button>
+      <button type="button" class="primary" id="recGo">확인</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="m-toast" hidden></div>
+
+<script src="/core.js?v=3"></script>
+<script src="/matches.js?v=1"></script>
+</body>
+</html>
