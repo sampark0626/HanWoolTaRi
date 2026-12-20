@@ -1015,3 +1015,38 @@ body { background: var(--bg); }
 #start .timer { background: #141a26; border-color: #222b3b; color: #fff; }
 #start #loginBox .note a { color: #8ea8ff; }
 #start .field[hidden] { display: none; }
+/* ---------- 로그인 · 회원가입 · 가입 승인 화면 (팀 컬러) ---------- */
+body.acct { background: var(--hw-gray-0); }
+.ahero {
+  background: var(--hw-black); color: #fff; border-bottom: 4px solid var(--hw-blue);
+  padding: calc(18px + env(safe-area-inset-top)) 20px 24px;
+}
+.ahero .aback { color: #c7cdd8; text-decoration: none; font-size: 15px; font-weight: 700; display: inline-block; padding: 4px 0 14px; }
+.ahero h1 { color: #fff; font-size: clamp(26px, 7vw, 32px); margin: 10px 0 0; }
+.amain { max-width: 560px; margin: 0 auto; padding: 18px 16px calc(40px + env(safe-area-inset-bottom)); }
+.acct .b-card { background: #fff; border: 1px solid var(--hw-gray-1); border-radius: 12px; box-shadow: var(--shadow); padding: 20px 18px; margin-top: 0; }
+.acct .b-card + .b-card, .acct #admin .b-card { margin-top: 14px; }
+.acct .b-card h2 { font-size: 22px; margin: 0 0 6px; color: var(--hw-black); }
+.acct .b-card p { color: #3b4250; line-height: 1.6; }
+.acct .m-field input, .acct .m-field select { border: 1px solid var(--hw-gray-1); border-radius: 10px; font-size: 17px; padding: 13px 14px; }
+.acct .m-field input:focus { outline: 2px solid var(--hw-blue); outline-offset: 1px; border-color: var(--hw-blue); }
+.acct .primary { background: var(--hw-blue); color: #fff; border-radius: 12px; font-size: 18px; padding: 16px; }
+.acct .ghost { border: 1px solid var(--hw-gray-1); color: var(--hw-black); border-radius: 12px; font-size: 16px; padding: 14px; background: #fff; }
+.acct a.linkbtn { margin-top: 12px; }
+.afoot { display: flex; gap: 10px; justify-content: center; margin-top: 26px; color: var(--hw-gray-5); font-size: 14px; }
+.afoot a, .afoot button { color: var(--hw-gray-5); text-decoration: underline; font-size: 14px; }
+.agrp { font-size: 14px; font-weight: 800; color: var(--hw-blue); margin: 18px 0 4px; }
+.agrp b { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; margin-left: 4px; border-radius: 11px; background: var(--hw-blue); color: #fff; font-size: 12px; }
+.agrp2 { margin-top: 18px; border-top: 1px solid var(--hw-gray-1); padding-top: 12px; }
+.agrp2 summary { font-size: 14px; font-weight: 700; color: var(--hw-gray-5); cursor: pointer; padding: 4px 0; }
+.arow { border: 1px solid var(--hw-gray-1); border-radius: 12px; padding: 14px; margin-top: 10px; background: #fff; }
+.ahead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ahead b { font-size: 17px; color: var(--hw-black); }
+.chip { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--hw-gray-0); color: var(--hw-gray-5); border: 1px solid var(--hw-gray-1); }
+.chip.c-pending { background: var(--hw-blue-2); color: var(--hw-blue); border-color: #c9d7ff; }
+.chip.c-rejected { background: #f2f3f5; color: #475467; }
+.asub { font-size: 13.5px; color: var(--hw-gray-5); margin-top: 4px; word-break: break-all; }
+.aact { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.aact select { flex: 1 1 160px; min-width: 0; border: 1px solid var(--hw-gray-1); border-radius: 10px; padding: 10px; font-size: 15px; background: #fff; }
+.abtn { padding: 10px 16px; border-radius: 10px; font-size: 15px; font-weight: 800; border: 1px solid var(--hw-gray-1); background: #fff; color: var(--hw-black); }
+.abtn.pri { background: var(--hw-blue); border-color: var(--hw-blue); color: #fff; }

@@ -133,8 +133,8 @@
     }
     h1.innerHTML = a && a.status === 'pending' ? '가입 승인을<br>기다리는 중입니다' : '구글로<br>로그인해 주세요';
     $('intro').textContent = a && a.status === 'pending'
-      ? '총무가 승인하면 바로 들어올 수 있습니다.'
-      : '한 번 로그인하면 이 폰에서는 번호 없이 들어옵니다.';
+      ? '관리자가 승인하면 바로 들어올 수 있습니다.'
+      : '처음이면 로그인한 뒤 실명으로 회원가입을 신청합니다. 명부와 맞으면 바로, 아니면 관리자 승인 뒤 들어옵니다.';
     box.innerHTML = `<a class="primary linkbtn" href="${next}">${a ? '계정 보기' : '구글로 로그인'}</a>`;
   }
   async function enterByLogin() {
@@ -552,6 +552,7 @@
   // 칸마다 한 줄 요약과 「할 일 있음」 점, 누르면 그 갈래의 카드들. 할 일은 맨 위 「할 일」 줄에 모은다.
   let hubSec = '';                        // '' = 네 칸 | me | form | video | event
   let MATCHES = null, MYSTATS = null;     // 경기영상·내 기록 (한 번 받아 둔다)
+  let PENDING = 0;                        // 가입 관리자에게: 승인을 기다리는 가입 신청 수
   const SECS = {
     me: { title: '내 정보', tag: '등번호 · 포지션 · 내 기록' },
     form: { title: '포메이션', tag: '자체전 팀 · 자리' },
@@ -579,6 +580,7 @@
     const G = { me: [], form: [], video: [], event: [] };
     const sum = { me: [], form: '', video: '', event: '' };
     const todo = [];                       // { sec, text, go }
+    if (PENDING && !VIEW_AS) todo.push({ sec: 'me', text: `가입 신청 ${PENDING}명이 승인을 기다립니다`, go: 'approve' });
 
     // --- 내 정보: 등번호·사이즈 ---
     const kclosed = !KIT || KIT.open === false;
@@ -627,9 +629,11 @@
       `<a class="ghost linkbtn" href="/matches.html#p/${encodeURIComponent(voter)}">경기별로 보기</a>`));
     if (st && st.apps) sum.me.push(`${st.apps}경기 ${st.goals}골`);
     if (CFG.login && !VIEW_AS) {
-      G.me.push(card('acct', '계정', 'Google 로그인',
-        '<p class="note">로그아웃하거나 다른 계정으로 바꿀 때 씁니다.</p>',
-        '<a class="ghost linkbtn" href="/account.html">계정 보기</a>'));
+      const adm = LOGIN && LOGIN.me && LOGIN.me.admin;
+      G.me.push(card('acct', '계정', adm ? 'Google 로그인 · 가입 관리자' : 'Google 로그인',
+        `<p class="note">${adm ? `가입 신청 대기 ${PENDING}명.` : '로그아웃하거나 다른 계정으로 바꿀 때 씁니다.'}</p>`,
+        (adm ? '<a class="primary linkbtn" href="/account.html#admin">가입 승인 관리</a>' : '')
+        + '<a class="ghost linkbtn" href="/account.html">계정 보기</a>'));
     }
 
     // --- 포메이션 ---
@@ -756,6 +760,12 @@
       fetch('/api/match-stats/player?name=' + encodeURIComponent(who)).then(r => (r.ok ? r.json() : null)).catch(() => null),
     ]);
     if (voter !== who) return;
+    if (LOGIN && LOGIN.me && LOGIN.me.admin && !VIEW_AS) {
+      try {
+        const r = await fetch('/api/auth/admin/accounts', { cache: 'no-store' });
+        if (r.ok) PENDING = ((await r.json()).accounts || []).filter(a => a.status === 'pending').length;
+      } catch (e) { /* 못 받아도 홈은 그대로 */ }
+    }
     MATCHES = ms; MYSTATS = st || { apps: 0, minutes: 0, goals: 0, assists: 0 };
     if ($('home').classList.contains('on')) renderHome();
   }
@@ -1468,6 +1478,7 @@
     if (b.dataset.go === 'kit') showNumbers();
     if (b.dataset.go === 'player') showPlayer();
     if (b.dataset.go === 'coach') setHomeTab('coach');
+    if (b.dataset.go === 'approve') location.href = '/account.html#admin';
   });
   $('tiles').addEventListener('click', e => {
     const b = e.target.closest('[data-sec]'); if (b) openSec(b.dataset.sec);

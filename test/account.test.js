@@ -115,7 +115,7 @@ async function serve() {
     guard: (req, res) => (req.query.key === 'K' ? true : (res.status(403).json({ error: 'no' }), false)),
   };
   const accounts = require('../account-routes')(app, {
-    ...common, store: require('../account-store')(null),
+    ...common, store: require('../account-store')(null), ADMINS: '이영희(영희누나), 박민수',
     CLIENT_ID: CLIENT, SECRET: 's', IS_PROD: false, getKey,
   });
   const cfg = new Map();
@@ -196,4 +196,40 @@ test('API: 고친 쿠키·남의 토큰은 통하지 않는다', async t => {
   assert.equal(r.status, 401);
   r = await c('POST', '/api/auth/name', { name: '홍길동' });
   assert.equal(r.status, 401);
+});
+
+test('가입 관리자 이름: 괄호 안 다른 이름도 같이 인정', () => {
+  const m = require('../account-routes').parseAdmins('변정후(변상주), 김주한 ,');
+  assert.deepEqual([...m], ['변정후', '변상주', '김주한']);
+  assert.equal(require('../account-routes').parseAdmins('').size, 0);
+});
+
+test('API: 가입 관리자는 로그인만으로 승인하고, 일반 회원·본인 처리는 막힌다', async t => {
+  const { srv, client } = await serve();
+  t.after(() => srv.close());
+  const lee = client(), kim = client(), newbie = client();
+  await lee('POST', '/api/auth/google', { credential: idToken({ sub: 'g-lee' }) });
+  let r = await lee('POST', '/api/auth/name', { name: '이영희' });
+  assert.equal(r.body.me.status, 'approved');
+  r = await lee('GET', '/api/auth/me');
+  assert.equal(r.body.me.admin, true);
+  await kim('POST', '/api/auth/google', { credential: idToken({ sub: 'g-kim' }) });
+  await kim('POST', '/api/auth/name', { name: '김철수' });
+  r = await kim('GET', '/api/auth/me');
+  assert.equal(r.body.me.admin, false);
+  r = await kim('GET', '/api/auth/admin/accounts');
+  assert.equal(r.status, 403);
+  await newbie('POST', '/api/auth/google', { credential: idToken({ sub: 'g-new' }) });
+  await newbie('POST', '/api/auth/name', { name: '홍길동' });
+  r = await lee('GET', '/api/auth/admin/accounts');
+  assert.equal(r.status, 200);
+  assert.ok(r.body.accounts.some(a => a.sub === 'g-new' && a.status === 'pending'));
+  r = await lee('POST', '/api/auth/admin/decide', { sub: 'g-lee', action: 'unlink' });
+  assert.equal(r.status, 409);                                   // 본인 계정은 못 건드린다
+  r = await lee('POST', '/api/auth/admin/decide', { sub: 'g-new', action: 'approve' });
+  assert.equal(r.body.account.status, 'approved');
+  r = await newbie('GET', '/api/auth/me');
+  assert.equal(r.body.me.status, 'approved');
+  r = await kim('POST', '/api/auth/admin/decide', { sub: 'g-new', action: 'unlink' });
+  assert.equal(r.status, 403);
 });

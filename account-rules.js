@@ -16,9 +16,9 @@
 
 const STATUSES = ['new', 'pending', 'approved', 'rejected'];
 const REASONS = {
-  not_in_roster: '명단에 없는 이름이라 총무 확인이 필요합니다.',
-  taken: '이 이름은 이미 다른 구글 계정과 연결돼 있어 총무가 확인합니다.',
-  name_taken: '같은 활동명의 회원이 이미 있어 총무가 확인합니다.',
+  not_in_roster: '명단에 없는 이름이라 관리자 확인이 필요합니다.',
+  taken: '이 이름은 이미 다른 구글 계정과 연결돼 있어 관리자가 확인합니다.',
+  name_taken: '같은 활동명의 회원이 이미 있어 관리자가 확인합니다.',
 };
 
 class AccountError extends Error {
@@ -48,7 +48,7 @@ function rosterMatches(name, roster, labels) {
 //            nameTaken(name, sub) → 같은 활동명의 다른 승인 계정이 있나, now() }
 // 반환: { account, auto: bool }  또는 AccountError (409 + extra.needChoice — 동명이인 고르기)
 function submitName(account, input, ctx) {
-  if (account.status === 'approved') fail('이미 승인된 계정입니다. 활동명을 바꾸려면 총무에게 요청해 주세요.', 409);
+  if (account.status === 'approved') fail('이미 승인된 계정입니다. 활동명을 바꾸려면 관리자에게 요청해 주세요.', 409);
   const name = cleanName(input.name);
   const matches = rosterMatches(name, ctx.roster, ctx.labels);
   const at = (ctx.now ? ctx.now() : new Date()).toISOString();

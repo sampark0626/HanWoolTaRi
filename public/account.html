@@ -3,34 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>한울타리 로그인</title>
+<title>한울타리 로그인 · 회원가입</title>
 <meta name="description" content="한울타리 FC — 구글 로그인과 활동명(실명) 등록.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=27">
+<link rel="stylesheet" href="/style.css?v=30">
 <link rel="stylesheet" href="/board.css?v=9">
 <link rel="stylesheet" href="/matches.css?v=1">
 </head>
-<body class="board matches">
+<body class="board matches acct">
 
-<header class="b-bar">
-  <div class="b-title"><small>한울타리 FC</small><b>로그인</b></div>
-  <a class="b-my" href="/">⌂ 마이페이지</a>
+<header class="ahero">
+  <a class="aback" href="/">‹ 홈</a>
+  <p class="crest"><span class="badge">HW</span>한울타리 FC</p>
+  <h1>로그인 · 회원가입</h1>
 </header>
 
-<main class="b-main">
+<main class="amain">
   <p id="err" class="err" hidden></p>
   <section id="view" aria-live="polite"><p class="m-empty">불러오는 중…</p></section>
-  <div class="b-foot">
-    <a class="b-link" href="/matches.html">경기 기록</a>
-    <span>·</span>
-    <button type="button" id="adminBtn" class="b-link">총무</button>
-  </div>
   <section id="admin" hidden></section>
+  <div class="afoot">
+    <a href="/matches.html">경기 기록</a>
+    <span>·</span>
+    <button type="button" id="adminBtn">관리자</button>
+  </div>
 </main>
 
 <div id="toast" class="m-toast" hidden></div>
-<script src="/account.js?v=2"></script>
+<script src="/account.js?v=4"></script>
 </body>
 </html>

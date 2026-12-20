@@ -5,7 +5,10 @@
 //     로그인한 사람         활동명(실명) 정하기: POST /api/auth/name  → 명단에 있으면 바로 승인, 없으면 대기
 //                           (전화번호는 묻지 않는다. 명단 한 이름엔 계정 하나만 — 이미 묶였으면 총무 확인)
 //                           내 상태 보기: GET /api/auth/me, 로그아웃: POST /api/auth/logout
-//     총무(열쇠, ?key=)     계정 목록·승인·거절·연결 해제: /api/auth/admin/*
+//     관리자                계정 목록·승인·거절·연결 해제: /api/auth/admin/*
+//                           — 총무 열쇠(?key=), 또는 구글로 로그인한 가입 관리자(ACCOUNT_ADMINS에 이름이 있는 승인 회원)
+//                           가입 관리자는 총무 결정 2026-12-20: 「관리자는 변정후(변상주), 김주한」. 이름은 공개 저장소라 코드에 두지 않고
+//                           환경변수 ACCOUNT_ADMINS(쉼표로, 괄호 안 이름은 다른 이름으로 같이 인정)에 둔다.
 //
 //   환경변수 GOOGLE_CLIENT_ID가 없으면 구글 로그인만 꺼진다(나머지 사이트는 그대로).
 //   로그인 쿠키 서명 열쇠는 SESSION_SECRET, 없으면 ADMIN_KEY에서 만든다. 둘 다 없으면 로그인이 꺼진다.
@@ -17,7 +20,12 @@ module.exports = function mountAccounts(app, deps) {
   const {
     store, ROSTER, LABELS, guard,
     CLIENT_ID, SECRET, IS_PROD, getKey = G.keyCache(),
+    ADMINS = '',
   } = deps;
+  const ADMIN_NAMES = module.exports.parseAdmins(ADMINS);
+  // 가입 관리자: 승인된 계정이고, 묶인 명부 이름이나 활동명이 관리자 명단에 있다
+  const isAdminAcc = a => !!(a && a.status === 'approved'
+    && ((a.member && ADMIN_NAMES.has(a.member)) || (a.name && ADMIN_NAMES.has(a.name))));
   const enabled = !!(CLIENT_ID && SECRET);
   const sess = enabled ? G.sessions(SECRET) : null;
   const labelOf = n => LABELS[n] || n;
@@ -47,6 +55,7 @@ module.exports = function mountAccounts(app, deps) {
     member: a.member || null, memberLabel: a.member ? labelOf(a.member) : null,
     reason: a.reason ? (A.REASONS[a.reason] || a.reason) : null,
   } : null);
+  const viewMe = a => (a ? { ...view(a), admin: isAdminAcc(a) } : null);
 
   // 판정에 쓰는 문맥. others = 다른 계정들(같은 트랜잭션 안에서 읽은 것)
   const ctxFor = others => ({
@@ -76,7 +85,7 @@ module.exports = function mountAccounts(app, deps) {
 
   app.get('/api/auth/me', wrap(async (req, res) => {
     const a = await current(req);
-    res.json({ enabled, me: view(a) });
+    res.json({ enabled, me: viewMe(a) });
   }));
 
   app.post('/api/auth/logout', (req, res) => {
@@ -99,9 +108,17 @@ module.exports = function mountAccounts(app, deps) {
     res.json({ ok: true, auto, me: view(out) });
   }));
 
-  // ---------- 총무 ----------
+  // ---------- 관리자 (총무 열쇠 또는 가입 관리자 로그인) ----------
+  // 성공하면 누가 했는지 이름을 돌려준다 ('총무' 또는 관리자 이름). 실패면 답하고 null.
+  async function adminWho(req, res) {
+    if (req.query.key) return guard(req, res) ? { by: 'admin', sub: null } : null;
+    const a = await current(req);
+    if (isAdminAcc(a)) return { by: a.member || a.name, sub: a.sub };
+    res.status(403).json({ error: '가입 관리자만 볼 수 있습니다.' });
+    return null;
+  }
   app.get('/api/auth/admin/accounts', wrap(async (req, res) => {
-    if (!guard(req, res)) return;
+    if (!(await adminWho(req, res))) return;
     const all = await store.all();
     const order = { pending: 0, new: 1, approved: 2, rejected: 3 };
     res.json({
@@ -112,10 +129,12 @@ module.exports = function mountAccounts(app, deps) {
   }));
 
   app.post('/api/auth/admin/decide', wrap(async (req, res) => {
-    if (!guard(req, res)) return;
+    const who = await adminWho(req, res);
+    if (!who) return;
     const b = req.body || {};
+    if (who.sub && String(b.sub || '') === who.sub) return res.status(409).json({ error: '본인 계정은 다른 관리자나 총무가 처리합니다.' });
     const out = await store.update(String(b.sub || ''), (acc, others) =>
-      A.decide(acc, b.action, { member: b.member, by: 'admin' }, ctxFor(others)));
+      A.decide(acc, b.action, { member: b.member, by: who.by }, ctxFor(others)));
     res.json({ ok: true, account: { sub: out.sub, ...view(out) } });
   }));
 
@@ -132,5 +151,10 @@ module.exports = function mountAccounts(app, deps) {
 };
 
 // 쿠키 서명 열쇠: SESSION_SECRET이 있으면 그것, 없으면 ADMIN_KEY에서 만든다(ADMIN_KEY를 바꾸면 모두 다시 로그인).
+// 「변정후(변상주), 김주한」 → {변정후, 변상주, 김주한}. 괄호 안은 같은 사람의 다른 이름으로 같이 인정한다.
+module.exports.parseAdmins = v => new Set(String(v || '').split(',')
+  .flatMap(x => { const m = x.trim().match(/^([^()]+?)\s*(?:\(([^()]+)\))?$/); return m ? [m[1], m[2]] : []; })
+  .map(x => (x || '').trim().replace(/\s+/g, ' ')).filter(Boolean));
+
 module.exports.secretFrom = env => env.SESSION_SECRET
   || (env.ADMIN_KEY ? crypto.createHmac('sha256', env.ADMIN_KEY).update('hl-session-v1').digest('hex') : '');

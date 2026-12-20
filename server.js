@@ -429,6 +429,7 @@ try {
   accounts = require('./account-routes')(app, {
     store: require('./account-store')(pgPool),
     ROSTER, LABELS, guard,
+    ADMINS: process.env.ACCOUNT_ADMINS || '',
     CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
     SECRET: require('./account-routes').secretFrom(process.env),
     IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
