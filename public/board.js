@@ -33,7 +33,8 @@
   const S = {
     data: null, byV: {}, tab: 'pos',
     show: 'all', posFilter: '', poolFilter: '',
-    me: null,                         // 감독 로그인 {name, code}
+    me: null,                         // 감독 로그인 {name, code} — 구글 로그인이 켜져 있으면 {name}만
+    loginMe: null,                    // 구글 로그인한 승인 회원 이름 (로그인이 켜져 있을 때)
     admin: ss.get('kitKey') || '',    // 투표 집계 화면과 같은 열쇠를 쓴다
     adminOk: false, actTeam: 0,
     mine: null,                       // 내 팀의 이번 라운드 지명 상태
@@ -56,6 +57,17 @@
   }
 
   const isAdmin = () => !!(S.admin && S.adminOk);
+  // 구글 로그인이 켜져 있으면 감독·회원 확인은 로그인으로 한다(번호를 묻지 않는다).
+  const loginOn = () => !!(S.data && S.data.login);
+  const toLogin = () => { location.href = '/account.html?next=' + encodeURIComponent(location.pathname + location.search); };
+  async function readLogin() {
+    try {
+      const r = await fetch('/api/auth/me', { cache: 'no-store' });
+      const j = await r.json();
+      const a = j && j.me;
+      S.loginMe = a && a.status === 'approved' ? (a.member || a.name) : null;
+    } catch (e) { S.loginMe = null; }
+  }
   // 이 이름이 감독이거나 위임받은 팀. 아니면 -1. 위임받은 분은 그 팀의 감독과 같은 일을 한다.
   const teamOfName = (d, n) => {
     const c = d.coaches.findIndex(x => x && x.v === n);
@@ -86,6 +98,7 @@
   // 감독 요청: 총무 열쇠가 있으면 열쇠로, 아니면 이름+번호로 매번 확인받는다.
   function coachCall(path, extra, team) {
     if (isAdmin()) return api(path + kq(), { ...extra, team });
+    if (loginOn()) return api(path, { ...extra });          // 로그인 쿠키로 확인
     return api(path, { ...extra, name: S.me.name, code: S.me.code });
   }
 
@@ -107,8 +120,12 @@
           S.fm[t] = { id: f.id, pieces: JSON.parse(JSON.stringify(f.pieces)), note: f.note || '', at: f.at };
         }
       }
+      if (d.login) {
+        if (S.loginMe === null && !S.loginRead) { S.loginRead = true; await readLogin(); }
+        S.me = S.loginMe ? { name: S.loginMe } : null;       // 감독인지는 coachTeam()이 이름으로 본다
+      }
       if (!S.teamInit) { S.teamInit = true; const ct = coachTeam(); if (ct >= 0) S.team = ct; }
-      if (S.me && coachTeam() < 0 && d.phase !== 'setup') logoutCoach(true);
+      if (!d.login && S.me && coachTeam() < 0 && d.phase !== 'setup') logoutCoach(true);
       $('loadErr').hidden = true;
       await refreshMine();
       // 바뀐 게 없으면 다시 그리지 않는다 — 눌렀다 떼는 사이에 버튼이 새로 만들어져 클릭이 사라지는 걸 막는다.
@@ -133,6 +150,7 @@
   }
 
   function logoutCoach(quiet) {
+    if (loginOn()) { S.mine = null; return; }            // 로그인 상태는 계정 화면에서 바꾼다
     S.me = null; ss.del('boardCoach'); S.mine = null;
     if (!quiet) toast('로그아웃했습니다.');
   }
@@ -225,6 +243,10 @@
   function openPos(v) {
     const m = S.byV[v]; if (!m) return;
     if (!S.data.positionsOpen && !isAdmin()) { toast(S.data.positionsState === 'before' ? '아직 입력 기간이 아닙니다.' : '포지션 입력이 마감되었습니다.'); return; }
+    if (loginOn() && !isAdmin()) {
+      if (!S.loginMe) { toast('구글로 로그인한 뒤 본인 포지션을 고를 수 있습니다.'); return; }
+      if (v !== S.loginMe) { toast('본인 포지션만 고를 수 있습니다.'); return; }
+    }
     ps = { v, sel: (m.pos || []).slice(), foot: m.foot || '' };
     $('psTitle').textContent = `${m.label} 님의 포지션`;
     $('psCode').value = '';
@@ -292,9 +314,13 @@
     const t = coachTeam();
     if (t >= 0) {
       return `<div class="b-strip coach" style="--tc:${d.colors[t]}"><span>✓ ${isRealCoach() ? '감독' : '보조 감독(위임)'} 모드 · ${esc(d.names[t])} ${esc(lab(S.me.name))}님</span>
-        ${EMBED ? '' : '<button type="button" class="b-mini" data-act="logout">나가기</button>'}</div>`;
+        ${EMBED || d.login ? '' : '<button type="button" class="b-mini" data-act="logout">나가기</button>'}</div>`;
     }
     if (EMBED) return '';          // 임베드에서는 감독 로그인을 다시 묻지 않는다
+    if (d.login) {
+      return S.loginMe ? '' : `<div class="b-strip"><span>감독이나 본인 포지션은 구글로 로그인한 뒤 바꿀 수 있습니다.</span>
+      <button type="button" class="b-mini pri" data-act="googleLogin">로그인</button></div>`;
+    }
     return `<div class="b-strip"><span>감독이신가요? 감독 모드로 들어가세요.</span>
       <button type="button" class="b-mini pri" data-act="coachLogin">감독 모드</button></div>`;
   }
@@ -948,6 +974,7 @@
     else if (a === 'pf') { S.posFilter = S.posFilter === el.dataset.p ? '' : el.dataset.p; renderPos(); }
     else if (a === 'pool') { S.poolFilter = el.dataset.p; renderDraft(); }
     else if (a === 'coachLogin') openCoach();
+    else if (a === 'googleLogin') toLogin();
     else if (a === 'logout') { logoutCoach(); render(); }
     else if (a === 'pick') pickPlayer(el.dataset.v);
     else if (a === 'undo') coachDo('/api/board/undo', {}, '되돌렸습니다.');

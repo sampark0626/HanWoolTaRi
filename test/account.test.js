@@ -170,7 +170,7 @@ test('API: 명단 밖 회원은 대기 → 총무 승인 뒤 경기 라인업에
   let r = await newbie('POST', '/api/auth/name', { name: '홍길동' });
   assert.deepEqual([r.body.auto, r.body.me.status], [false, 'pending']);
   r = await newbie('POST', '/api/matches/auth', {});
-  assert.equal(r.status, 403);                                    // 승인 전·기록원 아님
+  assert.equal(r.status, 401);                                    // 승인 전이라 로그인 회원으로 안 친다
   r = await admin('GET', '/api/auth/admin/accounts?key=K');
   assert.equal(r.body.accounts[0].name, '홍길동');
   r = await admin('POST', '/api/auth/admin/decide?key=K', { sub: 'g-new', action: 'approve' });

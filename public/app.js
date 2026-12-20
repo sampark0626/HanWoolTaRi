@@ -26,6 +26,7 @@
   let VIEW_AS = false;                    // 총무가 회원 페이지를 대신 열어 보는 중인지
   let homeTab = 'me';                     // 회원 페이지의 탭: me | coach
   let voteClosed = false;                 // 유니폼 투표가 끝났는지 (끝나면 첫 화면의 시계를 치운다)
+  let LOGIN = null;                       // 구글 로그인이 켜져 있을 때: { me: 계정 | null, member: 승인 회원 이름 | null }
   const esc = s => String(s).replace(/[&<>"']/g,
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const sget = k => { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } };
@@ -76,6 +77,7 @@
     setInterval(tick, 1000);
     buildNames();
     buildGrid();
+    if (CFG.login) await readLogin();
 
     try {
       const s = await (await fetch('/api/status')).json();
@@ -93,7 +95,56 @@
           : '유니폼 투표는 끝났습니다. 이름을 누르시면 등번호와 사이즈를 고르실 수 있습니다.';
       }
     } catch (e) { /* 상태 조회 실패가 투표를 막지는 않는다 */ }
+    if (CFG.login) { startByLogin(); return; }
     await resume();
+  }
+
+  // ---------- 구글 로그인 (켜져 있으면 이름·번호 대신) ----------
+  // 총무 결정 2026-12-20: 전화번호는 쓰지 않는다. 로그인해 승인된 회원이면 바로 들어가고,
+  // 아니면 첫 화면에 로그인(또는 승인 대기) 안내만 보인다.
+  async function readLogin() {
+    try {
+      const j = await (await fetch('/api/auth/me', { cache: 'no-store' })).json();
+      const a = j && j.me;
+      LOGIN = { me: a || null, member: a && a.status === 'approved' ? (a.member || a.name) : null };
+    } catch (e) { LOGIN = { me: null, member: null }; }
+  }
+  function startByLogin() {
+    const field = document.querySelector('#start .field');
+    if (field) field.hidden = true;
+    let box = $('loginBox');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'loginBox'; box.className = 'field';
+      $('startErr').before(box);
+    }
+    const next = '/account.html?next=' + encodeURIComponent('/');
+    const m = LOGIN && LOGIN.member;
+    const a = LOGIN && LOGIN.me;
+    const h1 = document.querySelector('#start h1');
+    if (m) {
+      const lab = (CFG.roster.find(x => x.v === m) || {}).label || m;
+      h1.innerHTML = `${esc(lab)} 님<br>반갑습니다`;
+      $('intro').textContent = '구글 로그인으로 확인했습니다.';
+      box.innerHTML = `<button type="button" class="primary" id="loginGo">들어가기</button>
+        <p class="note"><a href="${next}">계정 · 로그아웃</a></p>`;
+      $('loginGo').onclick = enterByLogin;
+      return;
+    }
+    h1.innerHTML = a && a.status === 'pending' ? '가입 승인을<br>기다리는 중입니다' : '구글로<br>로그인해 주세요';
+    $('intro').textContent = a && a.status === 'pending'
+      ? '총무가 승인하면 바로 들어올 수 있습니다.'
+      : '한 번 로그인하면 이 폰에서는 번호 없이 들어옵니다.';
+    box.innerHTML = `<a class="primary linkbtn" href="${next}">${a ? '계정 보기' : '구글로 로그인'}</a>`;
+  }
+  async function enterByLogin() {
+    voter = LOGIN.member;
+    $('code').value = '';
+    try {
+      const [v, b, k] = await Promise.all([fetchMine(), fetchBoard(), fetchKit()]);
+      BOARD = b; MYVOTE = v === 'badcode' ? null : v; readMe(); readKit(k);
+    } catch (e) { MYVOTE = null; BOARD = null; me = { pos: [], foot: '' }; }
+    afterLogin();
   }
 
   // ---------- 이름 고르기 ----------
@@ -187,7 +238,7 @@
     // 이 탭에서는 로그인을 기억한다 — 보드에 갔다가 「마이페이지」로 돌아오거나 새로고침해도 다시 묻지 않는다.
     // 탭을 닫으면 사라진다. 번호가 틀려 들어온 경우(그냥 들어가기)는 기억하지 않는다.
     const savedCode = $('code').value.trim();
-    if (!CFG.needCode || /^\d{4}$/.test(savedCode)) sset('hanMe', JSON.stringify({ v: voter, c: savedCode }));
+    if (!CFG.login && (!CFG.needCode || /^\d{4}$/.test(savedCode))) sset('hanMe', JSON.stringify({ v: voter, c: savedCode }));
     const co = coachTeamOf(voter) >= 0;
     // 팀을 뽑는 중이거나 확정된 뒤(포메이션을 짜는 때)면 감독은 감독 탭부터 본다
     const live = !!(BOARD && ['draft', 'review', 'done'].includes(BOARD.phase));
@@ -981,8 +1032,8 @@
       if (t >= 0) q.set('team', t);
     } else {
       const code = $('code').value.trim();
-      verified = /^\d{4}$/.test(code);
-      sset('boardCoach', verified ? JSON.stringify({ name: voter, code }) : '');
+      verified = !!CFG.login || /^\d{4}$/.test(code);     // 구글 로그인이면 보드가 쿠키로 확인한다
+      sset('boardCoach', verified && !CFG.login ? JSON.stringify({ name: voter, code }) : '');
     }
     $('coachNote').hidden = verified;
     fr.dataset.k = key;
@@ -1288,7 +1339,10 @@
     if (b.dataset.go === 'team') showTeam();
   });
   // 「처음 화면으로」 — 이름 고르는 첫 화면으로 돌아가고, 이 탭의 로그인도 푼다
-  $('hmBack').addEventListener('click', () => { sset('hanMe', ''); resetFrames(); show('start'); window.scrollTo(0, 0); });
+  $('hmBack').addEventListener('click', () => {
+    sset('hanMe', ''); resetFrames(); show('start'); window.scrollTo(0, 0);
+    if (CFG && CFG.login) startByLogin();
+  });
   $('mTabs').addEventListener('click', e => {
     const b = e.target.closest('button[data-m]'); if (b) setHomeTab(b.dataset.m);
   });

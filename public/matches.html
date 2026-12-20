@@ -44,7 +44,8 @@
   <div class="m-sheet-box">
     <h2 id="recTitle">기록하기</h2>
     <p class="m-help">기록원이나 자체전 감독만 경기를 적을 수 있습니다. 총무는 아래 총무 칸을 쓰세요.</p>
-    <label class="m-field">이름
+    <p class="m-help" id="recLoginRow" hidden>기록원은 <a id="recLoginLink" href="/account.html?next=%2Fmatches.html">구글로 로그인</a>한 뒤 「기록하기」를 누르면 됩니다.</p>
+    <label class="m-field" id="recNameRow">이름
       <select id="recName"></select>
     </label>
     <label class="m-field" id="recCodeRow">전화번호 뒷 4자리
@@ -67,6 +68,6 @@
 <div id="toast" class="m-toast" hidden></div>
 
 <script src="/core.js?v=3"></script>
-<script src="/matches.js?v=2"></script>
+<script src="/matches.js?v=3"></script>
 </body>
 </html>

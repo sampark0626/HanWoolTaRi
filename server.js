@@ -256,7 +256,8 @@ app.get('/api/config', async (req, res) => {
     round: ROUND_NAME,
     kits: BALLOT.map(({ price, vendor, ...rest }) => rest),  // 가격·업체명은 선택에 영향을 준다
     roster: ROSTER_VIEW,
-    needCode: NEED_CODE,
+    needCode: NEED_CODE && !login.on,
+    login: login.on,
   });
 });
 
@@ -278,13 +279,16 @@ app.post('/api/vote', async (req, res) => {
   if (process.env.RENDER && store.kind === 'memory')
     return res.status(503).json({ error: '아직 준비 중입니다. 총무에게 알려주세요. (DB 미연결)' });
 
-  const voter = String((req.body && req.body.voter) || '').trim().replace(/\s+/g, ' ');
+  // 구글 로그인이 켜져 있으면 로그인한 승인 회원이 곧 투표자다(번호 확인 없음).
+  const viaLogin = login.on;
+  let voter = String((req.body && req.body.voter) || '').trim().replace(/\s+/g, ' ');
+  if (viaLogin) { voter = await login.need(req, res); if (!voter) return; }
   const picks = (req.body && req.body.picks) || [];
   const want = Math.min(PICKS, BALLOT.length);
 
   if (voter.length < 2 || voter.length > 20)
     return res.status(400).json({ error: '이름을 2~20자로 적어주세요.' });
-  if (ROSTER.length && !ROSTER.includes(voter))
+  if (!viaLogin && ROSTER.length && !ROSTER.includes(voter))
     return res.status(400).json({ error: '명부에 없는 이름입니다. 총무에게 문의해 주세요.' });
 
   if (!Array.isArray(picks) || picks.length !== want)
@@ -297,7 +301,8 @@ app.post('/api/vote', async (req, res) => {
   // 본인 확인 — 틀렸다고 막지는 않는다 (총무 확인 2026-10-09).
   // 한 번 되물어 오타를 잡아주고, 그래도 다르면 그대로 받고 번호만 남긴다.
   let codeState = null, keep;
-  if (NEED_CODE) {
+  if (viaLogin) codeState = true;
+  else if (NEED_CODE) {
     const code = String((req.body && req.body.code) || '').replace(/\D/g, '');
     const known = Object.prototype.hasOwnProperty.call(AUTH, voter);
     const ok = code.length === 4 && codeOk(voter, code);
@@ -333,15 +338,17 @@ app.post('/api/mine', async (req, res) => {
   if (process.env.RENDER && store.kind === 'memory')
     return res.status(503).json({ error: '아직 준비 중입니다. 총무에게 알려주세요. (DB 미연결)' });
 
-  const voter = String((req.body && req.body.voter) || '').trim().replace(/\s+/g, ' ');
-  if (ROSTER.length && !ROSTER.includes(voter))
+  let voter = String((req.body && req.body.voter) || '').trim().replace(/\s+/g, ' ');
+  // 구글 로그인이 켜져 있으면 로그인한 본인 것만 돌려준다(총무 열쇠로 대신 볼 때는 고른 이름).
+  if (login.on && !req.query.key) { voter = await login.need(req, res); if (!voter) return; }
+  else if (ROSTER.length && !ROSTER.includes(voter))
     return res.status(400).json({ error: '명부에 없는 이름입니다. 총무에게 문의해 주세요.' });
 
   // 총무는 번호 없이 볼 수 있다 — 관리자 화면에서 회원 페이지를 대신 열어 볼 때 쓴다.
   // 열쇠가 틀리면 guard 가 403/429 로 막는다 (틀린 횟수도 센다).
   if (req.query.key) {
     if (!guard(req, res)) return;
-  } else if (NEED_CODE) {
+  } else if (NEED_CODE && !login.on) {
     const bucket = 'mine|' + voter + '|' + (req.ip || '');
     if (tooMany(bucket))
       return res.status(429).json({ error: '여러 번 틀렸습니다. 10분 뒤에 다시 해주세요.' });
@@ -414,6 +421,24 @@ app.post('/api/admin/delete', async (req, res) => {
   res.json({ ok: true, deleted: n });
 });
 
+// ---------- 구글 로그인 · 활동명 · 승인 (/account.html) ----------
+// 로그인 → 활동명(실명) → 명단에 있으면 바로 승인, 없으면 총무 승인(전화번호 안 씀). 따로 돈다.
+// 켜져 있으면 투표·보드·등번호·경기 기록도 이 로그인으로 본인을 정한다(login-gate.js). 그래서 그것들보다 먼저 붙인다.
+let accounts = null;
+try {
+  accounts = require('./account-routes')(app, {
+    store: require('./account-store')(pgPool),
+    ROSTER, LABELS, guard,
+    CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
+    SECRET: require('./account-routes').secretFrom(process.env),
+    IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
+  });
+} catch (e) {
+  console.error('[계정] 시작 실패 — 나머지는 그대로 동작합니다:', e);
+}
+
+const login = require('./login-gate')(() => accounts);
+
 // ---------- 등번호·사이즈 신청 (로그인하면 첫 화면) ----------
 // 투표와 한 서버에 있지만 따로 돈다. 여기서 터져도 투표와 보드는 그대로 돈다.
 try {
@@ -422,7 +447,7 @@ try {
     settings: { get: k => store.get(k), set: (k, v) => store.set(k, v) },
     ROSTER, ROSTER_VIEW, LABELS, DORMANT, AUTH, NEED_CODE,
     BASE: BASE_NUMBER, BASE_SIZE,
-    codeOk, guard, tooMany, noteFail, fails,
+    codeOk, guard, tooMany, noteFail, fails, login,
     winner: winnerKit,
   });
 } catch (e) {
@@ -439,26 +464,11 @@ try {
   require('./board-routes')(app, {
     store: boardStore,
     ROSTER, ROSTER_VIEW, LABELS, DORMANT, AGE, AUTH, NEED_CODE,
-    codeOk, guard, tooMany, noteFail, fails,
+    codeOk, guard, tooMany, noteFail, fails, login,
     IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
   });
 } catch (e) {
   console.error('[보드] 시작 실패 — 투표는 그대로 동작합니다:', e);
-}
-
-// ---------- 구글 로그인 · 활동명 · 승인 (/account.html) ----------
-// 로그인 → 활동명(실명) → 명단에 있으면 바로 승인, 없으면 총무 승인(전화번호 안 씀). 따로 돈다.
-let accounts = null;
-try {
-  accounts = require('./account-routes')(app, {
-    store: require('./account-store')(pgPool),
-    ROSTER, LABELS, guard,
-    CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
-    SECRET: require('./account-routes').secretFrom(process.env),
-    IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
-  });
-} catch (e) {
-  console.error('[계정] 시작 실패 — 나머지는 그대로 동작합니다:', e);
 }
 
 // ---------- 경기 기록 (/matches.html) ----------
@@ -470,7 +480,7 @@ try {
     settings: { get: k => store.get(k), set: (k, v) => store.set(k, v) },
     boardStore,
     ROSTER, ROSTER_VIEW, LABELS, AUTH, NEED_CODE,
-    codeOk, guard, tooMany, noteFail, fails,
+    codeOk, guard, tooMany, noteFail, fails, login,
     IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
     HL_KEY: process.env.HL_KEY || '',
     accounts,

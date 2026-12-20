@@ -1,11 +1,17 @@
-// 구글 로그인 → 활동명(실명) → 명단에 있으면 자동 승인(전화 뒷 4자리), 없으면 총무 승인.
+// 구글 로그인 → 활동명(실명) → 명단에 있으면 바로 승인, 없으면 총무 승인 (전화번호는 묻지 않는다).
+// ?next=/경로 로 들어오면 로그인·승인을 마친 뒤 그 화면으로 돌아간다(같은 사이트 경로만).
 // 로그인 상태는 서버가 주는 쿠키(HttpOnly)로 남는다 — 이 화면은 상태를 보여 주고 활동명을 받을 뿐이다.
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const S = { cfg: null, me: null, step: null, adminKey: null };
+  const S = { cfg: null, me: null, step: null, adminKey: null, justDone: false };
+  // 돌아갈 곳: 이 사이트 안의 경로만 받는다(//다른곳, http: 같은 건 버린다).
+  const NEXT = (() => {
+    const n = new URLSearchParams(location.search).get('next') || '';
+    return /^\/(?![\/\\])[^\s]*$/.test(n) ? n : '';
+  })();
 
   function toast(msg) {
     const t = $('toast'); t.textContent = msg; t.hidden = false;
@@ -41,9 +47,12 @@
     if (me.status === 'approved') {
       const who = me.memberLabel || me.name;
       const memberKey = me.member || me.name;
+      // 방금 이 화면에서 로그인·신청을 마쳤으면 원래 화면으로 바로 돌아간다
+      if (NEXT && S.justDone) { location.replace(NEXT); return; }
       v.innerHTML = `<div class="b-card"><h2>${esc(who)} 님</h2>
         <p>한울타리 회원으로 확인됐습니다.</p><p class="m-help">${esc(me.email || '')}</p>
-        <a class="primary linkbtn" href="/matches.html#p/${encodeURIComponent(memberKey)}">내 기록 보기</a>
+        ${NEXT ? `<a class="primary linkbtn" href="${esc(NEXT)}">돌아가기</a>` : ''}
+        <a class="${NEXT ? 'ghost' : 'primary'} linkbtn" href="/matches.html#p/${encodeURIComponent(memberKey)}">내 기록 보기</a>
         <a class="ghost linkbtn" style="margin-top:8px" href="/matches.html">경기 기록</a>
         <button type="button" class="ghost" id="logout">로그아웃</button></div>`;
       $('logout').onclick = logout;
@@ -80,7 +89,7 @@
       if (picked) body.member = picked.value;
       try {
         const r = await api('POST', '/api/auth/name', body);
-        S.me = r.me; S.step = null; render();
+        S.me = r.me; S.step = null; S.justDone = true; render();
         toast(r.auto ? '명단에서 확인돼 바로 승인됐습니다.' : '신청했습니다. 총무가 확인하면 승인됩니다.');
       } catch (e) {
         const d = e.data || {};
@@ -113,7 +122,7 @@
   async function onCredential(resp) {
     try {
       const r = await api('POST', '/api/auth/google', { credential: resp.credential });
-      S.me = r.me; render();
+      S.me = r.me; S.justDone = true; render();
     } catch (e) { showErr(e.message); }
   }
 

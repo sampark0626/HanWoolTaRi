@@ -16,6 +16,7 @@ module.exports = function mountBoard(app, deps) {
   const {
     store, ROSTER, ROSTER_VIEW, LABELS, DORMANT, AGE, AUTH, NEED_CODE,
     codeOk, guard, tooMany, noteFail, fails, IS_PROD,
+    login = require('./login-gate').OFF,
   } = deps;
 
   const labelOf = n => LABELS[n] || n;
@@ -68,7 +69,8 @@ module.exports = function mountBoard(app, deps) {
         return { v, label, active: CTX.isActive(st, v), pos, foot: (p && p.foot) || null };
       }),
       log: st.log.slice(-80).reverse(),
-      needCode: NEED_CODE,
+      needCode: NEED_CODE && !login.on,
+      login: login.on,
       ageOn: D.balanceOn(st, CTX),        // 연령대 비율 맞춤이 켜져 있는지(켜짐/꺼짐만)
       window: st.window,
       positionsOpen: win === 'open',
@@ -83,12 +85,17 @@ module.exports = function mountBoard(app, deps) {
       if (!guard(req, res)) return null;
       return { team: body.team === 1 ? 1 : 0, admin: true };
     }
-    const name = String(body.name || '');
+    // 구글 로그인이 켜져 있으면 로그인한 본인이 곧 감독(위임자)이다 — 번호를 묻지 않는다.
+    const viaLogin = login.on;
+    let name = String(body.name || '');
+    if (viaLogin) { name = await login.need(req, res); if (!name) return null; }
     const st = await store.state();
     // 감독이거나, 감독이 위임한 사람. 위임받은 사람도 본인 이름과 본인 번호로 확인한다.
     const team = D.coachTeam(st, name);
     if (team < 0) { bad(res, '감독이나 위임받은 분만 할 수 있습니다.', 403); return null; }
-    if (NEED_CODE) {
+    if (viaLogin) {
+      // 로그인으로 확인됨
+    } else if (NEED_CODE) {
       if (!Object.prototype.hasOwnProperty.call(AUTH, name)) {
         bad(res, '연락처가 등록되지 않아 본인 확인을 할 수 없습니다. 총무에게 대신 요청해 주세요.', 403);
         return null;
@@ -151,8 +158,11 @@ module.exports = function mountBoard(app, deps) {
       if (w === 'after') return bad(res, `포지션 입력이 마감되었습니다. (${kst(st.window.to)})`, 403);
     }
 
-    const member = String(body.member || '');
-    if (!ROSTER.includes(member)) return bad(res, '명부에 없는 이름입니다.');
+    // 구글 로그인이 켜져 있으면 회원 본인 것만 받는다(총무 대리 입력은 고른 이름).
+    const viaLogin = login.on && !isAdminReq;
+    let member = String(body.member || '');
+    if (viaLogin) { member = await login.need(req, res); if (!member) return; }
+    else if (!ROSTER.includes(member)) return bad(res, '명부에 없는 이름입니다.');
     let pos, foot;
     try {
       pos = C.cleanPositions(body.positions);
@@ -162,6 +172,8 @@ module.exports = function mountBoard(app, deps) {
     let codeState = null;
     if (isAdminReq) {
       if (!guard(req, res)) return;                    // 총무 대리 입력 — 번호 확인 없음
+    } else if (viaLogin) {
+      codeState = true;
     } else if (NEED_CODE) {
       // 투표와 같은 방식: 번호가 달라도 막지 않고 한 번 되묻는다. 그래도 다르면 받고 표시만 남긴다.
       const code = String(body.code || '').replace(/\D/g, '');

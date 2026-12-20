@@ -468,13 +468,18 @@
     sel.innerHTML = recs.length
       ? recs.map(x => `<option value="${esc(x.v)}">${esc(x.label)}</option>`).join('')
       : '<option value="">지정된 기록원이 없습니다</option>';
-    $('recCodeRow').hidden = !(S.meta && S.meta.needCode);
+    // 구글 로그인이 켜져 있으면 이름·번호로는 못 들어온다 — 로그인 안내와 총무 칸만 보인다
+    const viaLogin = !!(S.meta && S.meta.login);
+    $('recLoginRow').hidden = !viaLogin;
+    $('recNameRow').hidden = viaLogin;
+    $('recCodeRow').hidden = viaLogin || !(S.meta && S.meta.needCode);
     $('recCode').value = ''; $('recKey').value = ''; $('recErr').hidden = true;
     $('recSheet').hidden = false;
   };
   $('recCancel').onclick = () => { $('recSheet').hidden = true; };
   $('recGo').onclick = async () => {
     const key = $('recKey').value.trim();
+    if (!key && S.meta && S.meta.login) { location.href = '/account.html?next=%2Fmatches.html'; return; }
     const cand = key ? { key } : { name: $('recName').value, code: $('recCode').value.replace(/\D/g, '') };
     if (!key && !cand.name) { $('recErr').textContent = '이름을 고르세요.'; $('recErr').hidden = false; return; }
     const prev = S.auth; S.auth = cand;

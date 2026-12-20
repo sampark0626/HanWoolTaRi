@@ -18,6 +18,7 @@ module.exports = function mountKit(app, deps) {
   const {
     store, settings, ROSTER, ROSTER_VIEW, LABELS, DORMANT, AUTH, NEED_CODE,
     BASE, BASE_SIZE, codeOk, guard, tooMany, noteFail, fails, winner,
+    login = require('./login-gate').OFF,
   } = deps;
 
   const OPEN = process.env.KIT_OPEN !== 'false';
@@ -73,17 +74,20 @@ module.exports = function mountKit(app, deps) {
       count: { done: Object.keys(orders).length, total: ROSTER.filter(isActive).length },
       base: me ? { number: K.parseBase(BASE[me]), size: BASE_SIZE[me] || null } : null,
       mine: mine ? { number: mine.number, size: mine.size, note: mine.note || '', at: mine.at } : null,
-      needCode: NEED_CODE,
+      needCode: NEED_CODE && !login.on,
+      login: login.on,
     };
   }
 
   // ---------- 보기 ----------
   app.get('/api/kit', wrap(async (req, res) => {
-    const me = String(req.query.member || '');
+    // 「내 것」은 고른 이름 기준(번호·사이즈는 원래 공개 정보다). 이름 없이 오면 구글 로그인한 본인(새 회원 활동명 포함).
+    const asked = String(req.query.member || '');
+    const me = asked || (login.on ? ((await login.member(req)) || '') : '');
     const rows = await store.all();
     const orders = Object.fromEntries(rows.map(r => [r.member, r.payload]));
     const claims = K.claimsOf(ctxOf(orders));
-    const out = publicView(orders, claims, ROSTER.includes(me) ? me : '');
+    const out = publicView(orders, claims, login.on || ROSTER.includes(me) ? me : '');
     const d = await deadline();
     out.open = await isOpen();
     out.deadline = d || null;
@@ -99,8 +103,11 @@ module.exports = function mountKit(app, deps) {
     if (!isAdminReq && !(await isOpen()))
       return bad(res, '등번호 신청이 마감되었습니다. 총무에게 문의해 주세요.', 403);
 
-    const member = String(body.member || '');
-    if (!ROSTER.includes(member)) return bad(res, '명부에 없는 이름입니다.');
+    // 구글 로그인이 켜져 있으면 회원 본인 것만 받는다(총무 대리 입력은 고른 이름).
+    const viaLogin = login.on && !isAdminReq;
+    let member = String(body.member || '');
+    if (viaLogin) { member = await login.need(req, res); if (!member) return; }
+    else if (!ROSTER.includes(member)) return bad(res, '명부에 없는 이름입니다.');
 
     let number, size, note;
     try {
@@ -112,6 +119,8 @@ module.exports = function mountKit(app, deps) {
     let codeState = null;
     if (isAdminReq) {
       if (!guard(req, res)) return;                 // 총무 대리 입력 — 번호 확인 없음
+    } else if (viaLogin) {
+      codeState = true;
     } else if (NEED_CODE) {
       // 투표·포지션과 같은 방식: 번호가 달라도 막지 않고 한 번 되묻는다.
       // 그래도 다르면 받고 표시만 남긴다 — 총무가 나중에 확인한다.

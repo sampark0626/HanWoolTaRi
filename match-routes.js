@@ -17,6 +17,7 @@ module.exports = function mountMatches(app, deps) {
   const {
     store, settings, boardStore, ROSTER, ROSTER_VIEW, LABELS, AUTH, NEED_CODE,
     codeOk, guard, tooMany, noteFail, fails, IS_PROD, HL_KEY, accounts,
+    login = require('./login-gate')(accounts),
   } = deps;
   const labelOf = n => LABELS[n] || n;
   // 회원 = 명부(ROSTER) + 구글 로그인으로 승인된 새 회원(accounts). 새 회원은 활동명이 곧 이름이다.
@@ -69,7 +70,14 @@ module.exports = function mountMatches(app, deps) {
       return { admin: true, name: null };
     }
     const who = (req.body && req.body.who) || {};
-    // 구글로 로그인해 승인된 회원이 기록원이면 번호 없이 통과 (화면에서 who를 보내지 않을 때)
+    // 구글 로그인이 켜져 있으면 로그인한 본인으로만 기록한다(번호 없음). 꺼져 있으면 예전 이름 + 뒷 4자리.
+    if (login.on) {
+      const me = await login.need(req, res);
+      if (!me) return null;
+      if (await canRecord(me)) return { admin: false, name: me, viaLogin: true };
+      bad(res, '기록원이나 자체전 감독만 기록할 수 있습니다. 총무에게 기록원 지정을 요청해 주세요.', 403);
+      return null;
+    }
     if (accounts && !who.name) {
       const me = await accounts.memberOf(req);
       if (me && (await canRecord(me))) return { admin: false, name: me, viaLogin: true };
@@ -140,7 +148,7 @@ module.exports = function mountMatches(app, deps) {
       duration: R.DURATION_DEFAULT,
       recorders: [...new Set([...recs, ...coaches])].map(n => ({ v: n, label: labelOf(n) })),
       years: yearsOf(all),
-      needCode: NEED_CODE,
+      needCode: NEED_CODE && !login.on,
       login: !!(accounts && accounts.enabled),
       me: accounts ? await accounts.memberOf(req) : null,
     });
