@@ -62,7 +62,7 @@
     nameForm();
   }
 
-  // 활동명 입력. 명단에 있는 이름이면 서버가 번호(또는 동명이인 고르기)를 되묻는다.
+  // 활동명 입력. 명단에 같은 이름이 여럿이면 서버가 본인 고르기를 되묻는다.
   function nameForm(extra = {}) {
     const me = S.me;
     $('view').innerHTML = `<div class="b-card"><h2>활동명 정하기</h2>
@@ -71,19 +71,13 @@
       <label class="m-field">활동명 (실명)<input id="nm" maxlength="20" autocomplete="name" value="${esc(extra.name || me.name || '')}"></label>
       ${extra.choices ? `<div class="m-field">같은 이름의 회원이 여럿입니다. 본인을 골라 주세요.
         ${extra.choices.map((c, i) => `<label class="m-check"><input type="radio" name="who" value="${esc(c.v)}"${i === 0 ? ' checked' : ''}> ${esc(c.label)}</label>`).join('')}</div>` : ''}
-      ${extra.needCode ? `<label class="m-field">본인 확인 — 전화번호 뒷 4자리
-        <input id="code" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000"></label>` : ''}
       <p id="fErr" class="err" hidden></p>
-      <div class="m-row"><button type="button" class="primary" id="go">${extra.needCode ? '확인' : '다음'}</button></div>
-      ${extra.needCode ? '<button type="button" class="ghost" id="skip">번호를 모르겠어요 — 총무 확인으로 신청</button>' : ''}
+      <div class="m-row"><button type="button" class="primary" id="go">신청</button></div>
       <button type="button" class="ghost" id="logout">로그아웃</button></div>`;
-    const send = async skipCode => {
+    const send = async () => {
       const body = { name: $('nm').value };
       const picked = document.querySelector('input[name="who"]:checked');
       if (picked) body.member = picked.value;
-      else if (extra.member) body.member = extra.member;
-      if ($('code') && !skipCode) body.code = $('code').value;
-      if (skipCode) body.skipCode = true;
       try {
         const r = await api('POST', '/api/auth/name', body);
         S.me = r.me; S.step = null; render();
@@ -91,12 +85,10 @@
       } catch (e) {
         const d = e.data || {};
         if (d.needChoice) return nameForm({ name: body.name, choices: d.needChoice });
-        if (d.needCode && !$('code')) return nameForm({ name: body.name, needCode: true, member: d.member, choices: extra.choices });
         $('fErr').textContent = e.message; $('fErr').hidden = false;
       }
     };
-    $('go').onclick = () => send(false);
-    if ($('skip')) $('skip').onclick = () => send(true);
+    $('go').onclick = send;
     $('logout').onclick = logout;
   }
 

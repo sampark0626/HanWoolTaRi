@@ -2,7 +2,8 @@
 //
 //   누가 무엇을 하나
 //     누구나                구글로 로그인: POST /api/auth/google  → 로그인 쿠키
-//     로그인한 사람         활동명(실명) 정하기: POST /api/auth/name  → 명단에 있으면 자동 승인, 없으면 대기
+//     로그인한 사람         활동명(실명) 정하기: POST /api/auth/name  → 명단에 있으면 바로 승인, 없으면 대기
+//                           (전화번호는 묻지 않는다. 명단 한 이름엔 계정 하나만 — 이미 묶였으면 총무 확인)
 //                           내 상태 보기: GET /api/auth/me, 로그아웃: POST /api/auth/logout
 //     총무(열쇠, ?key=)     계정 목록·승인·거절·연결 해제: /api/auth/admin/*
 //
@@ -14,7 +15,7 @@ const A = require('./account-rules');
 
 module.exports = function mountAccounts(app, deps) {
   const {
-    store, ROSTER, LABELS, AUTH, codeOk, guard, tooMany, noteFail, fails,
+    store, ROSTER, LABELS, guard,
     CLIENT_ID, SECRET, IS_PROD, getKey = G.keyCache(),
   } = deps;
   const enabled = !!(CLIENT_ID && SECRET);
@@ -50,8 +51,6 @@ module.exports = function mountAccounts(app, deps) {
   // 판정에 쓰는 문맥. others = 다른 계정들(같은 트랜잭션 안에서 읽은 것)
   const ctxFor = others => ({
     roster: ROSTER, labels: LABELS,
-    hasAuth: n => Object.prototype.hasOwnProperty.call(AUTH, n),
-    codeOk,
     linkedSub: (member, sub) => (others.find(o => o.sub !== sub && o.status === 'approved' && o.member === member) || {}).sub || null,
     nameTaken: (name, sub) => others.some(o => o.sub !== sub && o.status === 'approved'
       && (o.member ? false : o.name === name)),
@@ -85,27 +84,19 @@ module.exports = function mountAccounts(app, deps) {
     res.json({ ok: true });
   });
 
-  // 활동명(실명) 정하기. 명단에 있으면 전화 뒷 4자리로 자동 승인, 아니면 총무 승인 대기.
+  // 활동명(실명) 정하기. 명단에 있으면 바로 승인, 아니면(또는 이미 다른 계정과 묶인 이름이면) 총무 승인 대기.
   app.post('/api/auth/name', wrap(async (req, res) => {
     if (!enabled) return off(res);
     const a = await current(req);
     if (!a) return res.status(401).json({ error: '먼저 구글로 로그인해 주세요.' });
     const b = req.body || {};
-    const bucket = 'acct|' + a.sub;
-    if (b.code && tooMany(bucket)) return res.status(429).json({ error: '여러 번 틀렸습니다. 10분 뒤에 다시 해주세요.' });
     let auto = false;
-    try {
-      const out = await store.update(a.sub, (acc, others) => {
-        const r = A.submitName(acc, { name: b.name, member: b.member, code: b.code, skipCode: !!b.skipCode }, ctxFor(others));
-        auto = r.auto;
-        return r.account;
-      });
-      if (auto) fails.delete(bucket);
-      res.json({ ok: true, auto, me: view(out) });
-    } catch (e) {
-      if (e instanceof A.AccountError && e.status === 403) noteFail(bucket);
-      throw e;
-    }
+    const out = await store.update(a.sub, (acc, others) => {
+      const r = A.submitName(acc, { name: b.name, member: b.member }, ctxFor(others));
+      auto = r.auto;
+      return r.account;
+    });
+    res.json({ ok: true, auto, me: view(out) });
   }));
 
   // ---------- 총무 ----------
