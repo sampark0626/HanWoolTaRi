@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>한울타리 로그인</title>
+<meta name="description" content="한울타리 FC — 구글 로그인과 활동명(실명) 등록.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css?v=27">
+<link rel="stylesheet" href="/board.css?v=9">
+<link rel="stylesheet" href="/matches.css?v=1">
+</head>
+<body class="board matches">
+
+<header class="b-bar">
+  <div class="b-title"><small>한울타리 FC</small><b>로그인</b></div>
+  <a class="b-my" href="/">⌂ 마이페이지</a>
+</header>
+
+<main class="b-main">
+  <p id="err" class="err" hidden></p>
+  <section id="view" aria-live="polite"><p class="m-empty">불러오는 중…</p></section>
+  <div class="b-foot">
+    <a class="b-link" href="/matches.html">경기 기록</a>
+    <span>·</span>
+    <button type="button" id="adminBtn" class="b-link">총무</button>
+  </div>
+  <section id="admin" hidden></section>
+</main>
+
+<div id="toast" class="m-toast" hidden></div>
+<script src="/account.js?v=1"></script>
+</body>
+</html>

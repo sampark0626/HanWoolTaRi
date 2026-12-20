@@ -4,7 +4,7 @@
 //     누구나(링크를 아는 사람)   경기 목록·경기 상세·개인 기록·순위 보기
 //     기록원                     경기 만들기, 경기 정보·라인업·골 기록 고치기
 //                                = 총무가 지정한 기록원 + 지금 자체전 보드의 감독·위임받은 분
-//                                (이름 + 전화 뒷 4자리. 틀리면 막는다 — 감독 확인과 같다)
+//                                구글로 로그인해 승인된 기록원은 그대로 통과, 아니면 이름 + 전화 뒷 4자리(틀리면 막는다)
 //     총무(열쇠, ?key=)          위 전부 + 경기 지우기 + 기록원 지정
 //     HLEditor(헤더 x-hl-key)    하이라이트 영상 링크 붙이기: POST /api/matches/video
 //
@@ -16,10 +16,20 @@ const C = require('./public/core');
 module.exports = function mountMatches(app, deps) {
   const {
     store, settings, boardStore, ROSTER, ROSTER_VIEW, LABELS, AUTH, NEED_CODE,
-    codeOk, guard, tooMany, noteFail, fails, IS_PROD, HL_KEY,
+    codeOk, guard, tooMany, noteFail, fails, IS_PROD, HL_KEY, accounts,
   } = deps;
-  const ROSTER_SET = new Set(ROSTER);
   const labelOf = n => LABELS[n] || n;
+  // 회원 = 명부(ROSTER) + 구글 로그인으로 승인된 새 회원(accounts). 새 회원은 활동명이 곧 이름이다.
+  async function extras() {
+    if (!accounts) return [];
+    const list = await accounts.extraMembers().catch(() => []);
+    return list.filter(n => !ROSTER.includes(n));
+  }
+  async function rosterSet() { return new Set([...ROSTER, ...(await extras())]); }
+  async function membersView() {
+    const ex = (await extras()).map(v => ({ v, label: v, extra: true }));
+    return [...ROSTER_VIEW, ...ex].sort((a, b) => a.label.localeCompare(b.label, 'ko'));
+  }
 
   const wrap = fn => async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -36,7 +46,8 @@ module.exports = function mountMatches(app, deps) {
   // ---------- 기록원 ----------
   async function recorders() {
     const raw = await settings.get('match_recorders').catch(() => null);
-    try { const a = JSON.parse(raw || '[]'); return Array.isArray(a) ? a.filter(n => ROSTER_SET.has(n)) : []; }
+    const known = await rosterSet();
+    try { const a = JSON.parse(raw || '[]'); return Array.isArray(a) ? a.filter(n => known.has(n)) : []; }
     catch (e) { return []; }
   }
   async function coachesNow() {
@@ -46,7 +57,7 @@ module.exports = function mountMatches(app, deps) {
     return [...(st.coaches || []), ...((st.delegates || []).flat())].filter(Boolean);
   }
   async function canRecord(name) {
-    if (!ROSTER_SET.has(name)) return false;
+    if (!(await rosterSet()).has(name)) return false;
     if ((await recorders()).includes(name)) return true;
     return (await coachesNow()).includes(name);
   }
@@ -58,6 +69,12 @@ module.exports = function mountMatches(app, deps) {
       return { admin: true, name: null };
     }
     const who = (req.body && req.body.who) || {};
+    // 구글로 로그인해 승인된 회원이 기록원이면 번호 없이 통과 (화면에서 who를 보내지 않을 때)
+    if (accounts && !who.name) {
+      const me = await accounts.memberOf(req);
+      if (me && (await canRecord(me))) return { admin: false, name: me, viaLogin: true };
+      if (me) { bad(res, '기록원이나 자체전 감독만 기록할 수 있습니다. 총무에게 기록원 지정을 요청해 주세요.', 403); return null; }
+    }
     const name = String(who.name || '');
     if (!(await canRecord(name))) { bad(res, '기록원이나 자체전 감독만 기록할 수 있습니다. 총무에게 기록원 지정을 요청해 주세요.', 403); return null; }
     if (NEED_CODE) {
@@ -117,13 +134,15 @@ module.exports = function mountMatches(app, deps) {
   app.get('/api/matches/meta', wrap(async (req, res) => {
     const [all, recs, coaches] = await Promise.all([store.all(), recorders(), coachesNow()]);
     res.json({
-      members: ROSTER_VIEW,
+      members: await membersView(),
       positions: C.POSITIONS.map(p => ({ id: p.id, name: p.name, group: p.group })),
       kinds: R.KINDS.map(k => ({ id: k, name: R.KIND_LABEL[k] })),
       duration: R.DURATION_DEFAULT,
       recorders: [...new Set([...recs, ...coaches])].map(n => ({ v: n, label: labelOf(n) })),
       years: yearsOf(all),
       needCode: NEED_CODE,
+      login: !!(accounts && accounts.enabled),
+      me: accounts ? await accounts.memberOf(req) : null,
     });
   }));
 
@@ -149,7 +168,7 @@ module.exports = function mountMatches(app, deps) {
 
   app.get('/api/match-stats/player', wrap(async (req, res) => {
     const name = String(req.query.name || '');
-    if (!ROSTER_SET.has(name)) return bad(res, '명부에 없는 이름입니다.', 404);
+    if (!(await rosterSet()).has(name)) return bad(res, '명부에 없는 이름입니다.', 404);
     const all = await store.all();
     const f = filt(req.query);
     const mine = R.playerStats(all, f).find(x => x.member === name)
@@ -179,9 +198,10 @@ module.exports = function mountMatches(app, deps) {
     let bench = [];
     if (b.fromBoard && m.kind === 'scrimmage' && boardStore) {
       const st = await boardStore.state();
-      const got = R.lineupFromBoard(st, ROSTER_SET, C);
+      const known = await rosterSet();
+      const got = R.lineupFromBoard(st, known, C);
       R.setMeta(m, { names: got.names });
-      R.setLineup(m, got.rows, ROSTER_SET);
+      R.setLineup(m, got.rows, known);
       bench = got.bench.map(x => ({ ...x, label: labelOf(x.member) }));
     }
     const made = await store.create(m);
@@ -200,7 +220,8 @@ module.exports = function mountMatches(app, deps) {
     const a = await recAuth(req, res);
     if (!a) return;
     const rows = (req.body || {}).rows;
-    const m = await store.update(idOf(req), d => R.setLineup(d, rows, ROSTER_SET));
+    const known = await rosterSet();
+    const m = await store.update(idOf(req), d => R.setLineup(d, rows, known));
     res.json({ ok: true, match: detail(m) });
   }));
 
@@ -208,7 +229,8 @@ module.exports = function mountMatches(app, deps) {
     const a = await recAuth(req, res);
     if (!a) return;
     const ev = (req.body || {}).event || {};
-    const m = await store.update(idOf(req), d => R.addEvent(d, ev, ROSTER_SET));
+    const known = await rosterSet();
+    const m = await store.update(idOf(req), d => R.addEvent(d, ev, known));
     res.json({ ok: true, match: detail(m) });
   }));
 
@@ -217,8 +239,9 @@ module.exports = function mountMatches(app, deps) {
     if (!a) return;
     const eid = Number(req.params.eid);
     const body = req.body || {};
+    const known = await rosterSet();
     const m = await store.update(idOf(req), d => (body.remove
-      ? R.delEvent(d, eid) : R.editEvent(d, eid, body.event || {}, ROSTER_SET)));
+      ? R.delEvent(d, eid) : R.editEvent(d, eid, body.event || {}, known)));
     res.json({ ok: true, match: detail(m) });
   }));
 
@@ -238,7 +261,8 @@ module.exports = function mountMatches(app, deps) {
     if (!guard(req, res)) return;
     const names = (req.body || {}).names;
     if (!Array.isArray(names) || names.length > 20) return bad(res, '기록원 목록이 맞지 않습니다.');
-    const ok = [...new Set(names.map(String))].filter(n => ROSTER_SET.has(n));
+    const known = await rosterSet();
+    const ok = [...new Set(names.map(String))].filter(n => known.has(n));
     await settings.set('match_recorders', JSON.stringify(ok));
     res.json({ ok: true, recorders: ok.map(n => ({ v: n, label: labelOf(n) })) });
   }));

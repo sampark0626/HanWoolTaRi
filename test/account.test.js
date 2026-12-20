@@ -1,0 +1,207 @@
+// 실행: npm test
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('crypto');
+const express = require('express');
+const G = require('../google-auth');
+const A = require('../account-rules');
+
+const CLIENT = 'cid.apps.googleusercontent.com';
+const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const getKey = async kid => { if (kid !== 'k1') throw new G.AuthError('알 수 없는 키'); return publicKey; };
+const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+function idToken(claims = {}, { kid = 'k1', key = privateKey } = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  const body = { iss: 'https://accounts.google.com', aud: CLIENT, sub: 'g-1', email: 'a@example.com',
+    email_verified: true, iat: now, exp: now + 600, ...claims };
+  const head = b64({ alg: 'RS256', kid, typ: 'JWT' }) + '.' + b64(body);
+  return head + '.' + crypto.sign('RSA-SHA256', Buffer.from(head), key).toString('base64url');
+}
+
+test('ID 토큰: 맞으면 내용, 대상·만료·서명·발급자가 틀리면 거부', async () => {
+  const c = await G.verifyIdToken(idToken(), { clientId: CLIENT, getKey });
+  assert.equal(c.sub, 'g-1');
+  await assert.rejects(G.verifyIdToken(idToken({ aud: 'other' }), { clientId: CLIENT, getKey }), /이 사이트용/);
+  await assert.rejects(G.verifyIdToken(idToken({ exp: 1 }), { clientId: CLIENT, getKey }), /만료/);
+  await assert.rejects(G.verifyIdToken(idToken({ iss: 'evil' }), { clientId: CLIENT, getKey }), /발급자/);
+  const other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
+  await assert.rejects(G.verifyIdToken(idToken({}, { key: other }), { clientId: CLIENT, getKey }), /서명/);
+  await assert.rejects(G.verifyIdToken('abc', { clientId: CLIENT, getKey }), /맞지 않습니다/);
+  await assert.rejects(G.verifyIdToken(idToken(), { clientId: '', getKey }), /설정되지 않았/);
+});
+
+test('로그인 쿠키: 서버만 만들 수 있고, 고치거나 만료되면 무효', () => {
+  const s = G.sessions('secret');
+  const v = s.make('g-1');
+  assert.equal(s.read(v), 'g-1');
+  assert.equal(s.read(v.replace(/.$/, c => (c === 'A' ? 'B' : 'A'))), null);
+  assert.equal(G.sessions('other').read(v), null);
+  const old = G.sessions('secret', { now: () => Date.now() - 400 * 86400e3 }).make('g-1');
+  assert.equal(s.read(old), null);
+});
+
+// ---------- 활동명 규칙 ----------
+const ROSTER = ['김철수', '최지훈S', '최지훈B', '이영희', '박민수'];
+const LABELS = { 최지훈S: '최지훈 (동생)', 최지훈B: '최지훈 (형님)' };
+const AUTH = new Set(['김철수', '최지훈S', '최지훈B']);          // 이영희·박민수는 연락처 없음
+const ctx = (others = []) => ({
+  roster: ROSTER, labels: LABELS,
+  hasAuth: n => AUTH.has(n), codeOk: (n, c) => c === '1234',
+  linkedSub: (m, sub) => (others.find(o => o.sub !== sub && o.status === 'approved' && o.member === m) || {}).sub || null,
+  nameTaken: (name, sub) => others.some(o => o.sub !== sub && o.status === 'approved' && !o.member && o.name === name),
+});
+const fresh = (sub = 'g-1') => ({ sub, status: 'new', name: null, member: null });
+
+test('활동명: 실명 형식만 받는다', () => {
+  assert.equal(A.cleanName('  김  철수 '), '김 철수');
+  assert.throws(() => A.cleanName('김'), /2~20자/);
+  assert.throws(() => A.cleanName('철수123'), /실명/);
+  assert.throws(() => A.cleanName('<b>철수</b>'), /실명/);
+});
+
+test('명단에 있고 번호가 맞으면 자동 승인, 틀리면 거부, 번호를 먼저 묻는다', () => {
+  assert.throws(() => A.submitName(fresh(), { name: '김철수' }, ctx()), e => e.status === 409 && e.extra.needCode);
+  assert.throws(() => A.submitName(fresh(), { name: '김철수', code: '0000' }, ctx()), e => e.status === 403);
+  const r = A.submitName(fresh(), { name: '김철수', code: '1234' }, ctx());
+  assert.equal(r.auto, true);
+  assert.deepEqual([r.account.status, r.account.member, r.account.decided_by], ['approved', '김철수', 'auto']);
+  assert.equal(A.memberOf(r.account), '김철수');
+});
+
+test('명단에 없으면 총무 승인 대기, 연락처가 없거나 이미 묶였거나 번호를 모르면 대기', () => {
+  let r = A.submitName(fresh(), { name: '홍길동' }, ctx());
+  assert.deepEqual([r.account.status, r.account.reason, r.account.member], ['pending', 'not_in_roster', null]);
+  r = A.submitName(fresh(), { name: '이영희' }, ctx());
+  assert.deepEqual([r.account.status, r.account.reason, r.account.member], ['pending', 'no_contact', '이영희']);
+  r = A.submitName(fresh('g-2'), { name: '김철수', code: '1234' },
+    ctx([{ sub: 'g-1', status: 'approved', member: '김철수' }]));
+  assert.deepEqual([r.account.status, r.account.reason], ['pending', 'taken']);
+  r = A.submitName(fresh(), { name: '김철수', skipCode: true }, ctx());
+  assert.deepEqual([r.account.status, r.account.reason], ['pending', 'skipped_code']);
+  assert.equal(A.memberOf(r.account), null);
+});
+
+test('동명이인: 본인을 고르고 그 사람 번호로 확인', () => {
+  assert.throws(() => A.submitName(fresh(), { name: '최지훈', code: '1234' }, ctx()),
+    e => e.status === 409 && e.extra.needChoice.map(c => c.label).join() === '최지훈 (동생),최지훈 (형님)');
+  const r = A.submitName(fresh(), { name: '최지훈', member: '최지훈B', code: '1234' }, ctx());
+  assert.deepEqual([r.account.status, r.account.member, r.account.name], ['approved', '최지훈B', '최지훈']);
+});
+
+test('승인된 계정은 스스로 활동명을 바꿀 수 없다', () => {
+  const a = A.submitName(fresh(), { name: '김철수', code: '1234' }, ctx()).account;
+  assert.throws(() => A.submitName(a, { name: '홍길동' }, ctx()), /이미 승인/);
+});
+
+test('총무: 새 회원 승인·명부 회원으로 묶어 승인·같은 이름 막기·연결 해제', () => {
+  let a = A.submitName(fresh(), { name: '홍길동' }, ctx()).account;
+  A.decide(a, 'approve', {}, ctx());
+  assert.deepEqual([a.status, a.member, A.memberOf(a)], ['approved', null, '홍길동']);
+  const b = A.submitName(fresh('g-2'), { name: '홍길동' }, ctx([a])).account;
+  assert.equal(b.reason, 'name_taken');
+  assert.throws(() => A.decide(b, 'approve', {}, ctx([a])), /같은 활동명/);
+  const c = A.submitName(fresh('g-3'), { name: '박민수' }, ctx()).account;
+  A.decide(c, 'approve', {}, ctx());
+  assert.equal(A.memberOf(c), '박민수');
+  const d = A.submitName(fresh('g-4'), { name: '박민수' }, ctx([c])).account;
+  assert.throws(() => A.decide(d, 'approve', { member: '박민수' }, ctx([c])), /이미 다른 계정/);
+  A.decide(a, 'unlink', {}, ctx());
+  assert.deepEqual([a.status, a.name], ['new', null]);
+});
+
+// ---------- API ----------
+async function serve() {
+  const app = express();
+  app.use(express.json());
+  const AUTHMAP = { 김철수: 'x', 최지훈S: 'x', 최지훈B: 'x' };
+  const fails = new Map();
+  const common = {
+    ROSTER, LABELS, AUTH: AUTHMAP, codeOk: (n, c) => c === '1234',
+    guard: (req, res) => (req.query.key === 'K' ? true : (res.status(403).json({ error: 'no' }), false)),
+    tooMany: () => false, noteFail: () => {}, fails,
+  };
+  const accounts = require('../account-routes')(app, {
+    ...common, store: require('../account-store')(null),
+    CLIENT_ID: CLIENT, SECRET: 's', IS_PROD: false, getKey,
+  });
+  const cfg = new Map();
+  require('../match-routes')(app, {
+    ...common, store: require('../match-store')(null),
+    settings: { get: async k => cfg.get(k) ?? null, set: async (k, v) => { cfg.set(k, v); } },
+    boardStore: { state: async () => ({ coaches: ['김철수', null], delegates: [[], []] }) },
+    ROSTER_VIEW: ROSTER.map(v => ({ v, label: LABELS[v] || v })), NEED_CODE: true,
+    IS_PROD: false, HL_KEY: '', accounts,
+  });
+  const srv = app.listen(0);
+  await new Promise(r => srv.once('listening', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const client = () => {
+    let cookie = '';
+    return async (method, path, body) => {
+      const r = await fetch(base + path, {
+        method, headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const set = r.headers.get('set-cookie');
+      if (set) cookie = set.split(';')[0];
+      return { status: r.status, body: await r.json(), cookie: set };
+    };
+  };
+  return { srv, client };
+}
+
+test('API: 로그인 → 활동명 → 자동 승인, 로그인한 기록원은 번호 없이 기록', async t => {
+  const { srv, client } = await serve();
+  t.after(() => srv.close());
+  const c = client();
+  let r = await c('GET', '/api/auth/me');
+  assert.equal(r.body.me, null);
+  r = await c('POST', '/api/auth/google', { credential: idToken({ sub: 'g-kim' }) });
+  assert.match(r.cookie, /hl_sess=.*HttpOnly.*SameSite=Lax/);
+  assert.equal(r.body.me.status, 'new');
+  r = await c('POST', '/api/auth/name', { name: '김철수' });
+  assert.equal(r.status, 409); assert.equal(r.body.needCode, true);
+  r = await c('POST', '/api/auth/name', { name: '김철수', code: '1234' });
+  assert.equal(r.body.auto, true); assert.equal(r.body.me.status, 'approved');
+  // 김철수는 보드 감독 → 기록원. 로그인만으로 기록 모드
+  r = await c('POST', '/api/matches/auth', {});
+  assert.equal(r.body.ok, true);
+  r = await c('POST', '/api/matches', { date: '2026-12-20', label: 1 });
+  assert.equal(r.status, 200);
+});
+
+test('API: 명단 밖 회원은 대기 → 총무 승인 뒤 경기 라인업에 넣을 수 있다', async t => {
+  const { srv, client } = await serve();
+  t.after(() => srv.close());
+  const newbie = client(), admin = client(), kim = client();
+  await newbie('POST', '/api/auth/google', { credential: idToken({ sub: 'g-new', email: 'n@example.com' }) });
+  let r = await newbie('POST', '/api/auth/name', { name: '홍길동' });
+  assert.deepEqual([r.body.auto, r.body.me.status], [false, 'pending']);
+  r = await newbie('POST', '/api/matches/auth', {});
+  assert.equal(r.status, 403);                                    // 승인 전·기록원 아님
+  r = await admin('GET', '/api/auth/admin/accounts?key=K');
+  assert.equal(r.body.accounts[0].name, '홍길동');
+  r = await admin('POST', '/api/auth/admin/decide?key=K', { sub: 'g-new', action: 'approve' });
+  assert.equal(r.body.account.status, 'approved');
+  r = await newbie('GET', '/api/auth/me');
+  assert.equal(r.body.me.status, 'approved');
+  r = await admin('GET', '/api/matches/meta');
+  assert.ok(r.body.members.some(m => m.v === '홍길동' && m.extra));
+  await kim('POST', '/api/auth/google', { credential: idToken({ sub: 'g-kim' }) });
+  await kim('POST', '/api/auth/name', { name: '김철수', code: '1234' });
+  r = await kim('POST', '/api/matches', { date: '2026-12-20', label: 1 });
+  r = await kim('POST', `/api/matches/${r.body.match.id}/lineup`, { rows: [{ member: '홍길동', team: 0 }, { member: '김철수', team: 1 }] });
+  assert.equal(r.status, 200);
+  r = await admin('GET', '/api/match-stats/player?name=' + encodeURIComponent('홍길동'));
+  assert.equal(r.body.apps, 1);
+});
+
+test('API: 고친 쿠키·남의 토큰은 통하지 않는다', async t => {
+  const { srv, client } = await serve();
+  t.after(() => srv.close());
+  const c = client();
+  let r = await c('POST', '/api/auth/google', { credential: idToken({ aud: 'other-site' }) });
+  assert.equal(r.status, 401);
+  r = await c('POST', '/api/auth/name', { name: '홍길동' });
+  assert.equal(r.status, 401);
+});

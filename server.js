@@ -446,6 +446,21 @@ try {
   console.error('[보드] 시작 실패 — 투표는 그대로 동작합니다:', e);
 }
 
+// ---------- 구글 로그인 · 활동명 · 승인 (/account.html) ----------
+// 로그인 → 활동명(실명) → 명단에 있으면 자동 승인(전화 뒷 4자리), 없으면 총무 승인. 따로 돈다.
+let accounts = null;
+try {
+  accounts = require('./account-routes')(app, {
+    store: require('./account-store')(pgPool),
+    ROSTER, LABELS, AUTH, codeOk, guard, tooMany, noteFail, fails,
+    CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
+    SECRET: require('./account-routes').secretFrom(process.env),
+    IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
+  });
+} catch (e) {
+  console.error('[계정] 시작 실패 — 나머지는 그대로 동작합니다:', e);
+}
+
 // ---------- 경기 기록 (/matches.html) ----------
 // 경기마다 라인업·골·도움을 적고, 모아서 출전시간·개인 기록을 본다. HLEditor가 하이라이트 링크를 붙인다.
 // 따로 돈다. 여기서 시작에 실패해도 투표·보드·등번호는 그대로 돈다.
@@ -458,6 +473,7 @@ try {
     codeOk, guard, tooMany, noteFail, fails,
     IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
     HL_KEY: process.env.HL_KEY || '',
+    accounts,
   });
 } catch (e) {
   console.error('[경기] 시작 실패 — 투표·보드·등번호는 그대로 동작합니다:', e);

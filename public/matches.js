@@ -38,7 +38,7 @@
     if (method !== 'GET') {
       const b = { ...(body || {}) };
       if (S.auth && S.auth.key) url += (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(S.auth.key);
-      else if (S.auth && S.auth.name) b.who = { name: S.auth.name, code: S.auth.code || '' };
+      else if (S.auth && S.auth.name && !S.auth.login) b.who = { name: S.auth.name, code: S.auth.code || '' };
       opt.body = JSON.stringify(b);
     }
     const r = await fetch(url, opt);
@@ -451,6 +451,16 @@
   $('recBtn').onclick = () => {
     if (S.auth) {
       S.auth = null; sessionStorage.removeItem('hl_rec'); setMode(); route(); toast('기록 모드를 끝냈습니다.');
+      return;
+    }
+    // 구글로 로그인해 승인된 기록원이면 번호 없이 바로 기록 모드
+    if (S.meta && S.meta.me) {
+      S.auth = { login: true };
+      api('POST', '/api/matches/auth', {}).then(r => {
+        S.auth = { login: true, admin: false, label: r.label };
+        sessionStorage.setItem('hl_rec', JSON.stringify(S.auth));
+        setMode(); route(); toast('기록 모드입니다.');
+      }).catch(e => { S.auth = null; toast(e.message); });
       return;
     }
     const sel = $('recName');
