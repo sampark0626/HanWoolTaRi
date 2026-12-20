@@ -586,7 +586,7 @@
       const mine = KIT.mine, base = KIT.base || {};
       if (mine && mine.number != null) {
         sum.me.push(`등번호 ${mine.number}`);
-        G.me.push(card('num', '등번호·사이즈', '신청하셨습니다',
+        G.me.push(card('kitcard', '등번호·사이즈', '신청하셨습니다',
           `<p class="pills"><span class="pill lab">등번호 <b>${mine.number}</b></span>
             <span class="pill lab">사이즈 <b>${esc(sizeName(mine.size))}</b></span></p>
            ${mine.note ? `<p class="note">${esc(mine.note)}</p>` : ''}`,
@@ -594,7 +594,7 @@
             : '<button type="button" class="ghost" data-go="kit">고치기</button>'));
       } else if (!kclosed || VIEW_AS) {
         todo.push({ sec: 'me', text: '등번호·사이즈를 아직 안 고르셨습니다', go: 'kit' });
-        G.me.push(card('num', '등번호·사이즈', '아직 안 하셨습니다',
+        G.me.push(card('kitcard', '등번호·사이즈', '아직 안 하셨습니다',
           `<p class="lead">${base.number != null
             ? `지금 쓰시는 <b>${base.number}번</b>을 그대로 쓰실 수 있습니다.`
             : '쓰실 번호와 사이즈를 골라주세요.'} 1분이면 됩니다.</p>`,
@@ -681,7 +681,7 @@
           const id = ytId(x.video);
           const sc = x.score ? `${x.score[0]} : ${x.score[1]}` : '';
           return `<a class="vcard" href="${esc(x.video)}" target="_blank" rel="noopener">
-            <span class="vthumb">${id ? `<img src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" alt="" loading="lazy">` : ''}<i>▶</i></span>
+            <span class="vthumb">${id ? `<img src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" alt="" loading="lazy" onerror="this.remove()">` : ''}<i>▶</i></span>
             <span class="vmeta"><b>${esc(x.title)}</b><small>${esc(x.teams.join(' vs '))}${sc ? ' · ' + esc(sc) : ''}</small></span></a>`;
         }).join('')}</div>`);
       } else {
@@ -710,7 +710,7 @@
     if (KIT && !kclosed) {
       const done = KIT.mine && KIT.mine.number != null;
       const c = KIT.count || {};
-      G.event.push(card('num', '등번호·사이즈 신청', `진행 중${KIT.deadline ? ' · ' + dday(KIT.deadline) : ''}`,
+      G.event.push(card('kitcard', '등번호·사이즈 신청', `진행 중${KIT.deadline ? ' · ' + dday(KIT.deadline) : ''}`,
         `<p class="note">${c.total ? `활동 ${c.total}명 중 ${c.done}명 신청.` : ''} ${done ? `저는 ${KIT.mine.number}번으로 신청했습니다.` : ''}</p>`,
         `<button type="button" class="${done ? 'ghost' : 'primary'}" data-go="kit">${done ? '고치기' : '번호 고르러 가기'}</button>`, !done));
     }

@@ -911,7 +911,7 @@ body { background: radial-gradient(120% 70% at 50% 0%, #fafbfc 0%, var(--bg) 60%
 .statrow b { display: block; font-size: 22px; font-weight: 900; }
 .statrow span { font-size: 12.5px; color: var(--mute); }
 
-.vlist { display: flex; flex-direction: column; gap: 12px; margin-top: 18px; }
+.vlist { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
 .vcard { display: flex; gap: 12px; align-items: center; background: #fff; border-radius: 16px; padding: 10px; box-shadow: var(--shadow); color: inherit; text-decoration: none; }
 .vthumb { position: relative; flex: 0 0 132px; aspect-ratio: 16/9; border-radius: 10px; overflow: hidden; background: #1f2937; }
 .vthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -923,3 +923,95 @@ body { background: radial-gradient(120% 70% at 50% 0%, #fafbfc 0%, var(--bg) 60%
 .mlist li a { display: flex; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; font-size: 15px; }
 .mlist li:first-child a { border-top: 0; }
 .mlist li span { margin-left: auto; font-weight: 800; }
+
+/* =====================================================================
+   팀 컬러 테마 (총무 요청 2026-12-20) — 파랑 · 검정 · 흰색 · 회색
+   간격·둥글기·그림자는 GitHub의 오픈소스 디자인 시스템 Primer 방식을 따른다:
+   4px 단위 간격, 테두리 1px 회색, 둥글기 6·12px, 옅은 그림자.
+   ===================================================================== */
+:root {
+  --hw-blue: #1f4fd8;      /* 주 색 — 버튼·강조·선택 */
+  --hw-blue-2: #e8efff;    /* 옅은 파랑 — 아이콘 바탕 */
+  --hw-black: #0b0f17;     /* 머리 띠·글자 */
+  --hw-gray-0: #f6f7f9;    /* 바탕 */
+  --hw-gray-1: #e4e7ec;    /* 테두리 */
+  --hw-gray-5: #667085;    /* 보조 글자 */
+  --accent: var(--hw-blue);
+  --ink: var(--hw-black);
+  --mute: var(--hw-gray-5);
+  --line: var(--hw-gray-1);
+  --hair: var(--hw-gray-1);
+  --bg: var(--hw-gray-0);
+  --shadow: 0 1px 0 rgba(11,15,23,.04), 0 1px 3px rgba(11,15,23,.06);
+}
+body { background: var(--bg); }
+.primary { background: var(--hw-blue); border-radius: 12px; box-shadow: 0 1px 0 rgba(11,15,23,.1); }
+.ghost { color: var(--hw-black); border: 1px solid var(--hw-gray-1); border-radius: 12px; background: #fff; }
+.hcard { border-radius: 12px; border: 1px solid var(--hw-gray-1); box-shadow: var(--shadow); }
+.hcard h3 { font-size: 18px; }
+.hcard .new { background: var(--hw-blue); color: #fff; }
+.pill { background: var(--hw-gray-0); border-color: var(--hw-gray-1); }
+.pill i { background: var(--hw-blue); color: #fff; }
+
+/* 머리 띠: 검정 바탕, 흰 글자, 아래에 파란 줄 */
+.hero {
+  margin: -28px -20px 0; padding: calc(26px + env(safe-area-inset-top)) 20px 26px;
+  background: var(--hw-black); color: #fff;
+  border-bottom: 4px solid var(--hw-blue);
+}
+.hero h2 { color: #fff; margin: 10px 0 0; font-size: clamp(28px, 8vw, 34px); }
+.hero .lead { color: #c7cdd8; font-size: 15px; margin-top: 6px; }
+.crest { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; color: #c7cdd8; letter-spacing: -.01em; }
+.crest .badge {
+  width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+  background: var(--hw-blue); color: #fff; font-size: 11px; font-weight: 900; letter-spacing: 0;
+}
+.hero.sm { padding-bottom: 20px; }
+.hero.sm .backlink { color: #c7cdd8; margin: 0; padding: 6px 0; font-size: 15px; }
+.hero.sm h2 { margin-top: 6px; }
+.hero .tag { color: #9aa4b2; font-size: 14px; margin-top: 4px; }
+
+/* 할 일: 흰 카드, 파란 점 */
+.todo { margin-top: 16px; background: #fff; color: var(--hw-black); border: 1px solid var(--hw-gray-1); box-shadow: var(--shadow); border-radius: 12px; padding: 6px 14px; }
+.todo h3 { color: var(--hw-blue); font-size: 13px; font-weight: 800; margin: 10px 2px 2px; }
+.todoit { color: var(--hw-black); font-size: 16px; border-top: 1px solid var(--hw-gray-1); padding: 13px 2px; }
+.todoit span::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--hw-blue); margin-right: 10px; vertical-align: 2px; }
+.todoit i { color: var(--hw-gray-5); }
+
+/* 네 칸 */
+.tiles { gap: 12px; margin-top: 16px; }
+.tile {
+  min-height: 132px; padding: 16px; gap: 0; border-radius: 12px;
+  border: 1px solid var(--hw-gray-1); box-shadow: var(--shadow);
+}
+.tile:active { transform: scale(.98); border-color: var(--hw-blue); }
+.tile b { margin-top: 14px; font-size: 19px; color: var(--hw-black); }
+.tile small { margin-top: 4px; font-size: 13px; color: var(--hw-gray-5); }
+.ticon { width: 38px; height: 38px; border-radius: 10px; }
+.t-me .ticon, .t-form .ticon, .t-video .ticon, .t-event .ticon { background: var(--hw-blue-2); color: var(--hw-blue); }
+.t-video .ticon { background: var(--hw-black); color: #fff; }
+.tdot { top: 16px; right: 16px; background: var(--hw-blue); width: 10px; height: 10px; box-shadow: 0 0 0 3px #fff, 0 0 0 4px var(--hw-blue-2); }
+.plainlink { color: var(--hw-gray-5); }
+
+/* 내 기록 숫자 */
+.statrow div { background: var(--hw-gray-0); border: 1px solid var(--hw-gray-1); border-radius: 10px; }
+.statrow b { color: var(--hw-blue); }
+
+/* 경기영상 */
+.vcard { border: 1px solid var(--hw-gray-1); border-radius: 12px; box-shadow: var(--shadow); }
+.vthumb { background: linear-gradient(135deg, #1f4fd8, #0b0f17); border-radius: 8px; }
+.vthumb i { width: 34px; height: 34px; margin: auto; border-radius: 50%; background: rgba(255,255,255,.95); color: var(--hw-blue); font-size: 13px; text-shadow: none; padding-left: 2px; }
+.mlist li span { color: var(--hw-blue); }
+
+/* 감독 화면 위 줄 */
+.mtabs button.on { background: var(--hw-blue); }
+
+/* 로그인 전 첫 화면: 검정 바탕 한 장 */
+#start { background: var(--hw-black); color: #fff; }
+#start h1 { color: #fff; }
+#start .eyebrow { color: #8ea8ff; }
+#start .lead, #start .note { color: #c7cdd8; }
+#start .adminlink { color: #667085; }
+#start .timer { background: #141a26; border-color: #222b3b; color: #fff; }
+#start #loginBox .note a { color: #8ea8ff; }
+#start .field[hidden] { display: none; }
