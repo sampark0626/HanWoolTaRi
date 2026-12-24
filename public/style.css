@@ -1607,3 +1607,17 @@ button.fp:focus-visible, .lklist li button:focus-visible { outline: 3px solid va
 .lkrows .feet { margin-top: 10px; } .lkrows .foot { min-height: 48px; padding: 10px 8px; box-shadow: none; }
 .lkrows .foot.on { background: var(--hw-black); border-color: var(--hw-black); }
 #plCard { z-index: 90; } #plCard .sheetbox { max-height: 92dvh; overflow-y: auto; }
+
+/* 회비 이체 (2026-12-25) */
+#paySheet { z-index: 90; } .paybox { max-height: 92dvh; overflow-y: auto; }
+.payamt { display: flex; align-items: center; gap: 8px; margin-top: 16px; font-size: 16px; color: #475467; white-space: nowrap; }
+.payamt span { flex: 1; } .payamt em { font-style: normal; font-weight: 700; color: #11151d; }
+.paybox .payamt input { width: 150px; margin: 0; padding: 10px 12px; font-size: 22px; letter-spacing: 0; text-align: right; border: 1px solid var(--hw-gray-1); border-radius: 10px; }
+.paybox .payamt input:focus { outline: 2px solid var(--hw-blue); outline-offset: 1px; }
+.sheetbox .payto { margin: 14px 0 0; padding: 14px; border-radius: 10px; background: var(--hw-gray-0); }
+.payto b { display: block; font-size: 17px; color: #11151d; white-space: nowrap; user-select: all; -webkit-user-select: all; } .payto span { font-size: 15px; color: #475467; }
+.paybtns { display: grid; gap: 10px; margin-top: 14px; } .paybtns .primary { margin: 0; }
+.paybtns .paytoss { background: var(--hw-black); }
+.paybox .ghost { margin-top: 10px; }
+.sheetbox .paymsg { margin: 10px 0 0; font-size: 15px; font-weight: 700; color: #11151d; } .sheetbox .paymsg:empty { display: none; }
+.sheetbox .frhelp { margin: 10px 0 0; font-size: 15px; }

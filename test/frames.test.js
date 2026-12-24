@@ -121,6 +121,43 @@ test('회비: 로그인한 본인 것만, 정해진 칸만 내려간다', async 
   assert.equal((await call('/dues?key=X&member=' + encodeURIComponent('김철수'))).status, 403);
 });
 
+test('이체 계좌: 총무만 정하고, 남은 돈이 있는 본인에게만 간다', async t => {
+  const call = await serve(t, { loginOn: true }), acc = { bank: '카카오뱅크', account: '0000-00-0000000', holder: '홍길동' };
+  await call('/dues/admin/upload?key=K', DUES);
+  assert.equal((await call('/dues', null, '김철수')).body.pay, undefined);
+  assert.equal((await call('/dues/admin/pay', acc, '김철수')).status, 403);
+  for (const bad of [{ bank: '없는은행' }, { account: '12' }, { account: '12345678901<b>' }, { holder: '' }]) assert.equal((await call('/dues/admin/pay?key=K', { ...acc, ...bad })).status, 400);
+  assert.equal((await call('/dues/admin/pay?key=K', acc)).status, 200);
+  const r = await call('/dues', null, '김철수');
+  assert.deepEqual(r.body.pay, { bank: '카카오뱅크', code: '090', account: '0000000000000', show: '0000-00-0000000', holder: '홍길동' });
+  assert.match(F.dues(r.body), /data-pay/);
+  assert.equal((await call('/dues', null, '이영희')).body.pay, undefined);       // 다 낸 분
+  assert.equal((await call('/dues', null, '박민수')).body.pay, undefined);       // 장부에 없는 분
+  assert.equal((await call('/dues', null, '김철수', { 'x-phone': 'wait' })).body.pay, undefined);
+  assert.equal((await call('/dues')).status, 401);
+  await call('/dues/admin/pay?key=K', { remove: true });
+  assert.equal((await call('/dues', null, '김철수')).body.pay, undefined);
+});
+
+test('이체 주소와 금액', () => {
+  const l = F.payLinks({ bank: '카카오뱅크', code: '090', account: '0000000000000' }, 120000);
+  assert.equal(l.kakao, 'kakaotalk://kakaopay/money/to/bank?bank_code=090&bank_account_number=0000000000000&amount=120000');
+  assert.equal(new URL(l.toss).searchParams.get('bank'), '카카오뱅크');
+  assert.deepEqual(['120,000', '30,000', '120,001', '0', '', '999'].map(s => F.payAmount(s, 120000)), [120000, 30000, 0, 0, 0, 0]);
+});
+
+test('깨어 있기: 아침 6시 30분부터 자정까지만, Render 에서만', async () => {
+  const K = require('../keepalive');
+  assert.deepEqual(['00:00', '06:29', '06:30', '12:00', '23:59'].map(h => K.awake(kst('2026-12-27T' + h + ':00'))), [false, false, true, true, true]);
+  assert.equal(K.start({}), null);
+  for (const [h, want] of [['12:00', true], ['03:00', false]]) {
+    const hit = [];
+    const tm = K.start({ url: 'http://x', every: 5, now: () => kst('2026-12-27T' + h + ':00'), get: async u => { hit.push(u); return { arrayBuffer: async () => {} }; } });
+    await new Promise(r => setTimeout(r, 40)); clearInterval(tm);
+    assert.equal(hit.length > 0, want);
+  }
+});
+
 test('회비: 구글 로그인이 꺼져 있으면 이름만으로는 열리지 않는다', async t => {
   const call = await serve(t);
   await call('/dues/admin/upload?key=K', DUES);

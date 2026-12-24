@@ -1105,7 +1105,19 @@
       <p class="note">${j.loginOn ? '회원은 구글로 로그인해 본인 것만 봅니다.' : '구글 로그인이 아직 꺼져 있어, 올려도 회원에게는 보이지 않습니다.'}</p>
       <form class="evform" id="duesForm"><label>회비 파일 <small>총무 PC의 reports/dues_upload_연도.json</small><input type="file" name="file" accept=".json,application/json" required></label>
         <p class="err" role="alert" hidden></p><button class="primary" type="submit">올리기</button></form>
-      ${j.count ? '<button type="button" class="plainlink" id="duesClear">올린 회비 내역 지우기</button>' : ''}`;
+      ${j.count ? '<button type="button" class="plainlink" id="duesClear">올린 회비 내역 지우기</button>' : ''}
+      <h3 class="sub">회비 받는 계좌</h3>
+      <p class="note">${j.pay ? `${esc(j.pay.by)} 님이 ${new Date(j.pay.at).toLocaleDateString('ko-KR')}에 정했습니다. 남은 회비가 있는 회원의 「이체하기」에 이 계좌가 나옵니다.` : '계좌를 적으면 남은 회비가 있는 회원에게 「이체하기」 버튼이 생깁니다. 로그인한 본인에게만 보입니다.'}</p>
+      <form class="evform" id="payForm"><label>은행<select name="bank">${j.banks.map(b => `<option${j.pay && j.pay.bank === b ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label>
+        <label>계좌번호<input name="account" inputmode="numeric" autocomplete="off" required maxlength="24" value="${esc(j.pay ? j.pay.show : '')}"></label>
+        <label>예금주<input name="holder" autocomplete="off" required maxlength="20" value="${esc(j.pay ? j.pay.holder : '')}"></label>
+        <p class="err" role="alert" hidden></p><button class="primary" type="submit">계좌 저장</button></form>
+      ${j.pay ? '<button type="button" class="plainlink" id="payOff">이체하기 버튼 없애기</button>' : ''}`;
+  }
+  async function savePay(f) {
+    const v = Object.fromEntries(new FormData(f));
+    if (!window.confirm(`${v.bank} ${v.account}\n예금주 ${v.holder}\n\n회원의 회비가 이 계좌로 들어옵니다. 맞습니까?`)) return;
+    if (await sendForm(f, x => postJson('/api/dues/admin/pay?key=' + encodeURIComponent(AKEY), x))) renderAdDues();
   }
   async function uploadDues(f) {
     const ok = await sendForm(f, async v => {
@@ -1185,6 +1197,44 @@
     $('plCard').hidden = true; document.body.style.overflow = '';
     if (plFrom && plFrom.isConnected) plFrom.focus();
     plFrom = null;
+  }
+  // ---------- 회비 이체 ----------
+  let payFrom = null;
+  function openPay(from) {
+    const d = DUES, p = d && d.pay;
+    if (!p) return;
+    payFrom = from;
+    const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    $('payBody').innerHTML = `<h3 id="payTitle">회비 이체</h3>
+      <label class="payamt"><span>보낼 금액</span><input id="payAmt" inputmode="numeric" autocomplete="off" value="${d.me.unpaid.toLocaleString('ko-KR')}"><em>원</em></label>
+      <p class="payto"><b>${esc(p.bank)} ${esc(p.show)}</b><span>받는 분 ${esc(p.holder)}</span></p>
+      ${phone ? '<div class="paybtns"><button type="button" class="primary" data-app="kakao">카카오페이로 보내기</button><button type="button" class="primary paytoss" data-app="toss">토스로 보내기</button></div>' : ''}
+      <button type="button" class="ghost" id="payCopy">계좌번호 복사</button>
+      <p class="paymsg" id="payMsg" role="status">${phone ? '' : '카카오페이와 토스 버튼은 휴대폰에서 보입니다.'}</p>
+      <p class="frhelp">${FR.md(d.asOf)}까지 들어온 돈으로 계산했습니다. 그 뒤에 보내셨다면 빼고 보내주세요. 보내신 돈은 총무가 통장에서 확인한 뒤 여기에 반영합니다.</p>`;
+    $('paySheet').hidden = false; document.body.style.overflow = 'hidden';
+    $('payClose').focus();
+  }
+  function closePay() {
+    $('paySheet').hidden = true; document.body.style.overflow = '';
+    if (payFrom && payFrom.isConnected) payFrom.focus();
+    payFrom = null;
+  }
+  async function copyAccount() {
+    try { await navigator.clipboard.writeText(DUES.pay.account); return true; }
+    catch (e) { return false; }
+  }
+  async function payClick(e) {
+    if (e.target.id === 'paySheet' || e.target.id === 'payClose') return closePay();
+    const say = t => { $('payMsg').textContent = t; };
+    if (e.target.id === 'payCopy') return say(await copyAccount() ? '계좌번호를 복사했습니다. 쓰시는 은행 앱에 붙여 넣으세요.' : '복사하지 못했습니다. 위의 계좌번호를 길게 눌러 복사해 주세요.');
+    const b = e.target.closest('[data-app]'); if (!b) return;
+    const n = FR.payAmount($('payAmt').value, DUES.me.unpaid);
+    if (!n) { say(`보낼 금액은 1,000원부터 ${DUES.me.unpaid.toLocaleString('ko-KR')}원까지 적을 수 있습니다.`); return $('payAmt').focus(); }
+    copyAccount();                                     // 앱이 안 열려도 붙여 넣을 수 있게
+    say('');
+    location.href = FR.payLinks(DUES.pay, n)[b.dataset.app];
+    setTimeout(() => { if (!document.hidden && !$('paySheet').hidden) say('앱이 열리지 않으면 「계좌번호 복사」를 눌러 은행 앱에서 보내주세요.'); }, 2500);
   }
   async function saveFoot(b) {
     const was = me.foot, foot = was === b.dataset.foot ? '' : b.dataset.foot;     // 다시 누르면 해제
@@ -1854,6 +1904,10 @@
   });
   $('plSave').addEventListener('click', savePlayer);
   document.addEventListener('click', e => { const b = e.target.closest('[data-pl]'); if (b && BOARD) openPl(b.dataset.pl, b); });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-pay]'); if (b) openPay(b); });
+  $('paySheet').addEventListener('click', payClick);
+  $('payBody').addEventListener('input', e => { if (e.target.id === 'payAmt') { const n = Number(e.target.value.replace(/\D/g, '')); e.target.value = n ? n.toLocaleString('ko-KR') : ''; } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('paySheet').hidden) closePay(); });
   $('plCard').addEventListener('click', e => { if (e.target.id === 'plCard' || e.target.id === 'pcClose') closePl(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('plCard').hidden) closePl(); });
   $('plSkip').addEventListener('click', () => { if (ADMIN_EDIT) backToAdmin(); else { readMe(); showHome(); } });
@@ -1915,8 +1969,12 @@
     if (f.id === 'vidForm') saveVideo(f);
     if (f.id === 'rulesForm') sendForm(f, v => postJson('/api/posts/admin/rules?key=' + encodeURIComponent(AKEY), v)).then(ok => { if (ok) renderAdPosts(); });
   });
-  $('adDues').addEventListener('submit', e => { e.preventDefault(); uploadDues(e.target); });
+  $('adDues').addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'payForm') savePay(e.target); else uploadDues(e.target); });
   $('adDues').addEventListener('click', async e => {
+    if (e.target.id === 'payOff' && window.confirm('회원 화면에서 「이체하기」 버튼을 없앱니다. 저장한 계좌도 지워집니다.')) {
+      try { await postJson('/api/dues/admin/pay?key=' + encodeURIComponent(AKEY), { remove: true }); renderAdDues(); } catch (x) { window.alert(x.message); }
+      return;
+    }
     if (e.target.id !== 'duesClear' || !window.confirm('서버에 올린 회비 내역을 지웁니다. 장부는 그대로입니다.')) return;
     try { await postJson('/api/dues/admin/clear?key=' + encodeURIComponent(AKEY), {}); renderAdDues(); } catch (x) { window.alert(x.message); }
   });

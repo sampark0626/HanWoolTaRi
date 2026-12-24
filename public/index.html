@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=48">
+<link rel="stylesheet" href="/style.css?v=49">
 </head>
 <body>
 
@@ -254,6 +254,14 @@
   </div>
 </div>
 
+<!-- 7-3. 회비 이체 -->
+<div id="paySheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="payTitle" hidden>
+  <div class="sheetbox paybox">
+    <div id="payBody"></div>
+    <button type="button" id="payClose" class="plainlink">닫기</button>
+  </div>
+</div>
+
 <!-- 7-2. 선수 정보 — 포메이션이나 명단에서 선수를 누르면 -->
 <div id="plCard" class="sheet" role="dialog" aria-modal="true" aria-labelledby="pcName" hidden>
   <div class="sheetbox plcard">
@@ -302,9 +310,9 @@
 <script src="/lineup.js?v=5"></script>
 <script src="/schedule.js?v=3"></script>
 <script src="/locker.js?v=1"></script>
-<script src="/frames.js?v=9"></script>
+<script src="/frames.js?v=10"></script>
 <script src="/signin.js?v=6"></script>
 <script src="/manage.js?v=4"></script>
-<script src="/app.js?v=60"></script>
+<script src="/app.js?v=61"></script>
 </body>
 </html>

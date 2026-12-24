@@ -7,7 +7,12 @@
 //     · 장부에서 만든 요약만 받는다: 목표·납부·남은 금액과 (날짜, 금액). 입금자명·잔액·메모는 받지 않는다
 //
 //   올리기: 총무 PC에서 scripts/make_dues_upload.py 가 만든 파일을 총무 화면에서 고른다 → POST /api/dues/admin/upload
-const KEY = 'dues_doc';
+//
+//   이체 계좌: 총무가 관리 화면에서 직접 적는다. 코드·저장소에는 적지 않는다.
+//     남은 금액이 있는 본인에게만 내려간다. 돈은 회원이 자기 앱에서 보내고, 이 서버는 이체에 관여하지 않는다.
+const KEY = 'dues_doc', PAY = 'dues_pay';
+// 은행 코드는 카카오페이 「계좌송금 앱링크 가이드」 v1.0 의 표
+const BANKS = { 카카오뱅크: '090', 토스뱅크: '092', 케이뱅크: '089', 국민은행: '004', 신한은행: '088', 우리은행: '020', 하나은행: '081', NH농협은행: '011', IBK기업은행: '003', 새마을금고: '045', 우체국: '071', 신협: '048' };
 const STATES = ['완납', '부분납', '미납', '직책', '면제', '휴면', '객원', '가족'];
 const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 const won = v => (Number.isInteger(v) && v >= 0 && v <= 100000000 ? v : null);
@@ -33,6 +38,15 @@ function cleanDoc(b, roster) {
   return { year: String(b.year), asOf: String(b.asOf), members };
 }
 
+function cleanPay(b) {
+  const bank = String((b && b.bank) || ''), raw = String((b && b.account) || '').trim(), account = raw.replace(/[\s-]/g, '');
+  const holder = String((b && b.holder) || '').trim();
+  if (!Object.prototype.hasOwnProperty.call(BANKS, bank)) throw new DuesError('은행을 골라주세요.');
+  if (!/^\d{10,16}$/.test(account)) throw new DuesError('계좌번호를 숫자로 적어주세요. 보통 10~16자리입니다.');
+  if (!holder || holder.length > 20 || /[<>\u0000-\u001f]/.test(holder)) throw new DuesError('예금주를 20자 안으로 적어주세요.');
+  return { bank, account, show: /^[\d-]+$/.test(raw) ? raw : account, holder };
+}
+
 module.exports = function mountDues(app, deps) {
   const { settings, ROSTER, guard, login = require('./login-gate').OFF } = deps;
   const wrap = fn => async (req, res) => {
@@ -45,6 +59,8 @@ module.exports = function mountDues(app, deps) {
     }
   };
   const read = async () => { const raw = await settings.get(KEY); return raw ? JSON.parse(raw) : null; };
+
+  const readPay = async () => { const raw = await settings.get(PAY); return raw ? JSON.parse(raw) : null; };
 
   app.get('/api/dues', wrap(async (req, res) => {
     let who;
@@ -59,14 +75,25 @@ module.exports = function mountDues(app, deps) {
     const d = await read();
     if (!d) return res.json({ state: 'empty' });
     const m = Object.prototype.hasOwnProperty.call(d.members, who) ? d.members[who] : null;
-    res.json({ state: m ? 'ok' : 'none', year: d.year, asOf: d.asOf, me: m });
+    const p = m && m.unpaid && !req.query.key ? await readPay() : null;
+    res.json({ state: m ? 'ok' : 'none', year: d.year, asOf: d.asOf, me: m,
+      ...(p ? { pay: { bank: p.bank, code: BANKS[p.bank], account: p.account, show: p.show, holder: p.holder } } : {}) });
   }));
 
   // 총무: 올려 둔 것이 언제 것인지만 본다.
   app.get('/api/dues/admin/info', wrap(async (req, res) => {
     if (!guard(req, res)) return;
     const d = await read();
-    res.json({ loginOn: login.on, year: d ? d.year : null, asOf: d ? d.asOf : null, count: d ? Object.keys(d.members).length : 0 });
+    res.json({ loginOn: login.on, year: d ? d.year : null, asOf: d ? d.asOf : null, count: d ? Object.keys(d.members).length : 0,
+      pay: await readPay(), banks: Object.keys(BANKS) });
+  }));
+  app.post('/api/dues/admin/pay', wrap(async (req, res) => {
+    if (!guard(req, res)) return;
+    if ((req.body || {}).remove === true) { await settings.set(PAY, ''); return res.json({ ok: true }); }
+    // 계좌가 바뀌면 회원 돈이 다른 곳으로 간다. 누가 언제 정했는지 남긴다
+    const p = { ...cleanPay(req.body), by: (req.role && req.role.name) || '총무', at: new Date().toISOString() };
+    await settings.set(PAY, JSON.stringify(p));
+    res.json({ ok: true, pay: p });
   }));
   app.post('/api/dues/admin/upload', wrap(async (req, res) => {
     if (!guard(req, res)) return;
@@ -81,3 +108,4 @@ module.exports = function mountDues(app, deps) {
   }));
 };
 module.exports.cleanDoc = cleanDoc;
+module.exports.cleanPay = cleanPay;

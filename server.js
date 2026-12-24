@@ -599,5 +599,6 @@ try {
 }
 
 const PORT = process.env.PORT || 3000;
+require('./keepalive').start({ url: process.env.RENDER_EXTERNAL_URL });
 app.listen(PORT, () => console.log(
   `유니폼 투표 서버 :${PORT}  (저장소: ${store.kind} · 후보 ${BALLOT.length} · ${PICKS}개 선택)`));

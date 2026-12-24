@@ -76,8 +76,17 @@
         <p class="frsum"><span>낸 돈 <b>${won(m.paid)}</b></span><span>${m.state === '직책' ? '상조비' : '올해 회비'} <b>${won(m.target)}</b></span></p>` : ''}
       ${m.rows.length ? `<ul class="frrows">${m.rows.map(r => `<li><span>${r.date ? md(r.date) : '작년에 미리 냄'}</span><b>${won(r.amount)}</b></li>`).join('')}</ul>`
         : m.target ? '<p class="frhelp">올해 낸 내역이 없습니다.</p>' : ''}
+      ${d.pay && m.unpaid ? '<button type="button" class="primary" data-pay>이체하기</button>' : ''}
       <p class="frhelp">${md(d.asOf)}까지 입금${m.unpaid ? ' · 연말까지 내시면 됩니다' : '된 내역입니다'}</p>`;
   }
+  // 송금 앱을 받는 계좌와 금액이 채워진 채로 연다. 보내는 것은 회원이 앱에서 한다.
+  //   카카오페이: 공식 「계좌송금 앱링크 가이드」의 money/to/bank 를 카카오톡 안에서 연다
+  //   토스: 공식 문서는 없고, 토스의 「계좌로 받기」 QR에 들어 있는 형식
+  const payLinks = (p, amount) => ({
+    kakao: `kakaotalk://kakaopay/money/to/bank?bank_code=${p.code}&bank_account_number=${p.account}&amount=${amount}`,
+    toss: `supertoss://send?amount=${amount}&bank=${encodeURIComponent(p.bank)}&accountNo=${p.account}`,
+  });
+  const payAmount = (s, max) => { const n = Number(String(s).replace(/[^\d]/g, '')); return Number.isInteger(n) && n >= 1000 && n <= max ? n : 0; };
   // 메인에는 한 줄로 두고, 누르면 그 자리에서 내역이 펼쳐진다. 볼 수 있을 때만 나온다.
   const duesLine = d => (d && d.state === 'ok'
     ? `<details class="frline"><summary><span>내 회비</span><b>${left(d.me)}</b><i>›</i></summary>${duesBody(d)}</details>` : '');
@@ -171,7 +180,7 @@
       <p class="hintline">같은 날짜, 같은 번호의 영상이 이미 있으면 새 영상으로 바뀝니다.</p>
       <p class="err" role="alert" hidden></p><button class="primary" type="submit">올리기</button></form></details>`;
 
-  const api = { TABS, tabs, left, calendar, onDate, attendance, dues, duesLine, titles, rules, posts, postForm, weeks, videos, videoForm, won, esc, ytId };
+  const api = { TABS, md, tabs, left, calendar, onDate, attendance, dues, duesLine, payLinks, payAmount, titles, rules, posts, postForm, weeks, videos, videoForm, won, esc, ytId };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.Frames = api;
 })();

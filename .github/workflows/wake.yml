@@ -1,0 +1,15 @@
+# 아침에 사이트를 깨운다 (한국 시간 06:35). 낮에 멈췄을 때를 대비해 몇 번 더 들른다.
+# 깨어 있게 하는 일은 서버의 keepalive.js 가 한다.
+name: wake
+on:
+  schedule:
+    - cron: '35 21 * * *'
+    - cron: '7 0,3,6,9 * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: curl -fsS --retry 4 --retry-all-errors --max-time 90 -o /dev/null https://hanultari-vote.onrender.com/
