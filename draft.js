@@ -292,6 +292,32 @@ function release(st, player, ctx) {
   return fail('팀에 없는 선수입니다.');
 }
 
+// 감독(직책)·회장·총무: 선수 명단을 직접 고친다 (총무 요청 2026-12-24).
+// to 가 0·1 이면 그 팀으로, null 이면 팀에서 뺀다. 확정한 뒤에도 되고, 확정이 풀리거나 다시 뽑기로 돌아가지 않는다.
+// 뽑는 순서(picks)는 건드리지 않는다 — 다만 옮긴 선수의 지명 기록은 지워서 「되돌리기」가 엉뚱한 팀을 고치지 않게 한다.
+function move(st, player, to, ctx) {
+  if (st.phase === 'setup') fail('팀 나누기를 시작한 뒤에 명단을 고칠 수 있습니다.', 409);
+  if (to !== null && to !== 0 && to !== 1) fail('팀을 알 수 없습니다.');
+  const from = [0, 1].find(t => st.teams[t].includes(player));
+  if (from === to || (from === undefined && to === null)) return st;         // 이미 그 자리다
+  if (st.coaches.includes(player)) fail('감독은 팀을 옮기거나 뺄 수 없습니다.');
+  if (from === undefined && !poolOf(st, ctx).includes(player)) fail('활동 회원만 팀에 넣을 수 있습니다.');
+  if (from !== undefined) {
+    st.teams[from] = st.teams[from].filter(n => n !== player);
+    st.picks = st.picks.filter(p => p.p !== player);
+    dropPiece(st, from, player);
+    if (st.delegates) st.delegates[from] = st.delegates[from].filter(n => n !== player);
+  }
+  if (to !== null) st.teams[to].push(player);
+  note(st, 'move', to === null ? `${st.names[from]}에서 ${lab(ctx, player)} 뺌`
+    : `${lab(ctx, player)}: ${from === undefined ? '팀 없음' : st.names[from]} → ${st.names[to]}`, ctx);
+  if (st.phase === 'draft') {
+    if (!poolOf(st, ctx).length) return toReview(st, ctx);
+    if (!hasChoice(st, ctx, st.turn) && hasChoice(st, ctx, 1 - st.turn)) st.turn = 1 - st.turn;
+  }
+  return st;
+}
+
 function reset(st, ctx) {
   st.phase = 'setup';
   st.teams = [[], []];
@@ -416,5 +442,5 @@ function setFormation(st, team, body, ctx) {
 module.exports = {
   RuleError, UNKNOWN_BAND, initial, poolOf, balanceInfo, balanceTable, balanceOn, whyNot, canTake, bandOf,
   windowState, setWindow, setBalance, setup, start, pick, undo, confirm, finish, reopen,
-  release, reset, setActive, setFormation, publish, publishedOf, publishState, rename, coachTeam, delegate, DELEGATE_MAX,
+  release, move, reset, setActive, setFormation, publish, publishedOf, publishState, rename, coachTeam, delegate, DELEGATE_MAX,
 };

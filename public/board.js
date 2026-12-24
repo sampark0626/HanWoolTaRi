@@ -37,6 +37,8 @@
     loginMe: null,                    // 구글 로그인한 승인 회원 이름 (로그인이 켜져 있을 때)
     admin: ss.get('kitKey') || '',    // 투표 집계 화면과 같은 열쇠를 쓴다
     adminOk: false, actTeam: 0,
+    full: false, as: '총무',          // full: 총무·회장(모든 조작) · 아니면 감독 직책(두 팀의 명단·포메이션만)
+    caps: [], roster: false,          // 로그인한 분의 권한 · 선수 명단을 고치는 중인지
     mine: null,                       // 내 팀의 이번 라운드 지명 상태
     team: 0, teamInit: false,
     fm: [null, null], dirty: [false, false], ver: [0, 0], chain: [Promise.resolve(), Promise.resolve()],
@@ -56,7 +58,9 @@
     S.actTeam = S.team = +QS.get('team'); S.teamInit = true;
   }
 
+  // isAdmin: 두 팀을 모두 고칠 수 있다(총무·회장·감독 직책). isFull: 그 밖의 조작(시작·마감·대신 뽑기)까지 한다.
   const isAdmin = () => !!(S.admin && S.adminOk);
+  const isFull = () => isAdmin() && S.full;
   // 구글 로그인이 켜져 있으면 감독·회원 확인은 로그인으로 한다(번호를 묻지 않는다).
   const loginOn = () => !!(S.data && S.data.login);
   const toLogin = () => { location.href = '/account.html?next=' + encodeURIComponent(location.pathname + location.search); };
@@ -66,6 +70,7 @@
       const j = await r.json();
       const a = j && j.me;
       S.loginMe = a && a.status === 'approved' ? (a.member || a.name) : null;
+      S.caps = (a && a.caps) || [];
     } catch (e) { S.loginMe = null; }
   }
   // 이 이름이 감독이거나 위임받은 팀. 아니면 -1. 위임받은 분은 그 팀의 감독과 같은 일을 한다.
@@ -78,7 +83,7 @@
   const coachTeam = () => (S.data && S.me ? teamOfName(S.data, S.me.name) : -1);
   // 진짜 감독인가 (위임받은 분이 아니라). 위임·해제는 진짜 감독과 총무만 한다.
   const isRealCoach = () => !!(S.data && S.me && S.data.coaches.some(x => x && x.v === S.me.name));
-  const actTeam = () => (isAdmin()
+  const actTeam = () => (isAdmin() && !isFull() ? Math.max(coachTeam(), 0) : isAdmin()
     ? (S.data && S.data.phase === 'draft' && S.data.turn != null ? S.data.turn : S.actTeam)
     : coachTeam());
   const canEdit = t => isAdmin() || coachTeam() === t;
@@ -97,7 +102,8 @@
   }
   // 감독 요청: 총무 열쇠가 있으면 열쇠로, 아니면 이름+번호로 매번 확인받는다.
   function coachCall(path, extra, team) {
-    if (isAdmin()) return api(path + kq(), { ...extra, team });
+    // 감독 직책은 명단·포메이션만 두 팀 다 된다. 뽑기·확정·위임은 그 팀 감독 본인으로 한다.
+    if (isFull() || (isAdmin() && /\/(mine|formation|publish|name)$/.test(path))) return api(path + kq(), { ...extra, team });
     if (loginOn()) return api(path, { ...extra });          // 로그인 쿠키로 확인
     return api(path, { ...extra, name: S.me.name, code: S.me.code });
   }
@@ -145,7 +151,10 @@
     if (!S.data || S.data.phase === 'setup') return;
     const t = actTeam();
     if (t < 0) return;
-    try { S.mine = await coachCall('/api/board/mine', {}, t); }
+    try {
+      S.mine = await coachCall('/api/board/mine', {}, t);
+      if (isAdmin() && !isFull() && coachTeam() < 0) S.mine.myTurn = S.mine.canUndo = false;     // 이번 자체전 감독이 아니면 뽑지는 않는다
+    }
     catch (e) { if (e.status === 403 && !isAdmin()) logoutCoach(true); }
   }
 
@@ -164,7 +173,8 @@
     chip.textContent = d.phase === 'draft' ? `팀 구성 중 · ${d.picks + 1}번째`
       : d.phase === 'review' ? '확정 대기' : d.phase === 'done' ? '팀 확정' : '준비 중';
     $('modeTag').hidden = !isAdmin();
-    $('modeTag').textContent = '총무 모드';
+    $('modeTag').textContent = `${S.as} 모드`;
+    $('adminBtn').hidden = isAdmin() && !isFull();       // 감독 직책에는 총무 메뉴가 없다
     document.querySelectorAll('.b-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
     for (const k of ['pos', 'draft', 'form']) $('pane-' + k).classList.toggle('on', S.tab === k);
     if (S.tab === 'pos') renderPos();
@@ -192,9 +202,9 @@
     const w = d.window || {};
     const range = w.from || w.to ? `${w.from ? dayLabel(w.from) : '지금'} ~ ${w.to ? dayLabel(w.to) : '제한 없음'}` : '';
     if (d.positionsState === 'before')
-      return `<div class="b-strip warn"><span>아직 입력 기간이 아닙니다. <b>${range}</b>${isAdmin() ? ' (총무는 지금도 입력할 수 있습니다)' : ''}</span></div>`;
+      return `<div class="b-strip warn"><span>아직 입력 기간이 아닙니다. <b>${range}</b>${isFull() ? ' (총무는 지금도 입력할 수 있습니다)' : ''}</span></div>`;
     if (d.positionsState === 'after')
-      return `<div class="b-strip warn"><span>포지션 입력이 마감되었습니다. (${range})${isAdmin() ? ' 총무는 지금도 고칠 수 있습니다.' : ''}</span></div>`;
+      return `<div class="b-strip warn"><span>포지션 입력이 마감되었습니다. (${range})${isFull() ? ' 총무는 지금도 고칠 수 있습니다.' : ''}</span></div>`;
     return range ? `<div class="b-strip"><span>지금 입력할 수 있습니다. 마감 <b>${w.to ? dayLabel(w.to) : '없음'}</b></span></div>` : '';
   }
 
@@ -242,17 +252,17 @@
   let ps = null;
   function openPos(v) {
     const m = S.byV[v]; if (!m) return;
-    if (!S.data.positionsOpen && !isAdmin()) { toast(S.data.positionsState === 'before' ? '아직 입력 기간이 아닙니다.' : '포지션 입력이 마감되었습니다.'); return; }
-    if (loginOn() && !isAdmin()) {
+    if (!S.data.positionsOpen && !isFull()) { toast(S.data.positionsState === 'before' ? '아직 입력 기간이 아닙니다.' : '포지션 입력이 마감되었습니다.'); return; }
+    if (loginOn() && !isFull()) {
       if (!S.loginMe) { toast('구글로 로그인한 뒤 본인 포지션을 고를 수 있습니다.'); return; }
       if (v !== S.loginMe) { toast('본인 포지션만 고를 수 있습니다.'); return; }
     }
     ps = { v, sel: (m.pos || []).slice(), foot: m.foot || '' };
     $('psTitle').textContent = `${m.label} 님의 포지션`;
     $('psCode').value = '';
-    $('psAuth').hidden = !(S.data.needCode && !isAdmin());
+    $('psAuth').hidden = !(S.data.needCode && !isFull());
     $('psErr').hidden = true; $('psForce').hidden = true; $('psSave').disabled = false;
-    $('psAdmin').hidden = !isAdmin();
+    $('psAdmin').hidden = !isFull();
     $('psToggle').textContent = m.active ? '휴면으로 표시' : '활동으로 표시';
     $('psClear').hidden = !m.pos;
     buildPosGrid();
@@ -278,10 +288,10 @@
   async function savePos(force) {
     if (!ps.sel.length) return psError('포지션을 1개 이상 골라주세요.');
     const code = $('psCode').value.trim();
-    if (S.data.needCode && !isAdmin() && !/^\d{4}$/.test(code)) return psError('전화번호 뒷 4자리를 넣어주세요.');
+    if (S.data.needCode && !isFull() && !/^\d{4}$/.test(code)) return psError('전화번호 뒷 4자리를 넣어주세요.');
     psError(''); $('psSave').disabled = true; $('psForce').disabled = true;
     try {
-      const j = await api('/api/board/positions' + (isAdmin() ? kq() : ''),
+      const j = await api('/api/board/positions' + (isFull() ? kq() : ''),
         { member: ps.v, positions: ps.sel, foot: ps.foot || null, code, confirm: force === true });
       if (j.mismatch) {
         psError('입력하신 번호가 기존 기록과 다릅니다. 오타인지 봐주세요. 맞는 번호라면 아래 버튼으로 그대로 저장할 수 있습니다.');
@@ -307,9 +317,11 @@
 
   function coachStrip(d) {
     if (!d.coaches[0]) return '';
+    if (isAdmin() && !isFull())
+      return `<div class="b-strip coach"><span>감독 모드 · 두 팀의 선수 명단과 포메이션을 고칠 수 있습니다</span></div>`;
     if (isAdmin()) {
       const note = d.phase === 'draft' ? `지금 ${d.names[d.turn]} 차례를 대신 조작합니다` : '모든 화면을 볼 수 있고 두 팀을 대신 조작할 수 있습니다';
-      return `<div class="b-strip warn"><span>총무 모드 — ${esc(note)}</span></div>`;
+      return `<div class="b-strip warn"><span>${S.as} 모드 — ${esc(note)}</span></div>`;
     }
     const t = coachTeam();
     if (t >= 0) {
@@ -335,7 +347,7 @@
       const m = S.byV[v] || { label: v, pos: null };
       const isCo = d.coaches[t] && d.coaches[t].v === v;
       return `<li>${started.size ? `<i class="sdot${started.has(v) ? ' on' : ''}"></i>` : ''}<span class="nm1">${esc(m.label)}</span>${isCo ? '<span class="co">감독</span>' : ''}${bandTag(v)}
-        ${badges(m.pos)}${isAdmin() && !isCo ? `<button type="button" class="x" data-act="release" data-v="${esc(v)}">선택 취소</button>` : ''}</li>`;
+        ${badges(m.pos)}${isFull() && !isCo && d.phase === 'draft' ? `<button type="button" class="x" data-act="release" data-v="${esc(v)}">선택 취소</button>` : ''}</li>`;
     }).join('');
     const turn = d.phase === 'draft' && d.turn === t ? ' turn' : '';
     return `<div class="b-team${turn}" style="--tc:${d.colors[t]}">
@@ -384,7 +396,7 @@
         ${mine && mine.canUndo ? `<button type="button" class="ghost" data-act="undo" style="margin-top:12px">방금 고른 선수 되돌리기</button>` : ''}</div>`;
     } else if (d.phase === 'review') {
       const btns = [0, 1].map(i => {
-        const can = isAdmin() || t === i;
+        const can = isFull() || coachTeam() === i;
         return `<div class="b-co${d.confirmed[i] ? ' ok' : ''}" style="--tc:${d.colors[i]}"><small>${esc(d.names[i])}</small>
           <b>${esc(d.coaches[i].label)}</b><em>${d.confirmed[i] ? '확정 ✓' : '확정 전'} · ${d.teams[i].length}명</em>
           ${can ? `<button type="button" class="b-mini ${d.confirmed[i] ? '' : 'pri'}" data-act="confirm" data-t="${i}" data-v="${d.confirmed[i] ? 0 : 1}" style="margin-top:8px">${d.confirmed[i] ? '확정 취소' : '최종 확정'}</button>` : ''}</div>`;
@@ -399,7 +411,13 @@
            <b>③ 포메이션</b> 탭에서 감독이 짠 라인업을 볼 수 있습니다.</p></div>`;
     }
 
-    const teams = d.phase === 'setup' ? '' : `<div class="b-teams">${teamCard(d, 0)}${teamCard(d, 1)}</div>`;
+    if (S.roster && isAdmin() && d.phase !== 'setup') {
+      $('pane-draft').innerHTML = coachStrip(d) + rosterEdit(d);
+      return;
+    }
+    const editBtn = isAdmin() && d.phase !== 'setup'
+      ? '<button type="button" class="ghost b-editbtn" data-act="roster" data-on="1">선수 명단 수정</button>' : '';
+    const teams = d.phase === 'setup' ? '' : editBtn + `<div class="b-teams">${teamCard(d, 0)}${teamCard(d, 1)}</div>`;
 
     // 남은 선수
     let pool = '';
@@ -439,6 +457,32 @@
 
     $('pane-draft').innerHTML = coachStrip(d) + status + balanceCard(d) + (d.phase === 'setup' ? '' : ruleHtml(d)) + teams + pool +
       (d.phase === 'setup' ? ruleHtml(d) : '') + `<div style="height:14px"></div>` + logs;
+  }
+
+  // 선수 명단 고치기: 두 팀과 남은 회원을 한 줄씩 놓고, 팀을 옮기거나 빼거나 넣는다. 누르면 바로 저장된다.
+  function rosterEdit(d) {
+    const row = (v, btns) => {
+      const m = S.byV[v] || { label: v, pos: null };
+      return `<div class="b-row"><div class="who"><b>${esc(m.label)}</b>${bandTag(v)}${badges(m.pos)}</div>${btns}</div>`;
+    };
+    const to = (v, t, txt) => `<button type="button" class="b-mini" data-act="move" data-v="${esc(v)}" data-to="${t}"${t === '' ? '' : ` style="border-color:${d.colors[t]}"`}>${esc(txt)}</button>`;
+    const sec = t => `<h2 class="b-h">${esc(d.names[t])} <small>${d.teams[t].length}명</small></h2><div class="b-pool">${
+      d.teams[t].map(v => row(v, d.coaches[t] && d.coaches[t].v === v ? '<span class="nopos">감독</span>'
+        : to(v, 1 - t, '→ ' + d.names[1 - t]) + to(v, '', '빼기'))).join('')}</div>`;
+    const by = (a, b) => lab(a).localeCompare(lab(b), 'ko');
+    return `<div class="b-card"><h2>선수 명단 수정</h2><p>누르는 즉시 저장되고 회원 화면의 명단도 바뀝니다. 팀을 옮긴 선수는 후보로 들어가니, 포메이션에서 자리를 정하고 다시 게시해 주세요.</p>
+        <button type="button" class="primary b-editbtn" data-act="roster" data-on="0">다 고쳤습니다</button></div>`
+      + sec(0) + sec(1) + `<h2 class="b-h">팀이 없는 활동 회원 <small>${d.pool.length}명</small></h2>${
+        d.pool.length ? `<div class="b-pool">${[...d.pool].sort(by).map(v => row(v, to(v, 0, d.names[0]) + to(v, 1, d.names[1]))).join('')}</div>`
+          : '<p class="b-empty">모두 팀에 들어가 있습니다.</p>'}`;
+  }
+  async function movePlayer(v, to) {
+    try {
+      await api('/api/board/admin/move' + kq(), { player: v, to: to === '' ? null : +to });
+      toast(to === '' ? `${lab(v)} 님을 팀에서 뺐습니다.` : `${lab(v)} 님을 ${S.data.names[+to]}에 넣었습니다.`);
+    } catch (e) { toast(e.message); }
+    S.sig = null;
+    await load();
   }
 
   // 감독 모드 동작. 총무는 지금 차례인 팀을 대신한다.
@@ -516,6 +560,18 @@
       <span class="l">${esc(main)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></div>`;
   }
 
+  // 고른 선수를 화살표로 조금씩 옮긴다. 폰에서 끌면 손가락에 가려 세밀하게 맞추기 어렵다.
+  const NUDGE = `<div class="b-nudge"><span>자리 미세 조정</span>${[['왼쪽', -1, 0, '←'], ['위로', 0, -1, '↑'], ['아래로', 0, 1, '↓'], ['오른쪽', 1, 0, '→']]
+    .map(([n, x, y, a]) => `<button type="button" data-act="nudge" data-x="${x}" data-y="${y}" aria-label="${n}">${a}</button>`).join('')}</div>`;
+  function nudge(dx, dy) {
+    const t = S.team, p = S.sel && S.fm[t].pieces[S.sel];
+    if (!p || !canEdit(t)) return;
+    placeAt(t, S.sel, p.x + dx * .01, p.y + dy * .0065);        // 가로·세로가 화면에서 같은 거리로 움직이게
+    // 통째로 다시 그리면 연달아 누를 때 버튼이 바뀐다. 말만 옮긴다.
+    const el = [...document.querySelectorAll('#pitch .tok')].find(x => x.dataset.n === S.sel), q = S.fm[t].pieces[S.sel];
+    if (el) { el.style.left = q.x * 100 + '%'; el.style.top = q.y * 100 + '%'; }
+  }
+
   function renderForm() {
     // 메모·팀 이름을 쓰는 중에는 건드리지 않는다
     if (document.activeElement && ['fmNote', 'fmName', 'dgSel'].includes(document.activeElement.id)) return;
@@ -538,9 +594,10 @@
             `<option value="${x.id}"${x.id === f.id ? ' selected' : ''}>${x.id}</option>`).join('')}</select>
           <button type="button" class="b-mini" data-act="auto">자동 배치</button>
           <button type="button" class="b-mini" data-act="clear">초기화</button></div>
-        <p class="b-fhint">말이나 빈 자리, 후보 선수를 <b>누르면</b> 어울리는 순서로 목록이 뜹니다. 끌어서 옮길 수도 있어요.</p>`
+        <p class="b-fhint">말이나 빈 자리, 후보 선수를 <b>누르면</b> 어울리는 순서로 목록이 뜹니다. 끌어서 아무 데나 옮길 수도 있어요.
+          선수를 고른 뒤 아래 화살표로 <b>조금씩</b> 옮깁니다.</p>`
       : `<div class="b-fhead"><b>${esc(f.id)}</b><span>감독이 짠 라인업입니다</span></div>`;
-    const shareRow = `<div class="b-sharerow"><button type="button" class="b-mini" data-act="share">라인업 이미지 저장 · 공유</button></div>`;
+    const shareRow = `<div class="b-sharerow">${isAdmin() ? '<button type="button" class="b-mini" data-act="roster" data-on="1">선수 명단 수정</button>' : ''}<button type="button" class="b-mini" data-act="share">라인업 이미지 공유</button></div>`;
     const chips = '';
 
     const def = C.FORMATION_BY_ID[f.id];
@@ -553,7 +610,7 @@
       const m = S.byV[S.sel], on = S.sel in f.pieces;
       sel = `<div class="b-sel"><div class="who"><b>${esc(m.label)}</b>${badges(m.pos)}</div>
         ${edit ? (on ? `<button type="button" class="b-mini" data-act="tobench">후보로</button>`
-          : `<button type="button" class="b-mini pri" data-act="tofield">필드에 올리기</button>`) : ''}</div>`;
+          : `<button type="button" class="b-mini pri" data-act="tofield">필드에 올리기</button>`) : ''}${edit && on ? NUDGE : ''}</div>`;
     }
 
     const benchHtml = `<div class="b-bench" id="bench"><h4>후보 ${bench.length}명${edit ? ' (끌어서 필드에 올리고, 필드의 말을 여기로 끌면 후보로)' : ''}</h4>
@@ -573,7 +630,7 @@
 
     // 감독 위임 — 진짜 감독과 총무에게만 보인다. 위임받은 분은 다시 위임하지 못한다.
     let deleg = '';
-    if (edit && (isAdmin() || isRealCoach())) {
+    if (edit && (isFull() || (isRealCoach() && coachTeam() === t))) {
       const dl = (d.delegates || [[], []])[t] || [];
       const cands = d.teams[t].filter(v => !(d.coaches[t] && d.coaches[t].v === v) && !dl.some(x => x.v === v));
       deleg = `<details class="b-deleg"${dl.length ? ' open' : ''}>
@@ -755,6 +812,7 @@
         <span class="st">${esc(where(n))}</span><span class="ft ${cl}">${tx}</span></button>`;
     }).join('');
     $('slOut').hidden = !occ;
+    $('slMove').hidden = !occ;
     $('slOut').textContent = occ ? `${lab(occ)} 님을 후보로` : '';
     sh = { t, mode: 'slot', si, occ };
     showSlotSheet();
@@ -775,7 +833,7 @@
         <span class="st">${i === mine ? '지금 이 자리' : occ ? esc(lab(occ)) + ' 있음' : '비어 있음'}</span>
         <span class="ft ${cl}">${tx}</span></button>`;
     }).join('');
-    $('slOut').hidden = !(name in f.pieces);
+    $('slOut').hidden = $('slMove').hidden = !(name in f.pieces);
     $('slOut').textContent = `${lab(name)} 님을 후보로`;
     sh = { t, mode: 'player', name };
     showSlotSheet();
@@ -869,6 +927,7 @@
       toBench(d.t, d.name);
     } else {
       S.fm[d.t].pieces[d.name] = { x: Math.round(d.x * 1000) / 1000, y: Math.round(d.y * 1000) / 1000 };
+      S.sel = d.name;                      // 바로 이어서 화살표로 맞출 수 있게
       touch(d.t);
     }
     renderForm();
@@ -976,9 +1035,10 @@
       if (!$('adminSheet').hidden && S.adminInfo && !S.adminInfo.ageOn) $('asBody').innerHTML = adminHtml();
     } catch (e) { /* 안내만 못 보일 뿐이다 */ }
   }
-  async function adminCheck(key) {
+  async function adminCheck(key, byRole) {
     S.adminInfo = await api('/api/board/admin/check?key=' + encodeURIComponent(key));
-    S.admin = key; S.adminOk = true; ss.set('kitKey', key);
+    S.admin = key; S.adminOk = true; S.full = S.adminInfo.full !== false; S.as = S.adminInfo.as || '총무';
+    if (!byRole) ss.set('kitKey', key);
   }
   async function adminDo(path, body, okMsg, qs) {
     try {
@@ -1017,6 +1077,9 @@
       if (!confirm(`${lab(el.dataset.v)} 님의 선택을 취소하고 선수 목록으로 돌릴까요?`)) return;
       adminDo('/api/board/admin/release', { player: el.dataset.v }, '풀로 돌렸습니다.');
     }
+    else if (a === 'roster') { S.roster = el.dataset.on === '1'; S.tab = S.roster ? 'draft' : 'form'; render(); window.scrollTo(0, 0); }
+    else if (a === 'move') { el.disabled = true; movePlayer(el.dataset.v, el.dataset.to); }
+    else if (a === 'nudge') nudge(+el.dataset.x, +el.dataset.y);
     else if (a === 'team') { S.team = +el.dataset.t; S.sel = null; renderForm(); }
     else if (a === 'fm') { if (canEdit(S.team)) { changeFormation(S.team, el.dataset.f); renderForm(); } }
     else if (a === 'auto') { if (canEdit(S.team)) { autoAll(S.team); renderForm(); toast('포지션을 보고 자동으로 앉혔습니다. 끌어서 고쳐 주세요.'); } }
@@ -1177,6 +1240,13 @@
     toBench(sh.t, sh.mode === 'slot' ? sh.occ : sh.name);
     S.sel = null; closeSlot(); renderForm();
   });
+  // 자리를 바꾸지 않고 지금 자리에서 조금씩 옮기기: 시트를 닫고 그 선수를 고른 채로 둔다
+  $('slMove').addEventListener('click', () => {
+    if (!sh) return;
+    S.sel = sh.mode === 'slot' ? sh.occ : sh.name;
+    closeSlot(); renderForm();
+    const n = document.querySelector('.b-nudge'); if (n) n.scrollIntoView({ block: 'center' });
+  });
   $('slClose').addEventListener('click', closeSlot);
   $('slotSheet').addEventListener('click', e => { if (e.target.id === 'slotSheet') closeSlot(); });
 
@@ -1198,6 +1268,11 @@
   (async function boot() {
     if (S.admin) {
       try { await adminCheck(S.admin); } catch (e) { S.admin = ''; S.adminOk = false; ss.del('kitKey'); }
+    }
+    if (!S.admin) {                        // 감독·회장 직책이면 비밀번호 없이 두 팀을 고칠 수 있다
+      S.loginRead = true;
+      await readLogin();
+      if (S.caps.includes('teams')) try { await adminCheck('me', true); } catch (e) { S.admin = ''; }
     }
     await load();
     // 다른 사람(상대 감독, 총무)이 바꾼 걸 따라간다. 끌거나 입력하는 중에는 건드리지 않는다.

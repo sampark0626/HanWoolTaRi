@@ -18,15 +18,19 @@ async function serve(t, { loginOn = false } = {}) {
   app.use(express.json());
   const accounts = { enabled: loginOn, extraMembers: async () => [],
     memberOf: async req => (req.headers['x-me'] ? decodeURIComponent(req.headers['x-me']) : null),
+    principal: async req => (req.headers['x-me'] ? { name: decodeURIComponent(req.headers['x-me']), phoneOk: (req.headers['x-phone'] || 'ok') === 'ok' } : null),
     phoneState: async req => req.headers['x-phone'] || 'ok' };
   const settings = memSettings(), fails = new Map();
+  const roles = require('../roles').create({ settings, accounts });
   const deps = {
+    roles,
     settings, ROSTER, ROSTER_VIEW: ROSTER.map(v => ({ v, label: v })), LABELS: {}, DORMANT: new Set(), AGE: {},
     AUTH: { 김철수: 'h', 이영희: 'h' }, NEED_CODE: true, IS_PROD: true, accounts, login: makeGate(accounts), HL_KEY: 'HL',
     codeOk: (n, c) => c === '1234', tooMany: () => false, noteFail: () => {}, fails,
     guard: (req, res) => (req.query.key === 'K' ? true : (res.status(403).json({ error: 'no' }), false)),
   };
   const boardStore = require('../board-store')(null);
+  require('../roles').mount(app, { ...deps, accounts });
   require('../post-routes')(app, { ...deps, store: require('../post-store')(null) });
   require('../dues-routes')(app, deps);
   require('../board-routes')(app, { ...deps, store: boardStore });
@@ -46,9 +50,9 @@ async function serve(t, { loginOn = false } = {}) {
 test('게시판: 임원진과 총무만 쓰고, 임원진은 자기 글만 고친다', async t => {
   const call = await serve(t), who = (name, code = '1234') => ({ who: { name, code } }), post = { kind: 'event', title: '신년회', body: '6시' };
   assert.equal((await call('/posts/save', { ...post, ...who('김철수') })).status, 403);
-  assert.equal((await call('/posts/admin/staff', { names: ['김철수'] })).status, 403);
-  await call('/posts/admin/staff?key=K', { names: ['김철수', '이영희', '없는사람'] });
-  assert.deepEqual((await call('/posts/admin/staff?key=K')).body.staff, ['김철수', '이영희']);
+  assert.equal((await call('/roles', { roles: { officer: ['김철수'] } })).status, 403);
+  await call('/roles?key=K', { roles: { officer: ['김철수', '이영희', '없는사람'] } });
+  assert.deepEqual((await call('/roles?key=K')).body.roles.officer, ['김철수', '이영희']);
   assert.equal((await call('/posts/save', { ...post, ...who('김철수', '0000') })).status, 403);
   assert.equal((await call('/posts/save', { ...post, title: ' ', ...who('김철수') })).status, 400);
   const { id } = (await call('/posts/save', { ...post, ...who('김철수') })).body;
@@ -64,7 +68,7 @@ test('게시판: 임원진과 총무만 쓰고, 임원진은 자기 글만 고�
 
 test('게시판: 로그인이 켜져 있으면 몸통의 이름을 믿지 않는다', async t => {
   const call = await serve(t, { loginOn: true });
-  await call('/posts/admin/staff?key=K', { names: ['김철수'] });
+  await call('/roles?key=K', { roles: { officer: ['김철수'] } });
   const b = { title: '글', who: { name: '김철수', code: '1234' } };
   assert.equal((await call('/posts/save', b)).status, 401);
   assert.equal((await call('/posts/save', b, '이영희')).status, 403);

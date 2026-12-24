@@ -7,7 +7,8 @@
 //                           (명단 한 이름엔 계정 하나만 — 이미 묶였으면 총무 확인)
 //                           내 상태 보기: GET /api/auth/me, 로그아웃: POST /api/auth/logout
 //     관리자                계정 목록·승인·거절·연결 해제: /api/auth/admin/*
-//                           — 총무 열쇠(?key=), 또는 구글로 로그인한 가입 관리자(ACCOUNT_ADMINS에 이름이 있는 승인 회원)
+//                           — 총무 열쇠(?key=), 직책이 있는 임원 모두(roles.js · 총무 요청 2026-12-24),
+//                             또는 구글로 로그인한 가입 관리자(ACCOUNT_ADMINS에 이름이 있는 승인 회원)
 //                           가입 관리자는 총무 결정 2026-12-20: 「관리자는 변정후(변상주), 김주한」. 이름은 공개 저장소라 코드에 두지 않고
 //                           환경변수 ACCOUNT_ADMINS(쉼표로, 괄호 안 이름은 다른 이름으로 같이 인정)에 둔다.
 //
@@ -21,7 +22,7 @@ module.exports = function mountAccounts(app, deps) {
   const {
     store, ROSTER, LABELS, DORMANT, guard,
     CLIENT_ID, SECRET, IS_PROD, getKey = G.keyCache(),
-    ADMINS = '',
+    ADMINS = '', roles = null,
     AUTH = {}, codeOk = () => false, tooMany = () => false, noteFail = () => {},
   } = deps;
   const ADMIN_NAMES = module.exports.parseAdmins(ADMINS);
@@ -58,7 +59,12 @@ module.exports = function mountAccounts(app, deps) {
     phoneOk: !!a.phone_ok, phoneWait: !a.phone_ok && !!a.phone,
     reason: a.reason ? (A.REASONS[a.reason] || a.reason) : null,
   } : null);
-  const viewMe = a => (a ? { ...view(a), admin: isAdminAcc(a) } : null);
+  // 내 직책과 지금 쓸 수 있는 권한. 화면은 이것으로 「관리」에 무엇을 보일지 정한다(실제 확인은 서버가 다시 한다).
+  async function viewMe(req, a) {
+    if (!a) return null;
+    const w = roles && a.status === 'approved' ? await roles.who(req) : { kinds: [], caps: [] };
+    return { ...view(a), admin: isAdminAcc(a) || w.caps.includes('approve'), roles: w.kinds, caps: w.caps };
+  }
 
   // 판정에 쓰는 문맥. others = 다른 계정들(같은 트랜잭션 안에서 읽은 것)
   const hasPhone = v => Object.prototype.hasOwnProperty.call(AUTH, v);
@@ -91,7 +97,7 @@ module.exports = function mountAccounts(app, deps) {
 
   app.get('/api/auth/me', wrap(async (req, res) => {
     const a = await current(req);
-    res.json({ enabled, me: viewMe(a) });
+    res.json({ enabled, me: await viewMe(req, a) });
   }));
 
   app.post('/api/auth/logout', (req, res) => {
@@ -115,7 +121,7 @@ module.exports = function mountAccounts(app, deps) {
       return r.account;
     });
     if (auto && !out.phone_ok && hasPhone(out.member)) noteFail(bucket);
-    res.json({ ok: true, auto, me: viewMe(out) });
+    res.json({ ok: true, auto, me: await viewMe(req, out) });
   }));
 
   app.post('/api/auth/phone', wrap(async (req, res) => {
@@ -126,16 +132,16 @@ module.exports = function mountAccounts(app, deps) {
     if (tooMany(bucket)) return res.status(429).json({ error: '번호가 여러 번 달랐습니다. 10분 뒤에 다시 하시거나 총무에게 말씀해 주세요.' });
     const out = await store.update(a.sub, (acc, others) => A.submitPhone(acc, req.body || {}, ctxFor(others)));
     if (!out.phone_ok && out.member && hasPhone(out.member)) noteFail(bucket);
-    res.json({ ok: true, me: viewMe(out) });
+    res.json({ ok: true, me: await viewMe(req, out) });
   }));
 
   // ---------- 관리자 (총무 열쇠 또는 가입 관리자 로그인) ----------
   // 성공하면 누가 했는지 이름을 돌려준다 ('총무' 또는 관리자 이름). 실패면 답하고 null.
   async function adminWho(req, res) {
-    if (req.query.key) return guard(req, res) ? { by: 'admin', sub: null } : null;
+    if (req.query.key && req.query.key !== 'me') return guard(req, res) ? { by: 'admin', sub: null } : null;
     const a = await current(req);
-    if (isAdminAcc(a)) return { by: a.member || a.name, sub: a.sub };
-    res.status(403).json({ error: '가입 관리자만 볼 수 있습니다.' });
+    if (isAdminAcc(a) || (roles && a && await roles.can(req, 'approve'))) return { by: a.member || a.name, sub: a.sub };
+    res.status(403).json({ error: '임원만 볼 수 있습니다. 전화번호 확인이 끝났는지 봐주세요.' });
     return null;
   }
   app.get('/api/auth/admin/accounts', wrap(async (req, res) => {
@@ -153,6 +159,12 @@ module.exports = function mountAccounts(app, deps) {
     const who = await adminWho(req, res);
     if (!who) return;
     const b = req.body || {};
+    // 직책이 있는 이름을 승인하거나 번호를 확인해 주면 그 직책의 권한이 열린다. 그래서 총무(비밀번호)와 회장만 한다.
+    if (who.sub && roles && ['approve', 'filed'].includes(b.action) && !(await roles.can(req, 'all'))) {
+      const t = await store.get(String(b.sub || '')), held = await roles.names();
+      if ([b.member, t && t.member, t && t.name].some(n => n && held.includes(n)))
+        return res.status(403).json({ error: '직책이 있는 분의 확인은 총무나 회장이 합니다.' });
+    }
     if (who.sub && String(b.sub || '') === who.sub) return res.status(409).json({ error: '본인 계정은 다른 관리자나 총무가 처리합니다.' });
     const out = await store.update(String(b.sub || ''), (acc, others) =>
       A.decide(acc, b.action, { member: b.member, by: who.by }, ctxFor(others)));
@@ -160,8 +172,16 @@ module.exports = function mountAccounts(app, deps) {
   }));
 
   // 다른 기능(경기 기록 등)이 로그인한 회원을 알아보는 데 쓴다.
+  const principal = a => (A.memberOf(a) ? { name: A.memberOf(a), phoneOk: !!a.phone_ok } : null);
   return {
     enabled,
+    // 직책 확인용: 승인된 회원의 이름과, 번호까지 확인됐는지
+    async principal(req) { return principal(await current(req)); },
+    // 명부 밖에서 승인된 새 회원을 명부에 넣었을 때, 그 계정을 명부 이름과 묶는다
+    async linkByName(name) {
+      const a = (await store.all()).find(x => x.status === 'approved' && !x.member && x.name === name);
+      if (a) await store.update(a.sub, acc => ({ ...acc, member: name }));
+    },
     async memberOf(req) { return A.memberOf(await current(req)); },
     // 번호까지 확인된 회원인지. 회비처럼 남이 보면 안 되는 것은 이것도 본다
     async phoneState(req) { const a = await current(req); return !a ? 'no' : a.phone_ok ? 'ok' : a.phone ? 'wait' : 'no'; },

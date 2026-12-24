@@ -1312,3 +1312,34 @@ body.acct { background: var(--hw-gray-0); }
 .aphone .sgbox label { margin-top: 10px; }
 .aphone1 { margin-top: 4px; font-size: 16px; font-weight: 700; }
 .aphone1 a { color: var(--hw-blue); }
+
+/* 관리: 직책 · 회원 명부 (2026-12-24) */
+#adRoster[hidden], #adRoles[hidden], #adTabs[hidden], #adTabs button[hidden], #adLinks[hidden] { display: none; }
+.mgbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.mgbtns .ghost { margin-top: 0; }
+.mgbar { margin-top: 14px; display: grid; gap: 10px; }
+.mgbar .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 12px; background: #e6e9ed; }
+.mgbar .seg button { min-height: 44px; border-radius: 9px; font-size: 16px; font-weight: 700; color: #475467; }
+.mgbar .seg button.on { background: #fff; color: var(--ink); }
+.mgbar .adinput { margin: 0; }
+.mglist { list-style: none; margin-top: 12px; background: #fff; border: 1px solid var(--hw-gray-1); border-radius: 12px; }
+.mglist > li + li { border-top: 1px solid var(--hw-gray-1); }
+.mglist > .note { margin: 0; padding: 16px; }
+.mgrow { width: 100%; min-height: 60px; display: grid; grid-template-columns: 48px 1fr auto; align-items: center; gap: 10px; padding: 8px 14px; text-align: left; }
+.mgrow b { font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.mgrow span { font-size: 17px; font-weight: 700; }
+.mgrow small { display: block; font-size: 14px; font-weight: 400; color: #475467; }
+.mgrow i { font-style: normal; font-size: 15px; color: var(--hw-blue); font-weight: 700; }
+.mgrow.off b, .mgrow.off span { color: #667085; }
+.mglist .mgform { margin: 0; border: 0; border-top: 1px solid var(--hw-gray-1); border-radius: 0; padding-bottom: 16px; }
+.mgmore { margin-top: 14px; }
+.mgmore > summary { cursor: pointer; padding: 12px 2px; font-size: 17px; font-weight: 700; }
+.mgmore .evform { margin-top: 0; padding-bottom: 16px; }
+.mglog { list-style: none; }
+.mglog li { padding: 9px 2px; border-top: 1px solid var(--hw-gray-1); font-size: 15px; line-height: 1.5; }
+.mglog time, .mglog small { color: #475467; font-size: 14px; }
+.mgrole ul { list-style: none; margin-top: 8px; }
+.mgrole li { display: flex; align-items: center; border-top: 1px solid var(--hw-gray-1); font-size: 17px; font-weight: 700; }
+.mgrole li span { flex: 1; }
+.mgrole li button { min-height: 44px; padding: 0 8px; font-size: 15px; font-weight: 700; color: #b42318; }
+.mgrole select { width: 100%; margin-top: 10px; padding: 12px; font: inherit; font-size: 16px; border: 1px solid #cfd4dc; border-radius: 10px; background: #fff; color: inherit; }

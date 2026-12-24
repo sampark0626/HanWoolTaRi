@@ -1,21 +1,20 @@
 // 게시판 API.  /api/posts/*
 //
 //   누구나(링크)        보기: GET /api/posts — 글과 회비 규칙
-//   임원진              글 올리기, **자기 글** 고치기·지우기. 구글 로그인, 꺼져 있으면 이름 + 전화 뒷 4자리(틀리면 막는다)
-//   총무(열쇠, ?key=)   모든 글, 회비 규칙 고치기, 임원진 지정
+//   임원(직책이 있는 분) 글 올리기, **자기 글** 고치기·지우기. 구글 로그인, 꺼져 있으면 이름 + 전화 뒷 4자리(틀리면 막는다)
+//   총무(열쇠, ?key=)·회장  모든 글, 회비 규칙 고치기
 //
 //   사진은 글마다 한 장. 글과 따로 settings 의 post_img_<글 번호>에 둔다 — 목록을 부를 때마다 사진까지 읽지 않게.
 //   보기: GET /api/posts/:id/image
-//   임원진 명단은 총무가 화면에서 정하고 DB(settings 의 post_staff)에 둔다 — 코드에 이름을 적지 않는다.
+//   누가 임원인지는 roles.js 가 정한다.
 const R = require('./post-rules');
 
 module.exports = function mountPosts(app, deps) {
   const {
-    store, settings, ROSTER, LABELS, AUTH, NEED_CODE, codeOk, guard, tooMany, noteFail, fails,
-    IS_PROD, accounts, login = require('./login-gate').OFF,
+    store, settings, LABELS, AUTH, NEED_CODE, codeOk, guard, tooMany, noteFail, fails,
+    IS_PROD, roles, login = require('./login-gate').OFF,
   } = deps;
   const labelOf = n => LABELS[n] || n;
-  const known = async () => new Set([...ROSTER, ...(accounts && accounts.enabled ? await accounts.extraMembers() : [])]);
   const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
   const wrap = fn => async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -30,18 +29,23 @@ module.exports = function mountPosts(app, deps) {
     const raw = await settings.get(key);
     try { return raw ? JSON.parse(raw) : dflt; } catch (e) { return dflt; }
   };
-  const staff = async () => { const s = await readJson('post_staff', []); return Array.isArray(s) ? s : []; };
 
   const imgKey = id => 'post_img_' + id;
 
   // 글을 쓸 수 있는 사람인지. 성공하면 { admin, name }.
   async function writer(req, res) {
-    if (req.query.key) return guard(req, res) ? { admin: true, name: null } : null;
+    if (req.query.key) return guard(req, res) ? { admin: true, name: req.role ? req.role.name : null } : null;
     const who = (req.body && req.body.who) || {};
     let name = String(who.name || '');
-    if (login.on) { name = await login.need(req, res); if (!name) return null; }
-    if (!(await staff()).includes(name)) { bad(res, '임원진과 총무만 글을 올릴 수 있습니다.', 403); return null; }
-    if (login.on) return { admin: false, name };
+    if (login.on) {
+      name = await login.need(req, res);
+      if (!name) return null;
+      const w = await roles.who(req);
+      if (w.caps.includes('post')) return { admin: w.caps.includes('all'), name };
+      bad(res, w.kinds.length ? '전화번호가 확인된 뒤에 글을 올릴 수 있습니다.' : '임원진과 총무만 글을 올릴 수 있습니다.', 403);
+      return null;
+    }
+    if (!(await roles.names()).includes(name)) { bad(res, '임원진과 총무만 글을 올릴 수 있습니다.', 403); return null; }
     if (!NEED_CODE) {
       if (!IS_PROD) return { admin: false, name };
       bad(res, '본인 확인 설정이 없어 지금은 총무만 올릴 수 있습니다.', 403); return null;
@@ -62,10 +66,11 @@ module.exports = function mountPosts(app, deps) {
 
   app.get('/api/posts', wrap(async (req, res) => {
     const me = login.on ? await login.member(req) : String(req.query.member || '');
-    const [posts, st, rules] = await Promise.all([store.all(), staff(), readJson('dues_rules', null)]);
+    const [posts, can, rules] = await Promise.all([store.all(),
+      login.on ? roles.can(req, 'post') : roles.names().then(l => l.includes(me)), readJson('dues_rules', null)]);
     res.json({
       kinds: R.KINDS,
-      canWrite: !!me && st.includes(me),           // 화면에 「글쓰기」를 보일지만 정한다. 실제 확인은 저장할 때 한다
+      canWrite: !!me && can,           // 화면에 「글쓰기」를 보일지만 정한다. 실제 확인은 저장할 때 한다
       rules: { lines: (rules && rules.lines) || R.RULES_DEFAULT, at: (rules && rules.at) || null },
       posts: R.order(posts).map(p => ({
         id: p.id, kind: p.kind, title: p.title, body: p.body, pin: !!p.pin, at: p.at, edited: p.edited || null, img: p.img || null,
@@ -115,19 +120,6 @@ module.exports = function mountPosts(app, deps) {
   }));
 
   // ---------- 총무 ----------
-  app.get('/api/posts/admin/staff', wrap(async (req, res) => {
-    if (!guard(req, res)) return;
-    const names = [...(await known())].map(v => ({ v, label: labelOf(v) })).sort((a, b) => a.label.localeCompare(b.label, 'ko'));
-    res.json({ staff: await staff(), members: names });
-  }));
-  app.post('/api/posts/admin/staff', wrap(async (req, res) => {
-    if (!guard(req, res)) return;
-    const names = (req.body || {}).names, all = await known();
-    if (!Array.isArray(names) || names.length > 30) return bad(res, '임원진 목록이 맞지 않습니다.');
-    const ok = [...new Set(names.map(String))].filter(n => all.has(n));
-    await settings.set('post_staff', JSON.stringify(ok));
-    res.json({ ok: true, staff: ok });
-  }));
   app.post('/api/posts/admin/rules', wrap(async (req, res) => {
     if (!guard(req, res)) return;
     const lines = R.cleanRules((req.body || {}).text);

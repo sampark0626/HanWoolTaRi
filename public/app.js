@@ -604,6 +604,9 @@
     return spotOf(t, voter) || '후보';
   }
 
+  // 회장은 어디서나 모든 것을 고칠 수 있다. 남의 화면을 보는 중에는 그 회원의 화면 그대로 둔다.
+  const myCaps = () => (LOGIN && LOGIN.me && LOGIN.me.caps) || [];
+
   // 화면마다 카드를 만든다. 그리기는 renderHome.
   function homeModel() {
     const G = { me: [], team: [], video: [], event: [] };
@@ -652,13 +655,16 @@
         <a class="ghost linkbtn" href="/matches.html#p/${encodeURIComponent(voter)}">경기별로 보기</a></section>`);
     }
     if (CFG.login && !VIEW_AS) {
-      const adm = LOGIN && LOGIN.me && LOGIN.me.admin;
-      G.me.push(`<section class="frcard"><header><h3>계정</h3></header><p class="frhelp">${adm ? `가입 관리자입니다. 승인 대기 ${PENDING}명` : '구글로 로그인했습니다.'}</p>
-        ${adm ? '<a class="primary linkbtn" href="/account.html#admin">가입 승인 관리</a>' : ''}<a class="ghost linkbtn" href="/account.html">계정 보기</a></section>`);
+      G.me.push(`<section class="frcard"><header><h3>계정</h3></header><p class="frhelp">구글로 로그인했습니다.</p>
+        <a class="ghost linkbtn" href="/account.html">계정 보기</a></section>`);
     }
 
     // --- 팀정보 ---
     const ct = coachTeamOf(voter);
+    if (ct < 0 && !VIEW_AS && myCaps().includes('teams'))
+      G.team.push(`<section class="frcard frcoach"><header><h3>팀 구성</h3><span>두 팀 모두</span></header>
+        <p class="frhelp">선수 명단과 포메이션을 고칩니다. 고친 뒤 「게시하기」를 누르면 회원에게 보입니다.</p>
+        <button type="button" class="primary" data-go="board">팀 구성 열기</button></section>`);
     if (ct >= 0) {
       const myturn = BOARD.phase === 'draft' && BOARD.turn === ct;
       if (myturn) todo.push({ sec: 'team', text: '지금 감독님이 뽑을 차례입니다', go: 'coach' });
@@ -684,7 +690,7 @@
     }
 
     // --- 하이라이트 ---
-    if (CANREC || VIEW_AS || ct >= 0) G.video.push(FR.videoForm((EVENTS || {}).today));
+    if (CANREC || VIEW_AS || ct >= 0 || myCaps().includes('all')) G.video.push(FR.videoForm((EVENTS || {}).today));
     G.video.push(FR.videos(MATCHES), '<a class="ghost linkbtn" href="/matches.html">경기 기록과 순위 보기</a>');
 
     // --- 이벤트: 게시판, 그 아래 열려 있는 투표·신청 ---
@@ -879,6 +885,7 @@
       $('todo').hidden = !todo.length || VIEW_AS;
       $('todo').innerHTML = `<h3>할 일 ${todo.length}</h3>` + todo.map(t =>
         `<button type="button" class="todoit" data-go="${t.go}"><span>${esc(t.text)}</span><i>›</i></button>`).join('');
+      $('mgBox').innerHTML = VIEW_AS ? '' : MG.card(LOGIN && LOGIN.me);
       $('newsBox').innerHTML = FR.duesLine(DUES) + FR.titles(POSTS) + FR.rules(POSTS);
       return;
     }
@@ -1007,33 +1014,18 @@
   }
 
   // ---------- 총무 탭: 게시판·영상 / 회비 ----------
-  let ADSTAFF = null;
   async function renderAdPosts(fresh) {
     const box = $('adPosts');
     if (fresh !== false) {
-      const [, s] = await Promise.all([loadPosts(),
-        fetch('/api/posts/admin/staff?key=' + encodeURIComponent(AKEY)).then(r => (r.ok ? r.json() : null)).catch(() => null)]);
-      ADSTAFF = s;
+      await loadPosts();
     }
-    if (!POSTS || !ADSTAFF) { box.innerHTML = '<p class="note">게시판을 불러오지 못했습니다. 잠시 뒤에 다시 열어주세요.</p>'; return; }
-    const on = new Set(ADSTAFF.staff);
+    if (!POSTS) { box.innerHTML = '<p class="note">게시판을 불러오지 못했습니다. 잠시 뒤에 다시 열어주세요.</p>'; return; }
     box.innerHTML = (postEdit ? FR.postForm(POSTS, POSTS.posts.find(p => p.id === postEdit)) : FR.posts(POSTS, openPost, true))
       + `<h3 class="sub">하이라이트</h3>${FR.videoForm()}<p class="note" id="adVidMsg" hidden>올렸습니다.</p>
       <h3 class="sub">회비 안내</h3><form class="evform" id="rulesForm"><label>한 줄에 하나씩 적어주세요
         <textarea name="text" rows="7" maxlength="1200">${esc(POSTS.rules.lines.join('\n'))}</textarea></label>
         <p class="err" role="alert" hidden></p><button class="primary" type="submit">회비 안내 저장</button></form>
-      <h3 class="sub">임원진 ${on.size}명</h3><p class="note">이름을 누르면 그분이 이벤트 게시판에 글을 올릴 수 있습니다. 다시 누르면 풀립니다.</p>
-      <div class="adchips" id="staffChips">${ADSTAFF.members.map(m =>
-        `<button type="button" class="adchip${on.has(m.v) ? ' co' : ''}" data-staff="${esc(m.v)}" aria-pressed="${on.has(m.v)}">${esc(m.label)}${on.has(m.v) ? '<i>임원진</i>' : ''}</button>`).join('')}</div>`;
-  }
-  async function toggleStaff(b) {
-    const v = b.dataset.staff, cur = ADSTAFF.staff;
-    b.disabled = true;
-    try {
-      ADSTAFF.staff = (await postJson('/api/posts/admin/staff?key=' + encodeURIComponent(AKEY),
-        { names: cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v] })).staff;
-      renderAdPosts(false);
-    } catch (e) { b.disabled = false; window.alert(e.message); }
+      <p class="note">글을 올릴 수 있는 임원은 「직책」에서 정합니다.</p>`;
   }
   async function renderAdDues() {
     const box = $('adDues');
@@ -1110,13 +1102,31 @@
       ? '여러 번 틀렸습니다. 15분 뒤에 다시 해주세요.' : '비밀번호가 맞지 않습니다.');
   }
 
+  // 직책으로 들어온 관리 화면. 비밀번호 대신 key=me 를 보내고, 서버가 로그인한 분의 직책을 확인한다.
+  function roleOpen(tab) {
+    AKEY = 'me'; ADMIN_EDIT = false; adTab = tab;
+    show('admin');
+    window.scrollTo(0, 0);
+    adminMain();
+  }
+  // 관리 화면에서 나간다. 직책으로 들어왔으면 내 메인으로 돌아간다.
+  function adminLeave() {
+    const mine = AKEY === 'me' && LOGIN && LOGIN.member;
+    sset('kitKey', ''); AKEY = ''; resetFrames();
+    if (mine) return enterByLogin();
+    show('start'); window.scrollTo(0, 0);
+  }
+  // 이 탭을 볼 수 있나: 비밀번호나 회장이면 전부, 아니면 직책에 맞는 것만
+  const TABCAP = { roster: 'roster', board: 'teams' };
+  const canTab = t => AKEY !== 'me' || myCaps().includes('all') || myCaps().includes(TABCAP[t]);
+
   async function adminOpen() {
     ADMIN_EDIT = false;
     show('admin');
     window.scrollTo(0, 0);
     $('adErr').hidden = true;
     const k = sget('kitKey');
-    if (k) {
+    if (k && k !== 'me') {
       try { await adminCheck(k); AKEY = k; return adminMain(); } catch (e) { sset('kitKey', ''); }
     }
     AKEY = '';
@@ -1162,7 +1172,19 @@
   }
 
   function renderAdmin() {
-    document.querySelectorAll('#adTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === adTab));
+    let tabs = 0;
+    document.querySelectorAll('#adTabs button').forEach(b => {
+      b.classList.toggle('on', b.dataset.tab === adTab);
+      b.hidden = !canTab(b.dataset.tab);
+      tabs += !b.hidden;
+    });
+    const full = AKEY !== 'me' || myCaps().includes('all');
+    $('adTabs').hidden = tabs < 2;
+    $('adLinks').hidden = !full;
+    $('adTitle').textContent = AKEY !== 'me' ? '총무 화면' : full ? '전체 관리' : adTab === 'roster' ? '회원 명부' : '팀·포메이션';
+    $('adBack').textContent = AKEY === 'me' ? '‹ 메인으로' : '‹ 처음으로';
+    $('adRoster').hidden = adTab !== 'roster';
+    $('adRoles').hidden = adTab !== 'roles';
     $('adKit').hidden = adTab !== 'kit';
     $('adCal').hidden = adTab !== 'cal';
     $('adPosts').hidden = adTab !== 'posts';
@@ -1172,6 +1194,8 @@
     $('adMembers').hidden = adTab !== 'members';
     $('adBoard').hidden = adTab !== 'board';
     if (adTab === 'board') { ensureAdFrame(); return; }
+    if (adTab === 'roster') { MG.roster($('adRoster'), '?key=' + encodeURIComponent(AKEY)); return; }
+    if (adTab === 'roles') { MG.roles($('adRoles'), '?key=' + encodeURIComponent(AKEY)); return; }
     if (adTab === 'cal') { renderAdCal(); return; }
     if (adTab === 'posts') { postEdit = 0; renderAdPosts(); return; }
     if (adTab === 'dues') { renderAdDues(); return; }
@@ -1449,7 +1473,7 @@
     sset('kitKey', AKEY);
     sset('boardCoach', '');
     fr.dataset.k = '1';
-    fr.src = '/board.html?embed=1&tab=draft';
+    fr.src = '/board.html?embed=1&tab=' + (BOARD && BOARD.phase === 'done' ? 'form' : 'draft');
   }
 
   // 투표 화면으로. 전에 고른 것이 있으면 그 위에서 고치게 한다.
@@ -1615,11 +1639,16 @@
   });
 
   $('adminLink').addEventListener('click', e => { e.preventDefault(); adminOpen(); });
-  $('adBack').addEventListener('click', () => { show('start'); window.scrollTo(0, 0); });
+  $('adBack').addEventListener('click', () => { if (AKEY === 'me') return adminLeave(); show('start'); window.scrollTo(0, 0); });
   $('adEnter').addEventListener('click', adminEnter);
   $('adKey').addEventListener('keydown', e => { if (e.key === 'Enter') adminEnter(); });
-  $('adOut').addEventListener('click', () => {
-    sset('kitKey', ''); AKEY = ''; resetFrames(); show('start'); window.scrollTo(0, 0);
+  $('adOut').addEventListener('click', adminLeave);
+  $('mgBox').addEventListener('click', e => {
+    const b = e.target.closest('[data-mg]'); if (!b) return;
+    const k = b.dataset.mg;
+    if (k === 'phone') location.href = '/account.html';
+    else if (k === 'approve') location.href = '/account.html#admin';
+    else roleOpen(k);
   });
   $('adTabs').addEventListener('click', e => {
     const b = e.target.closest('button[data-tab]'); if (!b) return;
@@ -1730,13 +1759,13 @@
     if (b.dataset.go === 'kit') { ADMIN_EDIT = VIEW_AS; showNumbers(); }
     if (b.dataset.go === 'player') { ADMIN_EDIT = VIEW_AS; showPlayer(); }
     if (b.dataset.go === 'coach') setHomeTab('coach');
+    if (b.dataset.go === 'board') roleOpen('board');
   });
   $('cards').addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'postForm') savePost(e.target); if (e.target.id === 'vidForm') saveVideo(e.target); });
   $('adPosts').addEventListener('click', e => {
-    const x = e.target.closest('[data-pact],[data-post],[data-staff]'); if (!x) return;
+    const x = e.target.closest('[data-pact],[data-post]'); if (!x) return;
     if (x.dataset.pact) return postAct(x);
-    if (x.dataset.post) return togglePost(+x.dataset.post);
-    toggleStaff(x);
+    togglePost(+x.dataset.post);
   });
   $('adPosts').addEventListener('submit', e => {
     e.preventDefault();

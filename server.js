@@ -13,6 +13,8 @@ const express = require('express');
 const path = require('path');
 const { KITS, pointsFor } = require('./kits');
 
+const ROLES = require('./roles');
+
 const app = express();
 app.use(express.json({ limit: '256kb' }));
 app.use(express.static(path.join(__dirname, 'public'),
@@ -97,7 +99,10 @@ function adminBlocked(ip) {
   if (Date.now() - f.at > 15 * 60 * 1000) { adminFails.delete(ip); return false; }
   return f.n >= 7;
 }
+// key=me 는 비밀번호가 아니라 「로그인한 내 직책으로」라는 뜻이다 (roles.js 가 먼저 확인해 둔다)
 function guard(req, res) {
+  const byRole = ROLES.check(req, res);
+  if (byRole !== null) return byRole;
   const ip = req.ip || '';
   if (adminBlocked(ip)) {
     res.status(429).json({ error: '여러 번 틀렸습니다. 15분 뒤에 다시 해주세요.' });
@@ -200,6 +205,23 @@ if (process.env.DATABASE_URL) {
     async set(key, value) { cfg.set(key, value); },
   };
 }
+
+const settings = { get: k => store.get(k), set: (k, v) => store.set(k, v) };
+
+// ---------- 직책별 권한 ----------
+// 아래 모든 주소보다 먼저 붙인다. 계정은 뒤에서 만들어지므로 그때그때 읽는다.
+let accounts = null;
+const roles = ROLES.create({ settings, accounts: () => accounts, env: process.env.ROLES || '' });
+app.use(roles.middleware);
+
+// ---------- 회원 명부 ----------
+// 화면에서 고친 등번호·사이즈·연령대·활동/휴면을 아래 기능들이 함께 쓰는 값에 덧댄다.
+const kitStore = require('./kit-store')(pgPool);
+let boardStore = null;
+try { boardStore = require('./board-store')(pgPool); }
+catch (e) { console.error('[보드] 저장소 준비 실패:', e); }
+let rosterReady = Promise.resolve();
+app.use('/api', (req, res, next) => { rosterReady.then(() => next()); });
 
 // ---------- 마감 ----------
 async function deadline() {
@@ -424,12 +446,11 @@ app.post('/api/admin/delete', async (req, res) => {
 // ---------- 구글 로그인 · 활동명 · 승인 (/account.html) ----------
 // 로그인 → 이름·전화번호 → 이름이 명부에 있으면 바로 승인, 없으면 임원진 승인. 따로 돈다.
 // 켜져 있으면 투표·보드·등번호·경기 기록도 이 로그인으로 본인을 정한다(login-gate.js). 그래서 그것들보다 먼저 붙인다.
-let accounts = null;
 try {
   accounts = require('./account-routes')(app, {
     store: require('./account-store')(pgPool),
     ROSTER, LABELS, DORMANT, guard, AUTH, codeOk, tooMany, noteFail,
-    ADMINS: process.env.ACCOUNT_ADMINS || '',
+    ADMINS: process.env.ACCOUNT_ADMINS || '', roles,
     CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
     SECRET: require('./account-routes').secretFrom(process.env),
     IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
@@ -440,12 +461,21 @@ try {
 
 const login = require('./login-gate')(() => accounts);
 
+try {
+  ROLES.mount(app, { roles, guard, ROSTER, LABELS, accounts });
+  rosterReady = require('./roster-routes')(app, {
+    settings, kitStore, boardStore, accounts, guard,
+    ROSTER, ROSTER_VIEW, LABELS, DORMANT, AGE, BASE: BASE_NUMBER, BASE_SIZE,
+  }).ready;
+} catch (e) {
+  console.error('[명부] 시작 실패 — 나머지는 그대로 동작합니다:', e);
+}
+
 // ---------- 등번호·사이즈 신청 (로그인하면 첫 화면) ----------
 // 투표와 한 서버에 있지만 따로 돈다. 여기서 터져도 투표와 보드는 그대로 돈다.
 try {
   require('./kit-routes')(app, {
-    store: require('./kit-store')(pgPool),
-    settings: { get: k => store.get(k), set: (k, v) => store.set(k, v) },
+    store: kitStore, settings,
     ROSTER, ROSTER_VIEW, LABELS, DORMANT, AUTH, NEED_CODE,
     BASE: BASE_NUMBER, BASE_SIZE,
     codeOk, guard, tooMany, noteFail, fails, login,
@@ -458,9 +488,6 @@ try {
 // ---------- 자체전 포메이션 보드 (/board.html) ----------
 // 투표와 한 서버에 있지만 따로 돈다. 보드가 시작에 실패해도 투표는 계속 받는다.
 // 보드 저장소는 경기 기록도 읽는다(감독 = 기록원, 보드 팀을 라인업으로 가져오기). 한 번만 만든다.
-let boardStore = null;
-try { boardStore = require('./board-store')(pgPool); }
-catch (e) { console.error('[보드] 저장소 준비 실패:', e); }
 try {
   require('./board-routes')(app, {
     store: boardStore,
@@ -484,7 +511,7 @@ try {
     codeOk, guard, tooMany, noteFail, fails, login,
     IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
     HL_KEY: process.env.HL_KEY || '',
-    accounts,
+    accounts, roles,
   });
 } catch (e) {
   console.error('[경기] 시작 실패 — 투표·보드·등번호는 그대로 동작합니다:', e);
@@ -504,11 +531,10 @@ try {
 }
 
 // ---------- 게시판 (공지·행사·회비 규칙) ----------
-const settings = { get: k => store.get(k), set: (k, v) => store.set(k, v) };
 try {
   require('./post-routes')(app, {
     store: require('./post-store')(pgPool), settings,
-    ROSTER, LABELS, AUTH, NEED_CODE, codeOk, guard, tooMany, noteFail, fails, login, accounts,
+    ROSTER, LABELS, AUTH, NEED_CODE, codeOk, guard, tooMany, noteFail, fails, login, roles,
     IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
   });
 } catch (e) {

@@ -5,7 +5,8 @@
 //     회원 본인                  자기 포지션 입력: POST /positions   (전화 뒷 4자리, 입력 기간 안에서만)
 //     감독 두 명 (감독 모드)     지명·되돌리기·최종 확정·포메이션·게시: POST /pick /undo /confirm /formation /publish
 //                                (본인 확인 필수 — 틀리면 막는다)
-//     총무(열쇠, ?key=)          모든 것: 감독 지정, 시작·마감, 입력 기간, 어느 팀이든 대신 조작, 연령대 정보 보기
+//     감독 직책(roles.js)        두 팀 모두의 선수 명단·포메이션·자리·게시·팀 이름: POST /admin/move /formation /publish /name
+//     총무(열쇠, ?key=)·회장     모든 것: 감독 지정, 시작·마감, 입력 기간, 어느 팀이든 대신 조작, 연령대 정보 보기
 //
 //   투표는 틀린 번호도 받아 주지만(총무 결정) 감독은 막는다 — 감독 행세는 팀 전체를 흔들기 때문이다.
 //   연령대는 공개 응답에 싣지 않는다. 감독(자기 요청)과 총무에게만 내려간다.
@@ -25,7 +26,7 @@ module.exports = function mountBoard(app, deps) {
     isActive: (st, n) => (n in st.active ? st.active[n] : !DORMANT.has(n)),
     label: labelOf,
     band: n => AGE[n],
-    ageOn: Object.keys(AGE).length > 0,
+    get ageOn() { return Object.keys(AGE).length > 0; },      // 명부 화면에서 고치면 바로 따라간다
   };
 
   // 오류는 한 곳에서 모은다. 규칙 위반은 그대로 알려주고, 저장소 오류는 투표에 번지지 않게 가둔다.
@@ -268,7 +269,10 @@ module.exports = function mountBoard(app, deps) {
 
   app.get('/api/board/admin/check', wrap(async (req, res) => {
     if (!guard(req, res)) return;
-    res.json({ ok: true, ageOn: CTX.ageOn, ageCount: Object.keys(AGE).length, dormantCount: DORMANT.size });
+    const w = req.role;                       // 비밀번호로 왔으면 없다
+    const full = !w || w.caps.includes('all');
+    res.json({ ok: true, ageOn: CTX.ageOn, ageCount: Object.keys(AGE).length, dormantCount: DORMANT.size,
+      full, as: !w ? '총무' : full ? '회장' : '감독' });
   }));
   // 번호가 달라서 표시만 남은 포지션 입력. 공개 화면에는 싣지 않는다.
   app.get('/api/board/admin/flags', wrap(async (req, res) => {
@@ -296,6 +300,11 @@ module.exports = function mountBoard(app, deps) {
   });
   admin('/api/board/admin/release', async (req, res) => {
     await update(s => D.release(s, String((req.body || {}).player || ''), CTX));
+    res.json({ ok: true });
+  });
+  admin('/api/board/admin/move', async (req, res) => {
+    const b = req.body || {};
+    await update(s => D.move(s, String(b.player || ''), b.to === undefined ? undefined : b.to, CTX));
     res.json({ ok: true });
   });
   admin('/api/board/admin/reset', async (req, res) => {

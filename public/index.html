@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=37">
+<link rel="stylesheet" href="/style.css?v=38">
 </head>
 <body>
 
@@ -163,6 +163,7 @@
         <p class="lead" id="hmLead" hidden></p>
       </header>
       <div id="evBox"></div>
+      <div id="mgBox"></div>
       <div id="calBox"></div>
       <div id="todo" class="todo" hidden></div>
       <div id="newsBox"></div>
@@ -189,7 +190,7 @@
   <div class="wrap">
     <button id="adBack" class="backlink">‹ 처음으로</button>
     <p class="eyebrow">관리자</p>
-    <h2>총무 화면</h2>
+    <h2 id="adTitle">총무 화면</h2>
 
     <div id="adLogin">
       <p class="lead">관리자 비밀번호를 넣어주세요.</p>
@@ -200,6 +201,8 @@
 
     <div id="adMain" hidden>
       <div class="adtabs" id="adTabs">
+        <button type="button" data-tab="roster">회원 명부</button>
+        <button type="button" data-tab="roles">직책</button>
         <button type="button" data-tab="kit" class="on">등번호·사이즈</button>
         <button type="button" data-tab="teams">팀·포메이션</button>
         <button type="button" data-tab="pos">포지션 관리</button>
@@ -209,6 +212,8 @@
         <button type="button" data-tab="posts">게시판·영상</button>
         <button type="button" data-tab="dues">회비</button>
       </div>
+      <div id="adRoster" hidden></div>
+      <div id="adRoles" hidden></div>
       <div id="adKit"></div>
       <div id="adCal" hidden></div>
       <div id="adPosts" hidden></div>
@@ -217,7 +222,7 @@
       <div id="adPos" hidden></div>
       <div id="adMembers" hidden></div>
       <div id="adBoard" class="adboard" hidden><iframe id="adFrame" title="감독 보드"></iframe></div>
-      <div class="adlinks">
+      <div class="adlinks" id="adLinks">
         <a class="ghost linkbtn" href="/board.html">보드에서 팀 조작하기</a>
         <a class="ghost linkbtn" href="/results.html">유니폼 투표 결과</a>
         <button id="adOut" class="plainlink">관리자 나가기</button>
@@ -295,6 +300,7 @@
 <script src="/schedule.js?v=2"></script>
 <script src="/frames.js?v=4"></script>
 <script src="/signin.js?v=5"></script>
-<script src="/app.js?v=47"></script>
+<script src="/manage.js?v=1"></script>
+<script src="/app.js?v=48"></script>
 </body>
 </html>

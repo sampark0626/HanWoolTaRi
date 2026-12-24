@@ -455,3 +455,15 @@ body.embed .b-main { padding-top: 12px; }
 .b-pub b { display: block; font-size: 16px; }
 .b-pub span { font-size: 14px; color: #475467; }
 .b-pub .b-mini { flex: none; min-height: 44px; padding: 0 18px; font-size: 16px; }
+
+/* 선수 명단 수정 · 자리 미세 조정 (2026-12-24) */
+.b-editbtn { width: 100%; min-height: 48px; margin: 0 0 12px; padding: 12px; font-size: 16px; }
+.b-card .b-editbtn { margin: 12px 0 0; }
+.b-pool .b-mini { min-height: 44px; }
+.b-sel { flex-wrap: wrap; }
+.b-nudge { flex: 1 0 100%; display: grid; grid-template-columns: 1fr repeat(4, 52px); gap: 6px; align-items: center; padding: 8px 0 4px; border-top: 1px solid #f0f1f3; }
+.b-nudge span { font-size: 14px; font-weight: 700; }
+.b-nudge button { height: 48px; border: 2px solid var(--line); border-radius: 10px; font-size: 20px; font-weight: 900; touch-action: manipulation; }
+.b-nudge button:active { background: #eef1f4; }
+#adminBtn[hidden], #slMove[hidden] { display: none; }
+.b-sharerow { gap: 8px; }

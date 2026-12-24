@@ -16,7 +16,7 @@ const C = require('./public/core');
 
 module.exports = function mountMatches(app, deps) {
   const {
-    store, settings, boardStore, ROSTER, ROSTER_VIEW, LABELS, AUTH, NEED_CODE,
+    store, settings, boardStore, roles = null, ROSTER, ROSTER_VIEW, LABELS, AUTH, NEED_CODE,
     codeOk, guard, tooMany, noteFail, fails, IS_PROD, HL_KEY, accounts,
     login = require('./login-gate')(accounts),
   } = deps;
@@ -68,7 +68,7 @@ module.exports = function mountMatches(app, deps) {
   async function recAuth(req, res) {
     if (req.query.key) {
       if (!guard(req, res)) return null;
-      return { admin: true, name: null };
+      return { admin: true, name: req.role ? req.role.name : null };
     }
     const who = (req.body && req.body.who) || {};
     // 구글 로그인이 켜져 있으면 로그인한 본인으로만 기록한다(번호 없음). 꺼져 있으면 예전 이름 + 뒷 4자리.
@@ -76,6 +76,7 @@ module.exports = function mountMatches(app, deps) {
       const me = await login.need(req, res);
       if (!me) return null;
       if (await canRecord(me)) return { admin: false, name: me, viaLogin: true };
+      if (roles && await roles.can(req, 'all')) return { admin: false, name: me, viaLogin: true };      // 회장
       bad(res, '기록원이나 자체전 감독만 기록할 수 있습니다. 총무에게 기록원 지정을 요청해 주세요.', 403);
       return null;
     }
