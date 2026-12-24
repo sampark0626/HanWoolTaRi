@@ -23,7 +23,7 @@
   const gOf = id => GCLS[POS[id].group];
   const splitLabel = l => { const m = /^(.*?)\s*\((.*)\)\s*$/.exec(l); return m ? [m[1], m[2]] : [l, '']; };
   const badges = pos => pos && pos.length
-    ? `<span class="pbs">${pos.map((p, i) => `<i class="pb ${gOf(p)}${i ? ' s' : ''}">${p}</i>`).join('')}</span>`
+    ? `<span class="pbs">${pos.map((p, i) => `<i class="pb ${gOf(p)}${i ? ' s' : ''}" title="${POS[p].name}">${C.POS_CODE[p]}</i>`).join('')}</span>`
     : '<span class="nopos">미입력</span>';
   const hm = iso => {
     const t = new Date(iso);
@@ -97,6 +97,7 @@
     };
     const r = await fetch(path, opt);
     const j = await r.json().catch(() => ({}));
+    if (r.status === 401 && j.login && body === undefined && !EMBED) location.replace('/');      // 로그인하지 않으면 볼 수 없다
     if (!r.ok) { const e = new Error(j.error || '요청이 실패했습니다.'); e.status = r.status; throw e; }
     return j;
   }
@@ -242,7 +243,7 @@
       </div>
       <div class="b-poschips" aria-label="포지션별 보기">
         ${C.POSITIONS.map(p => `<button type="button" data-act="pf" data-p="${p.id}"
-          class="b-pc${S.posFilter === p.id ? ' on' : ''}"><i class="pb ${gOf(p.id)}">${p.id}</i><b>${count(p.id)}</b></button>`).join('')}
+          class="b-pc${S.posFilter === p.id ? ' on' : ''}"><i class="pb ${gOf(p.id)}">${p.name}</i><b>${count(p.id)}</b></button>`).join('')}
       </div>
       ${list.length ? `<div class="b-grid">${list.map(memHtml).join('')}</div>`
         : '<p class="b-empty">조건에 맞는 회원이 없습니다.</p>'}`;
@@ -277,7 +278,7 @@
       ${C.POSITIONS.filter(p => p.group === g).map(p => {
         const at = ps.sel.indexOf(p.id);
         return `<button type="button" class="b-pbtn ${gOf(p.id)}${at >= 0 ? ' on' : ''}" data-p="${p.id}">
-          <span class="rk">${at + 1}</span><b>${p.id}</b><small>${p.name}</small></button>`;
+          <span class="rk">${at + 1}</span><b>${p.name}</b><small>${p.hint}</small></button>`;
       }).join('')}</div></div>`).join('') +
       // 좌우를 묻지 않는 대신 주발을 받는다 — 왼쪽·오른쪽 자리는 이걸로 가늠한다
       `<div class="b-pg"><h5>주발</h5><div class="b-feet">
@@ -447,7 +448,7 @@
         <div class="b-poschips">
           <button type="button" data-act="pool" data-p="" class="b-pc${S.poolFilter ? '' : ' on'}">전체</button>
           ${C.POSITIONS.map(p => `<button type="button" data-act="pool" data-p="${p.id}"
-            class="b-pc${S.poolFilter === p.id ? ' on' : ''}"><i class="pb ${gOf(p.id)}">${p.id}</i></button>`).join('')}
+            class="b-pc${S.poolFilter === p.id ? ' on' : ''}"><i class="pb ${gOf(p.id)}">${p.name}</i></button>`).join('')}
         </div>
         ${rows ? `<div class="b-pool">${rows}</div>` : '<p class="b-empty">조건에 맞는 선수가 없습니다.</p>'}`;
     }
@@ -772,7 +773,7 @@
     slotsOf(t).forEach((s, i) => { const dd = Math.hypot(s.x - p.x, s.y - p.y); if (dd < bd) { bd = dd; bi = i; } });
     return bi;
   }
-  const slotName = role => { const p = POS[C.SLOT_TO_POS[role]]; return p ? p.name : role; };
+  const slotName = C.slotName;
   function fitTag(name, c) {
     if (!posOf(name).length) return ['포지션 미입력', 'weak'];
     if (c < .5) return ['주 포지션', 'good'];
@@ -801,9 +802,9 @@
       if (n === occ) return '지금 이 자리';
       if (!(n in f.pieces)) return '후보';
       const k = nearestSlot(t, f.pieces[n]);
-      return k >= 0 ? `필드 · ${slotsOf(t)[k].role}` : '필드';
+      return k >= 0 ? `필드 · ${slotName(slotsOf(t)[k].role)}` : '필드';
     };
-    $('slTitle').textContent = `${slot.role} 자리 · ${slotName(slot.role)}`;
+    $('slTitle').textContent = `${slotName(slot.role)} 자리`;
     $('slHelp').textContent = '이 자리에 어울리는 순서입니다. 누르면 바로 앉습니다. 이미 필드에 있는 선수는 서로 자리를 바꿉니다.';
     $('slList').innerHTML = rows.map(({ n, c }) => {
       const [tx, cl] = fitTag(n, c);
@@ -829,7 +830,7 @@
     $('slList').innerHTML = rows.map(({ i, s, c, occ }) => {
       const [tx, cl] = fitTag(name, c);
       return `<button type="button" class="b-srow${i === mine ? ' cur' : ''}" data-si="${i}">
-        <span class="nm"><b>${s.role}</b><span class="sub">${esc(slotName(s.role))}</span></span>
+        <span class="nm"><b>${esc(slotName(s.role))}</b><span class="sub">${s.role}</span></span>
         <span class="st">${i === mine ? '지금 이 자리' : occ ? esc(lab(occ)) + ' 있음' : '비어 있음'}</span>
         <span class="ft ${cl}">${tx}</span></button>`;
     }).join('');

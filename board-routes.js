@@ -17,8 +17,10 @@ module.exports = function mountBoard(app, deps) {
   const {
     store, ROSTER, ROSTER_VIEW, LABELS, DORMANT, AGE, AUTH, NEED_CODE,
     codeOk, guard, tooMany, noteFail, fails, IS_PROD,
-    login = require('./login-gate').OFF,
+    login = require('./login-gate').OFF, numbers = async () => ({}),
   } = deps;
+  let NUM = {};                          // 지금 등번호. /api/board 요청마다 새로 읽는다
+  app.use('/api/board', async (req, res, next) => { try { NUM = await numbers(); } catch (e) { /* 전에 읽은 것을 쓴다 */ } next(); });
 
   const labelOf = n => LABELS[n] || n;
   const CTX = {
@@ -48,7 +50,7 @@ module.exports = function mountBoard(app, deps) {
   // 누구나 보는 응답. 연령대·번호 정보는 없다.
   function view(st, posRows) {
     const posMap = new Map(posRows.map(r => [r.member, r.payload]));
-    const win = D.windowState(st, CTX);
+    const win = D.windowState(st, CTX), num = NUM;
     return {
       phase: st.phase,
       picks: st.picks.length,
@@ -68,7 +70,7 @@ module.exports = function mountBoard(app, deps) {
         // 좌우를 묻던 시절 값이 남아 있을 수 있다. 통합된 자리로 바꿔 내려보낸다.
         const pos = p && Array.isArray(p.pos) && p.pos.length
           ? [...new Set(p.pos.map(x => C.LEGACY_POS[x] || x))] : null;
-        return { v, label, active: CTX.isActive(st, v), pos, foot: (p && p.foot) || null };
+        return { v, label, num: num[v] == null ? null : num[v], active: CTX.isActive(st, v), pos, foot: (p && p.foot) || null };
       }),
       log: st.log.slice(-80).reverse(),
       needCode: NEED_CODE && !login.on,

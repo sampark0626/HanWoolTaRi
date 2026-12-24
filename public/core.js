@@ -12,14 +12,19 @@
   // 자리는 **주발**로 가늠한다 — 왼발잡이를 왼쪽에 세우는 식이다 (fitCost 참고).
   const POSITIONS = [
     { id: 'GK', name: '골키퍼',         hint: '골문을 지킵니다',        group: '골키퍼' },
-    { id: 'CB', name: '중앙 수비',      hint: '센터백',                group: '수비' },
-    { id: 'SB', name: '측면 수비',      hint: '풀백 · 좌우 상관없이',   group: '수비' },
+    { id: 'CB', name: '센터백',         hint: '중앙 수비수',                group: '수비' },
+    { id: 'SB', name: '풀백', code: 'FB', hint: '측면 수비수 · 좌우 상관없이',   group: '수비' },
     { id: 'DM', name: '수비형 미드필더', hint: '수비 앞에서 끊어줍니다', group: '미드필드' },
     { id: 'CM', name: '중앙 미드필더',   hint: '중원에서 연결합니다',    group: '미드필드' },
     { id: 'AM', name: '공격형 미드필더', hint: '공격수 뒤에서',         group: '미드필드' },
-    { id: 'WG', name: '윙',            hint: '측면 · 좌우 상관없이',   group: '공격' },
-    { id: 'ST', name: '스트라이커',     hint: '최전방',                group: '공격' },
+    { id: 'WG', name: '윙어', code: 'W',  hint: '측면 공격수 · 좌우 상관없이',   group: '공격' },
+    { id: 'ST', name: '스트라이커',     hint: '최전방 공격수',          group: '공격' },
   ];
+  // 이름은 정식 포지션명으로 쓴다 (총무 요청 2026-12-25). id 는 저장된 값이라 바꾸지 않고,
+  // 좁은 자리에 넣는 약어만 code 로 따로 둔다.
+  const POS_CODE = Object.fromEntries(POSITIONS.map(p => [p.id, p.code || p.id]));
+  const SLOT_NAME = { LB: '레프트백', RB: '라이트백', LW: '레프트 윙어', RW: '라이트 윙어' };
+  const slotName = role => SLOT_NAME[role] || (POSITIONS.find(p => p.id === (SLOT_TO_POS[role] || role)) || {}).name || role;
   const POS_IDS = POSITIONS.map(p => p.id);
   const MAX_POS = 3;
 
@@ -201,7 +206,7 @@
   }
 
   return {
-    POSITIONS, POS_IDS, MAX_POS, FIELD_MAX, FORMATIONS, FORMATION_BY_ID,
+    POSITIONS, POS_CODE, slotName, POS_IDS, MAX_POS, FIELD_MAX, FORMATIONS, FORMATION_BY_ID,
     FEET, FOOT_IDS, SLOT_TO_POS, SLOT_SIDE, LEGACY_POS,
     fitCost, autoLayout, cleanPieces, cleanPositions, cleanFoot,
   };

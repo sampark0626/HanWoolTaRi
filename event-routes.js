@@ -1,6 +1,6 @@
 // 일정·참석 API.  /api/events/*
 //
-//   누구나(링크)        보기: GET /api/events — 일정, 참석·불참 수, **참석하는 분 이름**
+//   누구나(링크)        보기: GET /api/events — 일정, 참석·불참 수, **참석하는 분 이름과 등번호**
 //                       불참한 분 이름은 총무만 본다. 누가 안 나오는지를 모두에게 늘어놓지 않는다.
 //   회원 본인           참석·불참: POST /api/events/reply — 시작 시각까지. 전화 뒷 4자리(투표와 같은 방식) 또는 구글 로그인
 //   총무(열쇠, ?key=)   일정 올리기·고치기·취소·지우기, 대신 답하기(시작한 뒤에도 된다)
@@ -10,7 +10,7 @@ module.exports = function mountEvents(app, deps) {
   const {
     store, settings, ROSTER, ROSTER_VIEW, LABELS, DORMANT, AUTH, NEED_CODE,
     codeOk, guard, tooMany, noteFail, fails, accounts,
-    login = require('./login-gate').OFF,
+    login = require('./login-gate').OFF, numbers = async () => ({}),
   } = deps;
   const labelOf = n => LABELS[n] || n;
   const extras = async () => (accounts && accounts.enabled ? accounts.extraMembers() : []);
@@ -62,12 +62,12 @@ module.exports = function mountEvents(app, deps) {
   app.get('/api/events', wrap(async (req, res) => {
     const me = login.on ? ((await login.member(req)) || '') : '';
     const who = String(req.query.member || '') || me;
-    const { events, by, replies } = await load();
+    const [{ events, by, replies }, num] = await Promise.all([load(), numbers().catch(() => ({}))]);
     const view = e => {
       const rs = by.get(e.id), mine = rs.find(r => r.member === who);
       return {
         ...base(e, rs), mine: mine ? mine.s : null,
-        going: rs.filter(r => r.s === 'yes').map(r => ({ label: labelOf(r.member), me: r.member === who })),
+        going: rs.filter(r => r.s === 'yes').map(r => ({ label: labelOf(r.member), me: r.member === who, ...(num[r.member] == null ? {} : { num: num[r.member] }) })),
       };
     };
     const s = R.split(events, Date.now(), 15);          // 달력이 지난 두어 달을 보여줄 만큼

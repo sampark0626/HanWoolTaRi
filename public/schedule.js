@@ -36,7 +36,7 @@
       <p class="evwhen">${when(e)}</p>
       ${e.place ? `<p class="evplace">${esc(e.place)}</p>` : ''}
       ${buttons(e, e.open || admin)}
-      <button type="button" class="evmore" data-go="cal"><span>${counts(e)}</span><span>누가 나오나요 ›</span></button>
+      <button type="button" class="evmore" data-tab="room"><span>${counts(e)}</span><span>라커룸 보기 ›</span></button>
       <p class="everr" role="alert" hidden></p></section>`;
   }
 
@@ -145,7 +145,7 @@
   // 종류에 따라 제목 칸의 뜻이 달라진다
   const TITLE_LABEL = { practice: '제목 (비우면 「자체전」)', match: '상대팀 이름', event: '행사 이름' };
 
-  const api = { when, left, homeCard, item, list, admin, copyText, nextSunday, TITLE_LABEL };
+  const api = { counts, when, left, homeCard, item, list, admin, copyText, nextSunday, TITLE_LABEL };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.Schedule = api;
 })();

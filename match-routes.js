@@ -164,11 +164,14 @@ module.exports = function mountMatches(app, deps) {
     });
   }));
 
+  // 경기 기록에 붙기 전에 만든 하이라이트 (2026-06-07 ~ 12-13, 유튜브 공개 영상). 화면에만 같이 보이고 경기 기록은 만들지 않는다.
+  const CLIPS = require('./highlights.json');
+
   app.get('/api/matches', wrap(async (req, res) => {
     const all = await store.all();
     const list = R.filterMatches(all, filt(req.query))
       .sort((a, b) => b.date.localeCompare(a.date) || b.label - a.label);
-    res.json({ matches: await strip(req, list.map(summary)), years: yearsOf(all) });
+    res.json({ matches: await strip(req, list.map(summary)), years: yearsOf(all), clips: CLIPS });
   }));
 
   app.get('/api/matches/:id(\\d+)', wrap(async (req, res) => {

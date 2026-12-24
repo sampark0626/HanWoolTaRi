@@ -10,6 +10,7 @@
   else root.LU = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
 
+  const code = id => ({ SB: 'FB', WG: 'W' }[id] || id);      // 화면 약어. core.js 의 POS_CODE 와 같다
   const POS_ORDER = ['GK', 'CB', 'SB', 'DM', 'CM', 'AM', 'WG', 'ST'];
 
   // 후보 이름을 놓는 기준점 — 희망 포지션(1순위)별 피치 비율 좌표. 좌우가 있는 자리는 번갈아 쓴다.
@@ -103,16 +104,21 @@
     if (!W || !H) return;
     const card = fromBoard(d, t, pieces, '');
     const board = kind === 'board';
+    const wb = el.classList.contains('lkboard');           // 회원의 화이트보드는 글자가 더 크다
     const boxes = card.tokens.map(tk => {
       const nm = mainName(tk.label);
       if (board) {
         const D = W * 0.115, w = Math.max(D, approxWidth(nm, 12) + 16);
         return { x0: tk.x * W - w / 2, x1: tk.x * W + w / 2, y0: tk.y * H - D / 2, y1: tk.y * H + D / 2 + 30 };
       }
+      if (wb) {
+        const w = Math.max(48, approxWidth(nm, 14) + 10);
+        return { x0: tk.x * W - w / 2, x1: tk.x * W + w / 2, y0: tk.y * H - 34, y1: tk.y * H + 36 };
+      }
       const w = Math.max(40, approxWidth(nm, 11) + 16);
       return { x0: tk.x * W - w / 2, x1: tk.x * W + w / 2, y0: tk.y * H - 19, y1: tk.y * H + 19 + 24 };
     });
-    const fs = board ? 11 : 10.5;
+    const fs = wb ? 13 : board ? 11 : 10.5;
     const put = placeBench({
       W, H, boxes, fs, measure: approxWidth,
       items: card.bench.map(b => ({ key: b.name, label: mainName(b.label), pos: b.pos })),
@@ -196,7 +202,7 @@
     g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.lineWidth = 5; g.strokeStyle = 'rgba(255,255,255,.97)'; g.stroke();
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = font('900', Math.round(R * 0.62)); g.fillStyle = gk ? '#3b2600' : '#fff';
-    g.fillText((tk.pos && tk.pos[0]) || '·', cx, cy + 2);
+    g.fillText(code(tk.pos && tk.pos[0]) || '·', cx, cy + 2);
     // 이름표
     const [nm, sub] = splitLabel(tk.label);
     g.font = font('700', fs); const w1 = g.measureText(nm).width;
@@ -294,7 +300,7 @@
       const nw = g.measureText(txt).width;
       if (sub) { g.font = font('600', 20); g.fillStyle = '#8a919c'; g.fillText(sub, LX + 38 + nw + 6, cy + 3); }
       g.textAlign = 'right'; g.font = font('700', 21); g.fillStyle = '#8a919c';
-      g.fillText((r.pos || []).slice(0, 2).join('·'), LX + LW, cy + 1);
+      g.fillText((r.pos || []).slice(0, 2).map(code).join('·'), LX + LW, cy + 1);
       g.textAlign = 'left';
     });
 

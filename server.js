@@ -15,7 +15,14 @@ const { KITS, pointsFor } = require('./kits');
 
 const ROLES = require('./roles');
 
+const SEC = require('./security');
+const CONTACTS = require('./contacts');
+const IS_PROD = !!(process.env.RENDER || process.env.NODE_ENV === 'production');
+
 const app = express();
+app.disable('x-powered-by');
+app.use(SEC.headers({ prod: IS_PROD }));
+app.use('/api', SEC.sameOrigin);
 app.use(express.json({ limit: '256kb' }));
 app.use(express.static(path.join(__dirname, 'public'),
   { maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0 }));
@@ -37,8 +44,8 @@ const BALLOT_IDS = new Set(BALLOT.map(k => k.id));
 const POINTS = pointsFor(Math.min(PICKS, BALLOT.length));
 
 const ROSTER = (process.env.ROSTER || '').split(',').map(s => s.trim()).filter(Boolean);
-// 동명이인은 명부에 최지훈S / 최지훈B처럼 들어 있다. 그대로 보여주면 본인도 헷갈린다.
-// ROSTER_LABELS로 화면에 쓸 이름을 따로 준다:  최지훈S=최지훈 (동생),최지훈B=최지훈 (형님)
+// 동명이인은 명부에 홍길동A / 홍길동B처럼 들어 있다. 그대로 보여주면 본인도 헷갈린다.
+// ROSTER_LABELS로 화면에 쓸 이름을 따로 준다:  홍길동A=홍길동 (동생),홍길동B=홍길동 (형님)
 const LABELS = Object.fromEntries(
   (process.env.ROSTER_LABELS || '').split(',').map(s => s.trim()).filter(Boolean)
     .map(s => { const i = s.indexOf('='); return [s.slice(0, i).trim(), s.slice(i + 1).trim()]; })
@@ -85,10 +92,24 @@ function codeOk(name, code) {
     crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
 }
 
+const sameKey = (a, b) => {
+  const h = x => crypto.createHash('sha256').update(String(x)).digest();
+  return !!b && crypto.timingSafeEqual(h(a), h(b));
+};
+// 짧은 비밀번호는 주소를 바꿔 가며 넣어 볼 수 있다. 하루에 모두 합쳐 이만큼 틀리면 그날은 긴 열쇠만 받는다.
+const PIN_DAY_MAX = 30;
+let pinFails = { n: 0, at: Date.now() };
+const pinClosed = () => {
+  if (Date.now() - pinFails.at > 24 * 3600 * 1000) pinFails = { n: 0, at: Date.now() };
+  return pinFails.n >= PIN_DAY_MAX;
+};
+const strongKey = req => sameKey(req.query.key || '', ADMIN_KEY);
 function isAdmin(key) {
   const k = String(key || '');
-  if (ADMIN_KEY && k === ADMIN_KEY) return true;
-  return !!(ADMIN_PIN && k === ADMIN_PIN);
+  if (sameKey(k, ADMIN_KEY)) return true;
+  if (!pinClosed() && sameKey(k, ADMIN_PIN)) return true;
+  pinFails.n += 1;
+  return false;
 }
 
 // 관리자 비밀번호도 짧다. IP마다 틀린 횟수를 세서 막는다.
@@ -222,6 +243,11 @@ try { boardStore = require('./board-store')(pgPool); }
 catch (e) { console.error('[보드] 저장소 준비 실패:', e); }
 let rosterReady = Promise.resolve();
 app.use('/api', (req, res, next) => { rosterReady.then(() => next()); });
+// 여기부터 아래의 모든 /api 는 가입한 회원이나 총무만 지나간다 (security.js 의 OPEN 만 빼고)
+app.use('/api', SEC.gate({
+  login: () => login, guard, prod: IS_PROD, HL_KEY: process.env.HL_KEY || '',
+  secret: require('./account-routes').secretFrom(process.env),
+}));
 
 // ---------- 마감 ----------
 async function deadline() {
@@ -270,6 +296,9 @@ async function winnerKit() {
 
 // ---------- API ----------
 app.get('/api/config', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  // 로그인 전에는 회원 이름을 한 명도 내려주지 않는다
+  const inside = !login.on ? !IS_PROD : !!(req.passOk || await login.member(req));
   const d = await deadline();
   res.json({
     open: VOTE_OPEN && !expired(d),
@@ -277,7 +306,7 @@ app.get('/api/config', async (req, res) => {
     picks: Math.min(PICKS, BALLOT.length),
     round: ROUND_NAME,
     kits: BALLOT.map(({ price, vendor, ...rest }) => rest),  // 가격·업체명은 선택에 영향을 준다
-    roster: ROSTER_VIEW,
+    roster: inside ? ROSTER_VIEW : [],
     needCode: NEED_CODE && !login.on,
     login: login.on,
   });
@@ -446,9 +475,13 @@ app.post('/api/admin/delete', async (req, res) => {
 // ---------- 구글 로그인 · 활동명 · 승인 (/account.html) ----------
 // 로그인 → 이름·전화번호 → 이름이 명부에 있으면 바로 승인, 없으면 임원진 승인. 따로 돈다.
 // 켜져 있으면 투표·보드·등번호·경기 기록도 이 로그인으로 본인을 정한다(login-gate.js). 그래서 그것들보다 먼저 붙인다.
+const box = CONTACTS.sealer(process.env.CONTACT_KEY);
+let contacts = null;
 try {
+  const accountStore = CONTACTS.sealedAccounts(require('./account-store')(pgPool), box);
+  if (box) accountStore.migrate().catch(e => console.error('[연락처] 전에 받은 번호를 잠그지 못했습니다:', e.code || e.name));
   accounts = require('./account-routes')(app, {
-    store: require('./account-store')(pgPool),
+    store: accountStore, strongKey, seePhone: async req => !!contacts && (await contacts.viewer(req)).ok === true,
     ROSTER, LABELS, DORMANT, guard, AUTH, codeOk, tooMany, noteFail,
     ADMINS: process.env.ACCOUNT_ADMINS || '', roles,
     CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
@@ -462,13 +495,28 @@ try {
 const login = require('./login-gate')(() => accounts);
 
 try {
-  ROLES.mount(app, { roles, guard, ROSTER, LABELS, accounts });
+  ROLES.mount(app, { roles, guard, ROSTER, LABELS, accounts, strongKey });
   rosterReady = require('./roster-routes')(app, {
     settings, kitStore, boardStore, accounts, guard,
-    ROSTER, ROSTER_VIEW, LABELS, DORMANT, AGE, BASE: BASE_NUMBER, BASE_SIZE,
+    ROSTER, ROSTER_VIEW, LABELS, DORMANT, AGE, BASE: BASE_NUMBER, BASE_SIZE, AUTH, roles,
   }).ready;
 } catch (e) {
   console.error('[명부] 시작 실패 — 나머지는 그대로 동작합니다:', e);
+}
+
+// ---------- 연락처·생년월일 (회장·운영단·임원만, 따로 잠금) ----------
+try {
+  if (accounts) contacts = CONTACTS.mount(app, { settings, box, ROSTER, LABELS, accounts, roles });
+} catch (e) {
+  console.error('[연락처] 시작 실패 — 나머지는 그대로 동작합니다:', e.code || e.name);
+}
+
+// 지금 등번호: 명부의 번호 위에 신청한 번호를 겹쳐 본다. 참석 명단과 팀 전술판이 쓴다.
+async function numbersNow() {
+  const K = require('./public/kitnum'), out = {};
+  for (const n of ROSTER) { const v = K.parseBase(BASE_NUMBER[n]); if (v != null) out[n] = v; }
+  for (const r of await kitStore.all()) if (r.payload && Number.isInteger(r.payload.number)) out[r.member] = r.payload.number;
+  return out;
 }
 
 // ---------- 등번호·사이즈 신청 (로그인하면 첫 화면) ----------
@@ -490,7 +538,7 @@ try {
 // 보드 저장소는 경기 기록도 읽는다(감독 = 기록원, 보드 팀을 라인업으로 가져오기). 한 번만 만든다.
 try {
   require('./board-routes')(app, {
-    store: boardStore,
+    store: boardStore, numbers: numbersNow,
     ROSTER, ROSTER_VIEW, LABELS, DORMANT, AGE, AUTH, NEED_CODE,
     codeOk, guard, tooMany, noteFail, fails, login,
     IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
@@ -521,7 +569,7 @@ try {
 // 따로 돈다. 여기서 시작에 실패해도 투표·보드·등번호·경기 기록은 그대로 돈다.
 try {
   require('./event-routes')(app, {
-    store: require('./event-store')(pgPool),
+    store: require('./event-store')(pgPool), numbers: numbersNow,
     settings: { get: k => store.get(k), set: (k, v) => store.set(k, v) },
     ROSTER, ROSTER_VIEW, LABELS, DORMANT, AUTH, NEED_CODE,
     codeOk, guard, tooMany, noteFail, fails, login, accounts,

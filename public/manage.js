@@ -1,5 +1,6 @@
-// 관리 화면의 「회원 명부」와 「직책」 탭.  window.MG
+// 관리 화면의 「할 일」 · 「회원」 · 「직책」.  window.MG
 // 열쇠(q)는 app.js 가 준다: 총무 비밀번호이거나, 로그인한 직책으로 들어왔으면 key=me.
+// 무엇을 할 수 있는지는 서버가 정한다. 여기서는 할 수 없는 것을 보이지 않게 할 뿐이다.
 (function () {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   async function call(path, q, body) {
@@ -11,52 +12,31 @@
     return j;
   }
   const hm = iso => new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  const tel = p => String(p || '').replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3');
+  // 복사. 막힌 브라우저에서는 글상자를 펼쳐 손으로 복사하게 한다
+  async function copy(btn, text) {
+    const was = btn.textContent;
+    try { await navigator.clipboard.writeText(text); btn.textContent = '복사했습니다'; setTimeout(() => { btn.textContent = was; }, 2000); }
+    catch (x) { const t = document.createElement('textarea'); t.className = 'adinput'; t.rows = 6; t.value = text; btn.replaceWith(t); t.select(); }
+  }
+  const site = () => location.origin;
+  const inviteText = names => `한울타리 FC 사이트 가입 안내\n\n${names.join(', ')} 님, 아래 주소에서 구글로 로그인하고 이름과 전화번호를 적으시면 바로 가입됩니다.\n${site()}`;
 
-  // ---------- 회원 명부 ----------
-  const R = { d: null, show: 'act', find: '', open: '' };
-  const sizeName = id => ((R.d.sizes.find(s => s.id === id) || {}).name || '');
+  // ---------- 함께 쓰는 자료 ----------
+  const D = { q: '', caps: [], full: false, roster: null, acc: null, ev: null, con: null };
+  const can = c => D.full || D.caps.includes(c);
+  const use = (q, me) => { D.q = q; D.full = q !== '?key=me' || ((me && me.caps) || []).includes('all'); D.caps = (me && me.caps) || []; };
+  const get = (path, ok) => (ok ? call(path, D.q) : Promise.resolve(null));
+  async function loadAcc() { D.acc = await get('/api/auth/admin/accounts', can('approve')); }
+  async function loadRoster() { D.roster = await get('/api/roster', can('members')); }
+  const labelOf = v => ((D.roster && D.roster.members.find(m => m.v === v)) || {}).label || v;
+  const accOf = v => (D.acc ? D.acc.accounts.find(a => a.status === 'approved' && (a.member || a.name) === v) : null);
 
-  function fields(m) {
-    const opt = (l, cur, none) => `<option value="">${none}</option>` + l.map(([v, n]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
-    return `<div class="evrow">
-        <label>등번호 <input name="number" inputmode="numeric" maxlength="3" autocomplete="off" value="${m.number == null ? '' : m.number}"></label>
-        <label>사이즈 <select name="size">${opt(R.d.sizes.map(s => [s.id, s.name]), m.size, '없음')}</select></label>
-        <label>연령대 <select name="age">${opt(R.d.ages.map(a => [a, a]), m.age, '없음')}</select></label>
-        <label>상태 <select name="active"><option value="true"${m.active ? ' selected' : ''}>활동</option><option value="false"${m.active ? '' : ' selected'}>휴면</option></select></label>
-      </div><p class="err" role="alert" hidden></p>`;
-  }
-  function rows() {
-    const f = R.find.trim();
-    const l = R.d.members.filter(m => (R.show === 'all' || m.active === (R.show === 'act')) && (!f || m.label.includes(f) || String(m.number) === f));
-    return l.map(m => `<li>
-        <button type="button" class="mgrow${m.active ? '' : ' off'}" data-open="${esc(m.v)}" aria-expanded="${R.open === m.v}">
-          <b>${m.number == null ? '—' : m.number}</b><span>${esc(m.label)}<small>${[m.size ? sizeName(m.size) : '사이즈 없음', m.age || '연령대 없음', ...(m.active ? [] : ['휴면'])].map(esc).join(' · ')}</small></span><i>${R.open === m.v ? '닫기' : '고치기'}</i></button>
-        ${R.open === m.v ? `<form class="mgform evform" data-save="${esc(m.v)}">${fields(m)}<button type="submit" class="primary">저장</button></form>` : ''}</li>`).join('')
-      || '<li class="note">찾는 회원이 없습니다.</li>';
-  }
-  function drawRoster(box) {
-    const n = a => R.d.members.filter(m => m.active === a).length;
-    const changed = R.d.members.filter(m => m.added || m.diff.length).length;
-    box.innerHTML = `
-      <p class="note">회원을 누르면 고칠 수 있습니다. 저장하면 등번호 신청, 자체전 보드, 일정에 바로 반영됩니다. 연락처와 생년은 이 사이트에 없습니다.</p>
-      <div class="mgbar"><div class="seg" role="group" aria-label="보기">${[['act', `활동 ${n(true)}`], ['off', `휴면 ${n(false)}`], ['all', '전체']].map(([k, t]) =>
-        `<button type="button" data-show="${k}" class="${R.show === k ? 'on' : ''}" aria-pressed="${R.show === k}">${t}</button>`).join('')}</div>
-        <input id="mgFind" class="adinput" type="search" placeholder="이름이나 등번호로 찾기" aria-label="회원 찾기" value="${esc(R.find)}"></div>
-      <ul class="mglist" id="mgList">${rows()}</ul>
-      <details class="mgmore" id="mgAdd"><summary>새 회원 넣기</summary><form class="evform" data-add="1">
-        <label>이름 <input name="name" maxlength="20" autocomplete="off" list="mgNew" required></label>
-        <datalist id="mgNew">${R.d.newcomers.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
-        ${R.d.newcomers.length ? `<p class="note">가입했지만 명부에 없는 분: ${R.d.newcomers.map(esc).join(', ')}</p>` : ''}
-        ${fields({ number: null, size: null, age: null, active: true })}<button type="submit" class="primary">명부에 넣기</button></form></details>
-      ${R.d.log.length ? `<details class="mgmore"><summary>고친 기록</summary><ul class="mglog">${R.d.log.map(l => `<li><time>${hm(l.at)}</time> ${esc(l.text)} <small>${esc(l.by)}</small></li>`).join('')}</ul></details>` : ''}
-      <h3 class="sub">총무 장부로 옮기기</h3>
-      <p class="note">${changed ? `총무 PC의 명부와 다른 회원이 ${changed}명입니다. 복사해 members/adjustments.csv 에 붙여 넣으면 장부도 같아집니다.` : '총무 PC의 명부와 다른 것이 없습니다.'}</p>
-      ${changed ? '<button type="button" class="ghost" id="mgCopy">보정 줄 복사하기</button>' : ''}`;
-  }
-  // adjustments.csv 형식(type,name,value,note)
+  // 총무 PC 명부로 옮길 줄 — adjustments.csv 형식(type,name,value,note)
+  const changed = () => D.roster.members.filter(m => m.added || m.diff.length);
   function lines() {
     const why = `사이트 명부에서 고침 (${new Date().toLocaleDateString('sv-SE')})`, out = [];
-    for (const m of R.d.members) {
+    for (const m of D.roster.members) {
       if (m.added) out.push(`add,${m.v},,${why}`);
       for (const k of m.diff) {
         if (k === 'active') out.push(`${m.active ? 'active' : 'dormant'},${m.v},,${why}`);
@@ -65,66 +45,286 @@
     }
     return out.join('\n');
   }
-  async function roster(box, q) {
+  async function decide(sub, action, extra) { await call('/api/auth/admin/decide', D.q, { sub, action, ...extra }); }
+  const errIn = (el, e) => { const p = el.querySelector('.err'); if (p) { p.textContent = e.message; p.hidden = false; } else window.alert(e.message); };
+
+  // ---------- 할 일 ----------
+  const notAnswered = e => D.ev.members.filter(m => m.active && !(e.replies[m.v] || {}).s);
+  function todoCard(title, n, body, id) {
+    return `<section class="frcard mgtodo"${id ? ` id="${id}"` : ''}><header><h3>${title}</h3><span>${n}</span></header>${body}<p class="err" role="alert" hidden></p></section>`;
+  }
+  function drawTodo(box) {
+    const out = [], a = D.acc ? D.acc.accounts : [];
+    const pend = a.filter(x => x.status === 'pending');
+    if (pend.length) {
+      const opt = sel => '<option value="">명부에 없는 새 회원</option>' + D.acc.roster.map(x => `<option value="${esc(x.v)}"${x.v === sel ? ' selected' : ''}>${esc(x.label)}</option>`).join('');
+      out.push(todoCard('가입 승인', pend.length + '명', `<ul class="mgrows">${pend.map(x => `<li data-sub="${esc(x.sub)}">
+        <p class="mgwho"><b>${esc(x.name)}</b> ${esc(tel(x.phone))}<small>${esc(x.email || '')}</small></p><p class="frhelp">${esc(x.reason || '')}</p>
+        <label class="mgsel">명부의 누구인가요<select>${opt(x.member)}</select></label>
+        <div class="mgacts"><button type="button" class="primary" data-do="approve">승인</button><button type="button" class="ghost" data-do="reject">거절</button></div></li>`).join('')}</ul>`));
+    }
+    const diff = a.filter(x => x.status === 'approved' && x.phone);
+    if (diff.length) {
+      out.push(todoCard('전화번호가 명부와 다름', diff.length + '명', `<p class="frhelp">본인에게 확인하고 총무 PC 명부에 옮긴 뒤 「옮겼습니다」를 눌러주세요. 그래야 그분의 회비와 관리 기능이 열립니다.</p>
+        <ul class="mgrows">${diff.map(x => `<li data-sub="${esc(x.sub)}"><p class="mgwho"><b>${esc(x.memberLabel || x.name)}</b> ${x.phoneSeen ? `<a href="tel:${esc(x.phone)}">${esc(tel(x.phone))}</a>` : esc(x.phone)}</p>
+          <div class="mgacts">${x.phoneSeen ? `<button type="button" class="ghost" data-copy="${esc(`phone,${x.member || x.name},${tel(x.phone)},본인이 가입하며 적은 번호`)}">명부용 줄 복사</button>` : ''}
+          <button type="button" class="ghost" data-do="filed">옮겼습니다</button></div></li>`).join('')}</ul>
+        ${diff.some(x => !x.phoneSeen) ? '<p class="frhelp">번호 전체는 연락처를 볼 수 있는 분에게만 보입니다.</p>' : ''}`));
+    }
+    const nw = D.roster ? D.roster.newcomers : [];
+    if (nw.length && can('roster'))
+      out.push(todoCard('명부에 넣을 새 회원', nw.length + '명', `<p class="frhelp">가입은 승인됐지만 회원 명부에는 아직 없습니다.</p><ul class="mgrows">${nw.map(n => `<li data-sub="${esc((accOf(n) || {}).sub || '')}"><p class="mgwho"><b>${esc(n)}</b></p>
+        <div class="mgacts"><button type="button" class="primary" data-addnew="${esc(n)}">명부에 넣기</button><button type="button" class="ghost" data-do="unlink">가입 취소</button></div></li>`).join('')}</ul>`));
+    const e = D.ev && D.ev.upcoming.find(x => x.status !== 'cancelled');
+    if (e) {
+      const l = notAnswered(e);
+      if (l.length) out.push(todoCard('참석 답을 기다리는 분', l.length + '명', `<p class="frhelp"><b>${esc(e.title)}</b> ${esc(window.Schedule.when(e))} · 참석 ${e.yes}명, 불참 ${e.no}명</p>
+        <details class="mgnames"><summary>이름 보기</summary><p>${l.map(m => esc(m.label)).join(', ')}</p></details>
+        <button type="button" class="ghost" data-txt="answer">안내 문구 복사</button>`));
+    }
+    if (D.roster) {
+      const no = D.roster.members.filter(m => m.active && m.join === 'no');
+      if (no.length) out.push(todoCard('아직 가입하지 않은 활동 회원', no.length + '명', `<details class="mgnames"><summary>이름 보기</summary><p>${no.map(m => esc(m.label)).join(', ')}</p></details>
+        <button type="button" class="ghost" data-txt="invite">가입 안내 문구 복사</button>`));
+      const ch = can('roster') ? changed() : [];
+      if (ch.length) out.push(todoCard('총무 PC 명부로 옮길 변경', ch.length + '명', `<p class="frhelp">복사해서 members/adjustments.csv 에 붙여 넣으면 PC 명부도 같아집니다.</p>
+        <details class="mgnames"><summary>이름 보기</summary><p>${ch.map(m => esc(m.label)).join(', ')}</p></details>
+        <button type="button" class="ghost" data-txt="lines">옮길 줄 복사</button>`));
+    }
+    if (box.count) box.count(out.length);
+    box.innerHTML = out.join('') || '<p class="mgempty">지금 할 일이 없습니다.</p>';
+  }
+  async function todo(box, q, me, o) {
+    use(q, me);
+    if (!box.dataset.ready) {
+      box.dataset.ready = '1';
+      box.addEventListener('click', async ev => {
+        const b = ev.target.closest('button'); if (!b) return;
+        const card = b.closest('.mgtodo');
+        if (b.dataset.copy) return copy(b, b.dataset.copy);
+        if (b.dataset.addnew) return box.go('roster', b.dataset.addnew);
+        if (b.dataset.txt === 'lines') return copy(b, lines());
+        if (b.dataset.txt === 'invite') return copy(b, inviteText(D.roster.members.filter(m => m.active && m.join === 'no').map(m => m.label)));
+        if (b.dataset.txt === 'answer') {
+          const e = D.ev.upcoming.find(x => x.status !== 'cancelled');
+          return copy(b, `${e.title} ${window.Schedule.when(e)}${e.place ? ' · ' + e.place : ''}\n\n${notAnswered(e).map(m => m.label).join(', ')} 님, 참석 여부를 눌러주세요.\n${site()}`);
+        }
+        if (!b.dataset.do) return;
+        const li = b.closest('li'), act = b.dataset.do;
+        const ask = { reject: '이 가입 신청을 거절할까요?', filed: '본인에게 확인했고 PC 명부에도 옮기셨나요? 이 회원의 회비 화면이 열립니다.', unlink: '이 가입을 취소할까요? 다시 들어오려면 이름과 번호를 새로 적어야 합니다.' }[act];
+        if (ask && !window.confirm(ask)) return;
+        b.disabled = true;
+        try {
+          await decide(li.dataset.sub, act, act === 'approve' ? { member: li.querySelector('select').value || null } : {});
+          await Promise.all([loadAcc(), loadRoster()]); drawTodo(box);
+        } catch (e) { b.disabled = false; errIn(card, e); }
+      });
+    }
+    box.go = o.go; box.count = o.count;
+    box.innerHTML = '<p class="note">불러오는 중…</p>';
+    try {
+      await Promise.all([loadAcc(), loadRoster(), get('/api/events/admin/list', can('events')).then(j => { D.ev = j; })]);
+      drawTodo(box);
+    } catch (e) { box.innerHTML = `<p class="note">${esc(e.message)}</p>`; }
+  }
+
+  // ---------- 회원 ----------
+  const R = { show: 'act', find: '', sort: 'name', open: '', multi: false, sel: new Set(), seen: {}, add: '' };
+  const JOIN = { yes: ['가입함', 'ok'], wait: ['승인 대기', 'wait'], no: ['가입 안 함', 'no'] };
+  const PHONE = { ok: ['확인됨', 'ok'], diff: ['명부와 다름', 'wait'], no: ['확인 전', 'no'], none: ['명부에 없음', 'no'] };
+  const FILTER = {
+    act: ['활동', m => m.active], nojoin: ['가입 안 함', m => m.active && m.join !== 'yes'],
+    phone: ['번호 확인 필요', m => m.join === 'yes' && m.phone !== 'ok'], off: ['휴면', m => !m.active], all: ['전체', () => true],
+  };
+  const SORT = {
+    name: ['이름순', (a, b) => a.label.localeCompare(b.label, 'ko')],
+    number: ['등번호순', (a, b) => (a.number == null ? 1e4 : a.number) - (b.number == null ? 1e4 : b.number)],
+    join: ['가입 안 한 분 먼저', (a, b) => 'nwy'.indexOf(a.join[0]) - 'nwy'.indexOf(b.join[0]) || a.label.localeCompare(b.label, 'ko')],
+  };
+  const sizeName = id => ((D.roster.sizes.find(s => s.id === id) || {}).name || '');
+  const tag = ([t, c]) => `<span class="mgtag ${c}">${t}</span>`;
+
+  function fields(m) {
+    const opt = (l, cur, none) => `<option value="">${none}</option>` + l.map(([v, n]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
+    return `<div class="evrow">
+        <label>등번호 <input name="number" inputmode="numeric" maxlength="3" autocomplete="off" value="${m.number == null ? '' : m.number}"></label>
+        <label>사이즈 <select name="size">${opt(D.roster.sizes.map(s => [s.id, s.name]), m.size, '없음')}</select></label>
+        <label>연령대 <select name="age">${opt(D.roster.ages.map(a => [a, a]), m.age, '없음')}</select></label>
+        <label>상태 <select name="active"><option value="true"${m.active ? ' selected' : ''}>활동</option><option value="false"${m.active ? '' : ' selected'}>휴면</option></select></label>
+      </div><p class="err" role="alert" hidden></p>`;
+  }
+  function contactBox(m) {
+    const c = D.con; if (!c) return '';
+    if (!c.can) return can('contact') || D.full ? `<p class="frhelp">연락처: ${esc(c.why)}</p>` : '';
+    const s = R.seen[m.v];
+    if (s) return `<dl class="mgcon"><dt>전화번호</dt><dd>${s.phone ? `<a href="tel:${esc(s.phone)}">${esc(tel(s.phone))}</a>` : '없음'}</dd><dt>생년월일</dt><dd>${/^\d{4}$/.test(s.birth) ? esc(s.birth) + '년생' : esc(s.birth) || '없음'}</dd></dl>`;
+    return c.has[m.v] ? '<button type="button" class="ghost" data-see="1">연락처 보기</button><p class="frhelp">누가 언제 봤는지 기록에 남습니다.</p>' : '<p class="frhelp">올려 둔 연락처가 없습니다.</p>';
+  }
+  function detail(m) {
+    const a = accOf(m.v);
+    return `<div class="mgdetail" data-v="${esc(m.v)}">
+      ${contactBox(m)}
+      ${can('roster') ? `<form class="mgform evform" data-save="${esc(m.v)}">${fields(m)}<button type="submit" class="primary">저장</button></form>` : ''}
+      <div class="mgacts">${D.full ? '<button type="button" class="ghost" data-page="1">회원 화면 보기</button>' : ''}
+        ${a ? '<button type="button" class="ghost" data-unlink="1">구글 연결 풀기</button>' : ''}</div></div>`;
+  }
+  function rows() {
+    const f = R.find.trim(), l = D.roster.members.filter(m => FILTER[R.show][1](m) && (!f || m.label.includes(f) || String(m.number) === f)).sort(SORT[R.sort][1]);
+    if (!l.length) return '<p class="mgempty">찾는 회원이 없습니다.</p>';
+    return `<table class="mgtable"><thead><tr>${R.multi ? '<th class="c"><span class="sr">고르기</span></th>' : ''}<th>이름</th><th>구글 가입</th><th>전화번호</th><th>등번호</th><th>사이즈</th><th>연령대</th><th>상태</th></tr></thead><tbody>${l.map(m => {
+      const on = R.open === m.v;
+      return `<tr class="${m.active ? '' : 'off'}${on ? ' on' : ''}">
+        ${R.multi ? `<td class="c"><input type="checkbox" data-pick="${esc(m.v)}" aria-label="${esc(m.label)} 고르기"${R.sel.has(m.v) ? ' checked' : ''}></td>` : ''}
+        <td class="n"><button type="button" data-open="${esc(m.v)}" aria-expanded="${on}">${esc(m.label)}${m.roles.length ? `<small>${m.roles.map(esc).join(', ')}</small>` : ''}</button></td>
+        <td class="j">${tag(JOIN[m.join])}</td><td class="p">${m.join === 'yes' || m.phone === 'none' ? tag(PHONE[m.phone]) : '<span class="mgdash">–</span>'}</td>
+        <td class="k">${m.number == null ? '<span class="mgdash">없음</span>' : `<b>${m.number}</b><i>번</i>`}</td><td class="s">${m.size ? esc(sizeName(m.size)) : '<span class="mgdash">–</span>'}</td>
+        <td class="a">${m.age ? esc(m.age) : '<span class="mgdash">–</span>'}</td><td class="t">${m.active ? '활동' : '휴면'}</td></tr>
+        ${on ? `<tr class="d"><td colspan="${R.multi ? 8 : 7}">${detail(m)}</td></tr>` : ''}`;
+    }).join('')}</tbody></table>`;
+  }
+  const bulkBar = () => (R.multi ? `<div class="mgbulk"><b>${R.sel.size}명 고름</b><button type="button" class="ghost" data-bulk="invite"${R.sel.size ? '' : ' disabled'}>가입 안내 문구 복사</button>
+      ${can('roster') ? `<button type="button" class="ghost" data-bulk="on"${R.sel.size ? '' : ' disabled'}>활동으로</button><button type="button" class="ghost" data-bulk="off"${R.sel.size ? '' : ' disabled'}>휴면으로</button>` : ''}<p class="err" role="alert" hidden></p></div>` : '');
+  function drawList(box) { box.querySelector('#mgList').innerHTML = bulkBar() + rows(); }
+  function drawRoster(box) {
+    const ms = D.roster.members, c = D.con;
+    box.innerHTML = `
+      <div class="mgbar"><div class="mgchips" role="group" aria-label="보기">${Object.entries(FILTER).map(([k, [t, fn]]) =>
+        `<button type="button" data-show="${k}" class="${R.show === k ? 'on' : ''}" aria-pressed="${R.show === k}">${t} <b>${ms.filter(fn).length}</b></button>`).join('')}</div>
+        <div class="mgfind"><input id="mgFind" class="adinput" type="search" placeholder="이름이나 등번호로 찾기" aria-label="회원 찾기" value="${esc(R.find)}">
+        <select id="mgSort" class="adinput" aria-label="순서">${Object.entries(SORT).map(([k, [t]]) => `<option value="${k}"${R.sort === k ? ' selected' : ''}>${t}</option>`).join('')}</select>
+        <button type="button" class="ghost" id="mgMulti" aria-pressed="${R.multi}">${R.multi ? '고르기 끝내기' : '여러 명 고르기'}</button></div></div>
+      <div id="mgList"></div>
+      ${can('roster') ? `<details class="mgmore" id="mgAdd"${R.add ? ' open' : ''}><summary>새 회원 넣기</summary><form class="evform" data-add="1">
+        <label>이름 <input name="name" maxlength="20" autocomplete="off" value="${esc(R.add)}" required></label>
+        ${fields({ number: null, size: null, age: null, active: true })}<button type="submit" class="primary">명부에 넣기</button></form></details>` : ''}
+      ${D.roster.log.length ? `<details class="mgmore"><summary>고친 기록</summary><ul class="mglog">${D.roster.log.map(l => `<li><time>${hm(l.at)}</time> ${esc(l.text)} <small>${esc(l.by)}</small></li>`).join('')}</ul></details>` : ''}
+      ${c && c.can && c.edit ? `<details class="mgmore" id="mgCon"><summary>연락처 올리기와 본 기록</summary><div class="evform">
+        <p class="frhelp">${c.at ? `${hm(c.at)}에 올린 ${Object.keys(c.has).length}명의 연락처가 있습니다.` : '아직 올린 연락처가 없습니다.'} 회장·운영단·임원 중 본인 확인을 받은 분만 한 명씩 볼 수 있습니다.</p>
+        <form data-con="1"><label>연락처 파일 <small>총무 PC의 reports/contacts_upload.json</small><input type="file" name="file" accept=".json,application/json" required></label>
+        <p class="err" role="alert" hidden></p><button type="submit" class="primary">올리기</button></form>
+        ${c.at ? '<button type="button" class="plainlink" id="mgConClear">올린 연락처 모두 지우기</button>' : ''}
+        <ul class="mglog" id="mgConLog"></ul></div></details>` : ''}`;
+    drawList(box);
+  }
+  async function roster(box, q, me, o) {
+    use(q, me);
     if (!box.dataset.ready) {
       box.dataset.ready = '1';
       box.addEventListener('click', async e => {
         const b = e.target.closest('button'); if (!b) return;
-        if (b.dataset.show) { R.show = b.dataset.show; R.open = ''; drawRoster(box); }
-        else if (b.dataset.open) { R.open = R.open === b.dataset.open ? '' : b.dataset.open; box.querySelector('#mgList').innerHTML = rows(); }
-        else if (b.id === 'mgCopy') {
-          try { await navigator.clipboard.writeText(lines()); b.textContent = '복사했습니다'; }
-          catch (x) { const t = document.createElement('textarea'); t.className = 'adinput'; t.rows = 8; t.value = lines(); b.replaceWith(t); t.select(); }
+        const d = b.dataset, v = (b.closest('.mgdetail') || { dataset: {} }).dataset.v;
+        if (d.show) { R.show = d.show; R.open = ''; R.sel.clear(); drawRoster(box); }
+        else if (d.open) { R.open = R.open === d.open ? '' : d.open; R.seen = {}; drawList(box); }   // 다른 회원을 열면 앞 연락처는 치운다
+        else if (b.id === 'mgMulti') { R.multi = !R.multi; R.sel.clear(); drawRoster(box); }
+        else if (d.page) box.view(v);
+        else if (d.see) {
+          b.disabled = true;
+          try { R.seen = { [v]: await call('/api/contacts/view', '', { member: v }) }; drawList(box); }
+          catch (x) { b.disabled = false; b.nextElementSibling.textContent = x.message; }
+        } else if (d.unlink) {
+          if (!window.confirm(`${labelOf(v)} 님의 구글 계정 연결을 풀까요? 다시 들어오려면 이름과 번호를 새로 적어야 합니다.`)) return;
+          try { await decide(accOf(v).sub, 'unlink'); await Promise.all([loadAcc(), loadRoster()]); drawRoster(box); } catch (x) { window.alert(x.message); }
+        } else if (d.bulk) {
+          const names = [...R.sel];
+          if (d.bulk === 'invite') return copy(b, inviteText(names.map(labelOf)));
+          if (!window.confirm(`${names.length}명을 ${d.bulk === 'on' ? '활동' : '휴면'}으로 바꿀까요?`)) return;
+          b.disabled = true;
+          try { D.roster = await call('/api/roster/bulk', D.q, { members: names, active: d.bulk === 'on' }); R.sel.clear(); drawRoster(box); }
+          catch (x) { b.disabled = false; errIn(b.closest('.mgbulk'), x); }
+        } else if (b.id === 'mgConClear') {
+          if (!window.confirm('사이트에 올린 연락처를 모두 지울까요? PC 명부는 그대로입니다.')) return;
+          try { await call('/api/contacts/clear', '', {}); D.con = await call('/api/contacts/status', ''); drawRoster(box); } catch (x) { window.alert(x.message); }
         }
       });
-      box.addEventListener('input', e => { if (e.target.id === 'mgFind') { R.find = e.target.value; R.open = ''; box.querySelector('#mgList').innerHTML = rows(); } });
+      box.addEventListener('input', e => {
+        if (e.target.id === 'mgFind') { R.find = e.target.value; R.open = ''; drawList(box); }
+      });
+      box.addEventListener('change', e => {
+        if (e.target.id === 'mgSort') { R.sort = e.target.value; drawList(box); }
+        else if (e.target.dataset.pick) {
+          const v = e.target.dataset.pick;
+          if (e.target.checked) R.sel.add(v); else R.sel.delete(v);
+          box.querySelector('.mgbulk').outerHTML = bulkBar();
+        }
+      });
+      box.addEventListener('toggle', async e => {
+        if (e.target.id !== 'mgCon' || !e.target.open) return;
+        const l = await call('/api/contacts/log', '').catch(() => null), ul = box.querySelector('#mgConLog');
+        if (l && ul) ul.innerHTML = l.log.map(x => `<li><time>${hm(x.at)}</time> ${esc(x.text)} <small>${esc(x.by)}</small></li>`).join('') || '<li>아직 본 기록이 없습니다.</li>';
+      }, true);
       box.addEventListener('submit', async e => {
         e.preventDefault();
-        const f = e.target, btn = f.querySelector('.primary'), err = f.querySelector('.err'), v = Object.fromEntries(new FormData(f));
+        const f = e.target, btn = f.querySelector('.primary'), err = f.querySelector('.err');
         btn.disabled = true; err.hidden = true;
         try {
-          R.d = await call('/api/roster/' + (f.dataset.add ? 'add' : 'save'), box.dataset.q, f.dataset.add ? v : { ...v, member: f.dataset.save });
-          R.open = '';
-          if (f.dataset.add) R.show = v.active === 'true' ? 'act' : 'off';
+          if (f.dataset.con) {
+            let doc; try { doc = JSON.parse(await f.elements.file.files[0].text()); } catch (x) { throw new Error('연락처 파일이 아닙니다.'); }
+            await call('/api/contacts/upload', '', doc);
+            D.con = await call('/api/contacts/status', '');
+          } else {
+            const v = Object.fromEntries(new FormData(f));
+            D.roster = await call('/api/roster/' + (f.dataset.add ? 'add' : 'save'), D.q, f.dataset.add ? v : { ...v, member: f.dataset.save });
+            R.open = ''; R.add = '';
+            if (f.dataset.add) R.show = v.active === 'true' ? 'act' : 'off';
+          }
           drawRoster(box);
         } catch (x) { err.textContent = x.message; err.hidden = false; btn.disabled = false; }
       });
     }
-    box.dataset.q = q;
-    if (!R.d) box.innerHTML = '<p class="note">불러오는 중…</p>';
-    try { R.d = await call('/api/roster', q); drawRoster(box); }
-    catch (e) { box.innerHTML = `<p class="note">${esc(e.message)}</p>`; }
+    box.view = o.view; R.seen = {};
+    if (o.add) R.add = o.add;
+    if (!D.roster) box.innerHTML = '<p class="note">불러오는 중…</p>';
+    try {
+      await Promise.all([loadRoster(), loadAcc(), call('/api/contacts/status', '').catch(() => null).then(c => { D.con = c; })]);
+      drawRoster(box);
+      if (o.add) box.querySelector('#mgAdd').scrollIntoView({ block: 'center' });
+    } catch (e) { box.innerHTML = `<p class="note">${esc(e.message)}</p>`; }
   }
 
   // ---------- 직책 ----------
   const WHAT = {
     president: '모든 권한을 가집니다.',
-    ops: '가입 승인, 회원 명부 보기와 고치기, 글쓰기',
+    ops: '가입 승인, 회원 명부, 일정, 유니폼 신청, 회비 올리기, 글쓰기, 연락처 보기',
     coach: '가입 승인, 한울·타리 두 팀의 선수 명단과 포메이션 고치기, 글쓰기',
-    officer: '부회장·고문처럼 위에 없는 임원. 가입 승인, 글쓰기',
+    officer: '부회장·고문처럼 위에 없는 임원. 가입 승인, 회원 명부 보기, 글쓰기, 연락처 보기',
   };
+  const SEES = ['president', 'ops', 'officer'];       // 연락처를 볼 수 있는 직책
   let P = null;
+  function trustOf(v) {
+    const a = accOf(v);
+    if (!a) return '<small>아직 가입 전</small>';
+    if (!a.phoneOk) return '<small>전화번호 확인 전</small>';
+    return a.trusted ? `<small>연락처 볼 수 있음</small><button type="button" class="plain" data-trust="0" data-t="${esc(v)}">그만 보기</button>`
+      : `<button type="button" class="plain blue" data-trust="1" data-t="${esc(v)}">본인 확인</button>`;
+  }
   function drawRoles(box) {
     const lab = v => (P.members.find(m => m.v === v) || { label: v }).label;
-    box.innerHTML = `<p class="note">본인 전화번호가 확인된 분에게만 권한이 열립니다. 한 분이 여러 직책을 가질 수 있습니다.</p><p class="err" role="alert" id="mgRoleErr" hidden></p>`
-      + P.kinds.map(k => `<section class="frcard mgrole"><header><h3>${esc(k.name)}</h3><span>${P.roles[k.id].length}명</span></header>
+    box.innerHTML = `<p class="note">권한은 전화번호가 확인된 분에게만 열립니다. 연락처는 여기에 더해 「본인 확인」을 눌러 준 구글 계정에만 보입니다. 한 분이 여러 직책을 가질 수 있습니다.</p><p class="err" role="alert" id="mgRoleErr" hidden></p>
+      <div class="mgroles">` + P.kinds.map(k => `<section class="frcard mgrole"><header><h3>${esc(k.name)}</h3><span>${P.roles[k.id].length}명</span></header>
         <p class="frhelp">${WHAT[k.id]}</p>
-        <ul>${P.roles[k.id].map(v => `<li><span>${esc(lab(v))}</span><button type="button" data-off="${esc(v)}" data-k="${k.id}">빼기</button></li>`).join('')}</ul>
-        <select data-add="${k.id}" aria-label="${esc(k.name)} 넣기"><option value="">회원에서 골라 넣기</option>${P.members.filter(m => !P.roles[k.id].includes(m.v)).map(m => `<option value="${esc(m.v)}">${esc(m.label)}</option>`).join('')}</select></section>`).join('');
+        <ul>${P.roles[k.id].map(v => `<li><span>${esc(lab(v))}</span>${SEES.includes(k.id) ? trustOf(v) : ''}<button type="button" data-off="${esc(v)}" data-k="${k.id}">빼기</button></li>`).join('')}</ul>
+        <select data-add="${k.id}" aria-label="${esc(k.name)} 넣기"><option value="">회원에서 골라 넣기</option>${P.members.filter(m => !P.roles[k.id].includes(m.v)).map(m => `<option value="${esc(m.v)}">${esc(m.label)}</option>`).join('')}</select></section>`).join('') + '</div>';
   }
+  const roleErr = (box, e) => { drawRoles(box); const m = box.querySelector('#mgRoleErr'); m.textContent = e.message; m.hidden = false; m.scrollIntoView({ block: 'center' }); };
   async function setRole(box, k, v, on) {
     const next = { ...P.roles, [k]: on ? [...P.roles[k], v] : P.roles[k].filter(x => x !== v) };
-    try { P.roles = (await call('/api/roles', box.dataset.q, { roles: next })).roles; drawRoles(box); }
-    catch (e) { drawRoles(box); const m = box.querySelector('#mgRoleErr'); m.textContent = e.message; m.hidden = false; m.scrollIntoView({ block: 'center' }); }
+    try { P.roles = (await call('/api/roles', D.q, { roles: next })).roles; drawRoles(box); } catch (e) { roleErr(box, e); }
   }
-  async function roles(box, q) {
+  async function roles(box, q, me) {
+    use(q, me);
     if (!box.dataset.ready) {
       box.dataset.ready = '1';
-      box.addEventListener('click', e => { const b = e.target.closest('[data-off]'); if (b) setRole(box, b.dataset.k, b.dataset.off, false); });
+      box.addEventListener('click', async e => {
+        const t = e.target.closest('[data-trust]'), b = e.target.closest('[data-off]');
+        if (b) return setRole(box, b.dataset.k, b.dataset.off, false);
+        if (!t) return;
+        const a = accOf(t.dataset.t), on = t.dataset.trust === '1';
+        if (!window.confirm(on ? `${a.memberLabel || a.name} 님이 쓰는 구글 계정이 맞나요?\n\n${a.email}\n\n맞으면 이 계정에서 회원들의 전화번호와 생년월일을 볼 수 있습니다.` : '이 계정에서 더는 연락처를 볼 수 없게 할까요?')) return;
+        try { await decide(a.sub, 'trust', { on }); await loadAcc(); drawRoles(box); } catch (x) { roleErr(box, x); }
+      });
       box.addEventListener('change', e => { if (e.target.dataset.add && e.target.value) setRole(box, e.target.dataset.add, e.target.value, true); });
     }
-    box.dataset.q = q;
-    try { P = await call('/api/roles', q); drawRoles(box); }
+    try { [P] = await Promise.all([call('/api/roles', q), loadAcc()]); drawRoles(box); }
     catch (e) { box.innerHTML = `<p class="note">${esc(e.message)}</p>`; }
   }
 
@@ -132,15 +332,15 @@
   function card(me) {
     if (!me || !(me.roles || []).length) {
       return me && me.admin ? `<section class="frcard mgcard"><header><h3>관리</h3></header>
-        <button type="button" class="ghost" data-mg="approve">가입 승인</button></section>` : '';
+        <button type="button" class="ghost" data-mg="todo">관리 화면 열기</button></section>` : '';
     }
-    const caps = me.caps || [], all = caps.includes('all');
+    const caps = me.caps || [];
     const head = `<section class="frcard mgcard"><header><h3>관리</h3><span>${me.roles.map(esc).join(' · ')}</span></header>`;
-    if (!caps.length) return head + `<p class="frhelp">${me.phoneWait ? '전화번호가 명부와 달라 확인을 기다립니다. 총무나 회장이 「가입 승인」에서 번호를 확인하면 열립니다.'
+    if (!caps.length) return head + `<p class="frhelp">${me.phoneWait ? '전화번호가 명부와 달라 확인을 기다립니다. 총무나 회장이 번호를 확인하면 열립니다.'
       : '전화번호를 확인하면 관리 기능이 열립니다.'}</p>${me.phoneWait ? '' : '<button type="button" class="primary" data-mg="phone">전화번호 확인하기</button>'}</section>`;
-    const b = (c, k, t) => (all || caps.includes(c) ? `<button type="button" class="ghost" data-mg="${k}">${t}</button>` : '');
-    return head + `<div class="mgbtns">${b('approve', 'approve', '가입 승인')}${b('roster', 'roster', '회원 명부')}${b('teams', 'board', '팀·포메이션')}${b('all', 'roles', '직책 정하기')}${b('all', 'kit', '전체 관리')}</div></section>`;
+    return head + `<div class="mgbtns"><button type="button" class="ghost" data-mg="todo">관리 화면 열기</button>${
+      caps.includes('teams') ? '<button type="button" class="ghost" data-mg="board">팀·포메이션</button>' : ''}</div></section>`;
   }
 
-  window.MG = { roster, roles, card };
+  window.MG = { todo, roster, roles, card };
 })();

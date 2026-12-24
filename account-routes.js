@@ -9,7 +9,7 @@
 //     관리자                계정 목록·승인·거절·연결 해제: /api/auth/admin/*
 //                           — 총무 열쇠(?key=), 직책이 있는 임원 모두(roles.js · 총무 요청 2026-12-24),
 //                             또는 구글로 로그인한 가입 관리자(ACCOUNT_ADMINS에 이름이 있는 승인 회원)
-//                           가입 관리자는 총무 결정 2026-12-20: 「관리자는 변정후(변상주), 김주한」. 이름은 공개 저장소라 코드에 두지 않고
+//                           가입 관리자는 총무 결정 2026-12-20. 이름은 공개 저장소라 코드에 두지 않고
 //                           환경변수 ACCOUNT_ADMINS(쉼표로, 괄호 안 이름은 다른 이름으로 같이 인정)에 둔다.
 //
 //   환경변수 GOOGLE_CLIENT_ID가 없으면 구글 로그인만 꺼진다(나머지 사이트는 그대로).
@@ -23,6 +23,8 @@ module.exports = function mountAccounts(app, deps) {
     store, ROSTER, LABELS, DORMANT, guard,
     CLIENT_ID, SECRET, IS_PROD, getKey = G.keyCache(),
     ADMINS = '', roles = null,
+    seePhone = async () => false,       // 가입하며 적은 번호를 볼 수 있는 사람인가 (contacts.js)
+    strongKey = () => false,            // 짧은 비밀번호가 아니라 총무의 긴 열쇠로 왔나
     AUTH = {}, codeOk = () => false, tooMany = () => false, noteFail = () => {},
   } = deps;
   const ADMIN_NAMES = module.exports.parseAdmins(ADMINS);
@@ -56,7 +58,7 @@ module.exports = function mountAccounts(app, deps) {
   const view = a => (a ? {
     status: a.status, name: a.name || null, email: a.email || null,
     member: a.member || null, memberLabel: a.member ? labelOf(a.member) : null,
-    phoneOk: !!a.phone_ok, phoneWait: !a.phone_ok && !!a.phone,
+    phoneOk: !!a.phone_ok, phoneWait: !a.phone_ok && !!(a.phone || a.phone_box),
     reason: a.reason ? (A.REASONS[a.reason] || a.reason) : null,
   } : null);
   // 내 직책과 지금 쓸 수 있는 권한. 화면은 이것으로 「관리」에 무엇을 보일지 정한다(실제 확인은 서버가 다시 한다).
@@ -101,7 +103,8 @@ module.exports = function mountAccounts(app, deps) {
   }));
 
   app.post('/api/auth/logout', (req, res) => {
-    res.set('Set-Cookie', G.cookieHeader('', { secure: IS_PROD, clear: true }));
+    // 총무 비밀번호로 열어 둔 2시간짜리 쿠키(security.js)도 함께 지운다. 같은 폰을 이어 쓰는 사람에게 남지 않게
+    res.set('Set-Cookie', [G.cookieHeader('', { secure: IS_PROD, clear: true }), 'hl_adm=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0']);
     res.json({ ok: true });
   });
 
@@ -146,11 +149,12 @@ module.exports = function mountAccounts(app, deps) {
   }
   app.get('/api/auth/admin/accounts', wrap(async (req, res) => {
     if (!(await adminWho(req, res))) return;
-    const all = await store.all();
+    const all = await store.all(), see = await seePhone(req);
+    const mask = p => (p ? p.slice(0, 3) + '****' + p.slice(-4) : null);
     const order = { pending: 0, new: 1, approved: 2, rejected: 3 };
     res.json({
       accounts: all.sort((x, y) => order[x.status] - order[y.status] || String(y.submitted_at || '').localeCompare(String(x.submitted_at || '')))
-        .map(x => ({ sub: x.sub, ...view(x), phone: x.phone || null, submitted_at: x.submitted_at || null, decided_by: x.decided_by || null })),
+        .map(x => ({ sub: x.sub, ...view(x), phone: see ? x.phone || null : mask(x.phone), phoneSeen: see, trusted: !!x.trusted, submitted_at: x.submitted_at || null, decided_by: x.decided_by || null })),
       roster: ROSTER.map(v => ({ v, label: labelOf(v) })),
     });
   }));
@@ -165,9 +169,12 @@ module.exports = function mountAccounts(app, deps) {
       if ([b.member, t && t.member, t && t.name].some(n => n && held.includes(n)))
         return res.status(403).json({ error: '직책이 있는 분의 확인은 총무나 회장이 합니다.' });
     }
+    // 「이 구글 계정이 본인」 확인. 연락처가 열리는 마지막 자물쇠라 회장(본인 것 빼고)이나 총무의 긴 열쇠로만 한다.
+    if (b.action === 'trust' && !(who.sub ? roles && await roles.can(req, 'all') : strongKey(req)))
+      return res.status(403).json({ error: '회장이나 총무 열쇠(긴 비밀번호)로만 할 수 있습니다.' });
     if (who.sub && String(b.sub || '') === who.sub) return res.status(409).json({ error: '본인 계정은 다른 관리자나 총무가 처리합니다.' });
     const out = await store.update(String(b.sub || ''), (acc, others) =>
-      A.decide(acc, b.action, { member: b.member, by: who.by }, ctxFor(others)));
+      A.decide(acc, b.action, { member: b.member, by: who.by, on: b.on !== false }, ctxFor(others)));
     res.json({ ok: true, account: { sub: out.sub, ...view(out) } });
   }));
 
@@ -183,6 +190,21 @@ module.exports = function mountAccounts(app, deps) {
       if (a) await store.update(a.sub, acc => ({ ...acc, member: name }));
     },
     async memberOf(req) { return A.memberOf(await current(req)); },
+    // 연락처를 보여도 되는 로그인인지: 본인 확인을 받은 계정인지와 로그인한 시각
+    async session(req) {
+      const a = await current(req);
+      return a && a.status === 'approved' ? { trusted: !!a.trusted, at: sess.at(G.readCookie(req)) } : null;
+    },
+    // 회원 이름 → 가입 상태 (회원 명부 화면용). 번호와 이메일은 싣지 않는다
+    async states() {
+      const out = {};
+      for (const a of await store.all()) {
+        const n = a.member || a.name;
+        if (!n || !['approved', 'pending'].includes(a.status) || (out[n] && out[n].join === 'yes')) continue;
+        out[n] = { join: a.status === 'approved' ? 'yes' : 'wait', phone: a.phone_ok ? 'ok' : (a.phone || a.phone_box) ? 'diff' : 'no' };
+      }
+      return out;
+    },
     // 번호까지 확인된 회원인지. 회비처럼 남이 보면 안 되는 것은 이것도 본다
     async phoneState(req) { const a = await current(req); return !a ? 'no' : a.phone_ok ? 'ok' : a.phone ? 'wait' : 'no'; },
     // 명단 밖에서 승인된 새 회원 이름들 (경기 라인업 등에 같이 보여 준다)
@@ -194,7 +216,7 @@ module.exports = function mountAccounts(app, deps) {
 };
 
 // 쿠키 서명 열쇠: SESSION_SECRET이 있으면 그것, 없으면 ADMIN_KEY에서 만든다(ADMIN_KEY를 바꾸면 모두 다시 로그인).
-// 「변정후(변상주), 김주한」 → {변정후, 변상주, 김주한}. 괄호 안은 같은 사람의 다른 이름으로 같이 인정한다.
+// 「홍길동(홍길순), 김철수」 → {홍길동, 홍길순, 김철수}. 괄호 안은 같은 사람의 다른 이름으로 같이 인정한다.
 module.exports.parseAdmins = v => new Set(String(v || '').split(',')
   .flatMap(x => { const m = x.trim().match(/^([^()]+?)\s*(?:\(([^()]+)\))?$/); return m ? [m[1], m[2]] : []; })
   .map(x => (x || '').trim().replace(/\s+/g, ' ')).filter(Boolean));

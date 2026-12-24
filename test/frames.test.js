@@ -30,7 +30,7 @@ async function serve(t, { loginOn = false } = {}) {
     guard: (req, res) => (req.query.key === 'K' ? true : (res.status(403).json({ error: 'no' }), false)),
   };
   const boardStore = require('../board-store')(null);
-  require('../roles').mount(app, { ...deps, accounts });
+  require('../roles').mount(app, { ...deps, accounts, strongKey: req => req.query.key === 'K' });
   require('../post-routes')(app, { ...deps, store: require('../post-store')(null) });
   require('../dues-routes')(app, deps);
   require('../board-routes')(app, { ...deps, store: boardStore });
@@ -260,4 +260,26 @@ test('회비: 전화번호가 확인되지 않은 계정에는 금액을 보내�
     const r = await call('/dues', null, '김철수', { 'x-phone': p });
     assert.deepEqual(r.body, { state });
   }
+});
+
+test('하이라이트: 주마다 묶고, 경기 기록에 붙은 영상과 겹치면 하나만 보인다', () => {
+  const m = (date, label, yt) => ({ date, label, video: yt && 'https://youtu.be/' + yt, kind: 'practice', teams: ['A', 'B'], goals: 0, score: [0, 0], title: 't' });
+  const c = (date, part, yt, vs = '') => ({ date, part, yt, vs });
+  const clips = [c('2026-08-02', '10경기', 'c1010101010'), c('2026-08-02', '2경기', 'c0202020202'), c('2026-08-01', '영상 1', 'c0101010101'),
+    c('2026-12-13', '1경기', 'xxxxxxxxxxx'), c('2025-12-07', '1경기', 'yyyyyyyyyyy', '<b>')];
+  const w = F.weeks([m('2026-12-13', 1, 'aaaaaaaaaaa'), m('2026-12-13', 2, null)], clips);
+  assert.deepEqual(w.map(x => [x.key, x.items.map(i => i.yt[0] + i.part)]), [
+    ['2026-12-13', ['a1경기']], ['2026-08-02', ['c영상 1', 'c2경기', 'c10경기']], ['2025-12-07', ['y1경기']]]);
+  const html = F.videos([], clips, 9, '2026');
+  assert.match(html, /8월 1일 · 8월 2일</);
+  assert.match(html, /2025년 12월 7일 &lt;b&gt;전/);
+  assert.match(F.videos([], clips, 1, '2026'), /data-weeks="7"/);
+  assert.ok(!F.videos([], clips, 3, '2026').includes('data-weeks'));
+});
+
+test('하이라이트 목록 파일: 날짜·주소가 맞고 겹치지 않는다', () => {
+  const list = require('../highlights.json');
+  for (const x of list) { assert.match(x.date, /^2026-\d\d-\d\d$/); assert.match(x.yt, /^[\w-]{11}$/); assert.ok(x.part); }
+  assert.equal(new Set(list.map(x => x.yt)).size, list.length);
+  assert.equal(new Set(list.map(x => x.date + x.part)).size, list.length);
 });

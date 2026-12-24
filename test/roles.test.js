@@ -16,10 +16,11 @@ test('직책마다 열리는 주소가 다르다', () => {
   const d = R.clean({ president: ['회'], ops: ['운'], coach: ['감'], officer: ['임'] });
   const ok = (n, p) => R.capAllows(R.capsOf(d, n), p);
   for (const n of ['회', '운', '감', '임']) assert.ok(ok(n, '/api/auth/admin/accounts'), n + ' 승인');
-  assert.ok(ok('운', '/api/roster/save') && !ok('감', '/api/roster') && !ok('임', '/api/roster'));
+  assert.ok(ok('운', '/api/roster/save') && !ok('감', '/api/roster') && ok('임', '/api/roster') && !ok('임', '/api/roster/save'));
+  for (const p of ['/api/events/admin/save', '/api/kit/admin/round', '/api/dues/admin/upload']) assert.ok(ok('운', p) && !ok('감', p) && !ok('임', p), p);
   assert.ok(ok('감', '/api/board/admin/move') && ok('감', '/api/board/formation'));
   assert.ok(!ok('감', '/api/board/admin/reset') && !ok('감', '/api/board/pick') && !ok('운', '/api/board/formation'));
-  for (const p of ['/api/roles', '/api/dues/admin/clear', '/api/results', '/api/board/admin/reset']) {
+  for (const p of ['/api/roles', '/api/results', '/api/board/admin/reset']) {
     assert.ok(ok('회', p)); for (const n of ['운', '감', '임', '남']) assert.ok(!ok(n, p), n + p);
   }
 });
@@ -81,7 +82,8 @@ test('서버: 직책대로 열리고, 번호가 확인되지 않은 사람과 �
 
   // 가입 승인: 임원 모두
   for (const n of ['회장님', '운영님', '감독님', '임원님']) assert.equal(await st('/auth/admin/accounts', n), 200, n);
-  for (const n of ['회원님', '대기님', '']) assert.equal(await st('/auth/admin/accounts', n), 403, n);
+  for (const n of ['회원님', '대기님']) assert.equal(await st('/auth/admin/accounts', n), 403, n);
+  assert.equal(await st('/auth/admin/accounts', ''), 401);
   // 직책이 있는 분의 번호 확인은 회장·총무만
   assert.equal(await st('/auth/admin/decide', '임원님', { sub: 'sub7', action: 'filed' }), 403);
   assert.equal(await st('/roster?key=me', '대기님'), 403);
@@ -90,7 +92,10 @@ test('서버: 직책대로 열리고, 번호가 확인되지 않은 사람과 �
 
   // 명부: 운영단과 회장
   assert.equal(await st('/roster?key=me', '운영님'), 200);
-  for (const n of ['감독님', '임원님', '회원님', '']) assert.equal(await st('/roster?key=me', n), 403, n);
+  for (const n of ['감독님', '회원님']) assert.equal(await st('/roster?key=me', n), 403, n);
+  assert.equal(await st('/roster?key=me', ''), 401);
+  assert.equal(await st('/roster?key=me', '임원님'), 200);                       // 임원은 보기만
+  assert.equal(await st('/roster/save?key=me', '임원님', { member: '회원님' }), 403);
   assert.equal(await st('/roster', '운영님'), 403);
   const save = (n, b) => call('/roster/save?key=me', n, b);
   assert.equal((await save('운영님', { member: '회원님', number: 6, size: 'L', age: '30대', active: true })).status, 409);   // 상대님 번호
@@ -107,11 +112,11 @@ test('서버: 직책대로 열리고, 번호가 확인되지 않은 사람과 �
   assert.equal(o.body.members.find(m => m.v === '회원님').number, 89);
   // 휴면 → 활동은 보드에도 바로
   await save('운영님', { member: '휴면님', number: 7, size: 'L', age: '30대', active: true });
-  assert.equal((await call('/board')).body.members.find(m => m.v === '휴면님').active, true);
+  assert.equal((await call('/board', '회원님')).body.members.find(m => m.v === '휴면님').active, true);
   // 새 회원
   assert.equal((await call('/roster/add?key=me', '운영님', { name: '새회원', number: 50, active: true })).status, 200);
   assert.equal(await st('/roster/add?key=me', '운영님', { name: '새회원' }), 409);
-  assert.ok((await call('/config')).body.roster.some(x => x.v === '새회원'));
+  assert.ok((await call('/config', '회원님')).body.roster.some(x => x.v === '새회원'));
 
   // 감독: 두 팀의 명단과 포메이션. 시작·초기화는 못 한다
   assert.equal(await st('/board/admin/setup?key=me', '감독님', { coaches: ['회원님', '상대님'] }), 403);

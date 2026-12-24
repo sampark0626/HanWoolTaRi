@@ -1,7 +1,7 @@
 // 회원 명부 보기·고치기 (운영단·회장·총무).  /api/roster
 //
 //   서버가 이미 가진 값만 다룬다: 이름·등번호·사이즈·연령대·활동/휴면.
-//   **연락처와 생년은 여기 없다** — 서버에 올리지 않는 값이다.
+//   **연락처와 생년월일은 여기로 나가지 않는다** — 따로 잠가 둔 contacts.js 만 다룬다.
 //
 //   바탕은 환경변수(총무 PC의 명부에서 만든 값)이고, 화면에서 고친 것만 DB(settings 의 roster_edit)에 덧댄다.
 //   덧댄 값은 투표·등번호·보드·일정이 함께 쓰는 ROSTER·BASE·SIZE·AGE·DORMANT 에 바로 반영한다(그 객체를 그 자리에서 고친다).
@@ -17,7 +17,7 @@ const fail = (m, s) => { throw new RosterError(m, s); };
 module.exports = function mountRoster(app, deps) {
   const {
     settings, kitStore, boardStore, accounts, guard,
-    ROSTER, ROSTER_VIEW, LABELS, DORMANT, AGE, BASE, BASE_SIZE,
+    ROSTER, ROSTER_VIEW, LABELS, DORMANT, AGE, BASE, BASE_SIZE, AUTH = {}, roles = null,
   } = deps;
   const labelOf = n => LABELS[n] || n;
   const env = {
@@ -104,7 +104,9 @@ module.exports = function mountRoster(app, deps) {
   }
 
   async function list() {
-    const [doc, orders, extra] = await Promise.all([load(), ordersNow(), accounts && accounts.enabled ? accounts.extraMembers() : []]);
+    const on = accounts && accounts.enabled;
+    const [doc, orders, extra, st, rl] = await Promise.all([load(), ordersNow(), on ? accounts.extraMembers() : [], on ? accounts.states() : {}, roles ? roles.load() : {}]);
+    const kinds = roles ? roles.KINDS : [];
     return {
       ages: AGES, sizes: K.SIZES.map(s => ({ id: s.id, name: s.name })),
       members: ROSTER_VIEW.map(({ v, label }) => {
@@ -112,7 +114,12 @@ module.exports = function mountRoster(app, deps) {
         const b = baseOf(v);
         const cur = { ...x, number: o && Number.isInteger(o.number) ? o.number : x.number, size: (o && o.size) || x.size };
         return {
-          v, label, ...cur, added: !env.roster.includes(v),
+          v, label, ...cur,
+          join: (st[v] || {}).join || 'no',
+          // 번호: ok 확인됨 | diff 명부와 다름 | no 아직 | none 명부에 번호가 없어 견줄 수 없음
+          phone: st[v] && st[v].phone !== 'no' ? st[v].phone : Object.prototype.hasOwnProperty.call(AUTH, v) ? 'no' : 'none',
+          roles: kinds.filter(k => (rl[k.id] || []).includes(v)).map(k => k.name),
+          added: !env.roster.includes(v),
           // 명부에서 온 값과 달라진 항목 — 총무 PC 명부에 옮길 것
           diff: ['number', 'size', 'age', 'active'].filter(k => cur[k] !== b[k]),
         };
@@ -146,6 +153,31 @@ module.exports = function mountRoster(app, deps) {
         await boardStore.update(s => { if (s.active) delete s.active[member]; return s; });
       const was = say(before), is = say(v), text = is.map((x, i) => (x === was[i] ? null : `${was[i]} → ${x}`)).filter(Boolean);
       if (text.length) doc.log.unshift({ at: new Date().toISOString(), by, text: `${labelOf(member)}: ${text.join(', ')}` });
+    });
+    res.json(await list());
+  }));
+
+  // 여러 명을 한 번에 활동/휴면으로. 한 명이라도 번호가 겹치면 아무것도 바꾸지 않는다.
+  app.post('/api/roster/bulk', wrap(async (req, res) => {
+    const b = req.body || {}, active = b.active === true, by = byOf(req);
+    const names = [...new Set(Array.isArray(b.members) ? b.members.map(String) : [])];
+    if (!names.length) fail('회원을 골라주세요.');
+    await change(async doc => {
+      if (names.some(n => !ROSTER.includes(n))) fail('명부에 없는 이름이 있습니다.');
+      const orders = await ordersNow(), list = names.filter(n => now(doc, n).active !== active);
+      const on = n => !DORMANT.has(n) || (active && list.includes(n));
+      if (active) {
+        const c = K.claimsOf({ roster: ROSTER, base: BASE, orders, isActive: on });
+        const hit = [...c].filter(([, x]) => x.hard.length > 1 && x.hard.some(n => list.includes(n)));
+        if (hit.length) fail(hit.map(([n, x]) => `${n}번이 겹칩니다: ${x.hard.map(labelOf).join(', ')}`).join(' / ') + '. 번호를 먼저 고쳐주세요.', 409);
+      }
+      for (const n of list) {
+        const e = { ...(doc.edits[n] || {}), active };
+        if (baseOf(n).active === active) delete e.active;
+        if (Object.keys(e).length) doc.edits[n] = e; else delete doc.edits[n];
+        doc.log.unshift({ at: new Date().toISOString(), by, text: `${labelOf(n)}: ${active ? '휴면 → 활동' : '활동 → 휴면'}` });
+      }
+      if (list.length && boardStore) await boardStore.update(s => { if (s.active) for (const n of list) delete s.active[n]; return s; });
     });
     res.json(await list());
   }));

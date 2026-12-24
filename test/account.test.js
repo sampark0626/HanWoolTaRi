@@ -341,5 +341,5 @@ test('API: 남의 이름으로 먼저 가입해도 번호가 안 맞으면 관�
   assert.equal(r.status, 429);
   assert.equal((await client()('POST', '/api/auth/phone', { phone: OKP })).status, 401);
   const list = await client()('GET', '/api/auth/admin/accounts?key=K');
-  assert.equal(list.body.accounts.find(a => a.sub === 'g-x0').phone, '01000000004');
+  assert.equal(list.body.accounts.find(a => a.sub === 'g-x0').phone, '010****0004');       // 볼 수 있는 분에게만 다 보인다 (security.test.js)
 });

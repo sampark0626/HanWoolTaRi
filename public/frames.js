@@ -22,20 +22,6 @@
     `<button type="button" data-tab="${k}"${k === on ? ' class="on" aria-current="page"' : ''}>
       <svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg><span>${t}</span>${dots.has(k) ? '<i aria-label="할 일 있음"></i>' : ''}</button>`).join('');
 
-  // 투표로 정해진 유니폼(남색 바탕에 검은 사선, 검은 깃, 붉은 번호)의 뒷모습
-  function jersey(n) {
-    const s = n == null ? '?' : String(n), fs = s.length > 2 ? 58 : 82;
-    return `<svg class="frjersey" viewBox="0 0 240 236" role="img" aria-label="${n == null ? '등번호 없음' : '등번호 ' + s + '번 유니폼'}">
-      <defs><pattern id="frStripe" width="60" height="44" patternUnits="userSpaceOnUse">
-        <rect width="60" height="44" fill="#1b3f9e"/>
-        <g stroke="#0a1024" stroke-width="2.6"><path d="M4 22 26 0M12 22 34 0M20 22 42 0M28 22 50 0M-26 44-4 22M-18 44 4 22M34 44 56 22M42 44 64 22"/></g></pattern></defs>
-      <path d="M84 14 38 32 8 92l36 18 14-20v132q62 12 124 0V90l14 20 36-18-30-60-46-18q-36 18-72 0Z" fill="url(#frStripe)" stroke="#0a1024" stroke-width="3" stroke-linejoin="round"/>
-      <path d="m8 92 36 18 5-8-37-18ZM232 92l-36 18-5-8 37-18Z" fill="#0a1024"/>
-      <path d="M84 14q36 18 72 0l-6-8q-30 9-60 0Z" fill="#0a1024"/>
-      <text x="120" y="66" class="frjn">HANULTARI</text>
-      <text x="120" y="${s.length > 2 ? 146 : 154}" font-size="${fs}" class="frjb">${esc(s)}</text></svg>`;
-  }
-
   // ---------- 달력 ----------
   // j: /api/events 응답, st: { ym:'2026-12', sel:'2026-12-27'|'' }
   const addMonth = (ym, d) => { const [y, m] = ym.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 + d, 1)); return t.toISOString().slice(0, 7); };
@@ -65,9 +51,8 @@
   function attendance(j) {
     const s = j && j.stat;
     if (!s) return '';
-    const box = (t, x) => `<div><span>${t}</span><b>${x.yes}<small>회</small></b><em>${x.held ? `${x.held}번 중` : '아직 경기 전'}</em></div>`;
-    return card('출석 현황', `<div class="frtwo">${box('이번 달', s.month)}${box('올해', s.year)}</div>
-      <p class="frhelp">참석으로 답한 자체전과 경기를 셉니다. 실제와 다르면 총무에게 말씀해 주세요.</p>`);
+    return card('출석', `<p class="frhelp">${s.month.held ? `이번 달 ${s.month.held}번 중 ${s.month.yes}번` : '이번 달은 아직 경기 전입니다'}. 참석으로 답한 자체전과 경기를 셉니다.</p>`,
+      `<b class="frside">올해 ${s.year.yes}번</b>`);
   }
 
   // ---------- 내 회비 ----------
@@ -81,7 +66,8 @@
         'login-off': '구글 로그인이 열리면 본인 회비를 여기서 볼 수 있습니다.', empty: '아직 회비 내역이 올라오지 않았습니다.',
         none: '장부에서 회원님을 찾지 못했습니다. 총무에게 말씀해 주세요.' }[d.state];
     if (say) return card('내 회비', `<p class="frhelp">${say}</p>${d && d.state === 'phone' ? '<a class="primary linkbtn" href="/account.html">전화번호 확인하기</a>' : ''}`);
-    return card(`${d.year}년 내 회비`, `<p class="frbig">${left(d.me)}</p>` + duesBody(d));
+    const t = left(d.me), side = !!d.me.target;
+    return card(`${d.year}년 회비`, (side ? '' : `<p class="frhelp">${t}</p>`) + duesBody(d), side ? `<b class="frside">${t}</b>` : '');
   }
   // 얼마 중 얼마를, 언제 냈는지
   function duesBody(d) {
@@ -144,18 +130,37 @@
 
   // ---------- 하이라이트 ----------
   const ytId = u => { const m = String(u || '').match(/(?:youtu\.be\/|v=|shorts\/|embed\/|live\/)([\w-]{11})/); return m ? m[1] : null; };
-  function videos(ms) {
+  // 그 주의 일요일. 토요일에 올린 것도 이튿날 경기와 한 묶음이 된다.
+  const sunday = d => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + (7 - t.getUTCDay()) % 7); return t.toISOString().slice(0, 10); };
+  // ms: 경기 기록에 붙은 영상, clips: 그 전에 만든 영상(highlights.json). 같은 영상·같은 경기는 경기 기록 쪽만 남긴다.
+  // 새 주가 먼저, 한 주 안에서는 1경기부터.
+  function weeks(ms, clips) {
+    const list = ms.filter(x => x.video && x.date).map(x => ({
+      date: x.date, part: x.label + '경기', yt: ytId(x.video), url: x.video, drive: x.drive,
+      vs: x.kind === 'opponent' ? (x.teams || [])[1] || '' : '', score: x.goals || x.manualScore ? x.score.join(' : ') : '' }));
+    const ids = new Set(list.map(x => x.yt)), games = new Set(list.map(x => x.date + x.part));
+    for (const c of clips || []) if (!ids.has(c.yt) && !games.has(c.date + c.part)) list.push({ ...c, url: 'https://youtu.be/' + c.yt });
+    list.sort((p, q) => p.date.localeCompare(q.date) || p.part.localeCompare(q.part, 'ko', { numeric: true }));
+    const by = new Map();
+    for (const x of list) { const k = sunday(x.date); if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
+    return [...by].sort((p, q) => q[0].localeCompare(p[0])).map(([key, items]) => ({ key, items }));
+  }
+  // 한 주의 제목. 상대가 하나면 같이 적는다.
+  const weekName = (w, year) => {
+    const ds = [...new Set(w.items.map(x => x.date))], vs = [...new Set(w.items.map(x => x.vs || ''))];
+    return `${w.key.slice(0, 4) === year ? '' : w.key.slice(0, 4) + '년 '}${ds.map(md).join(' · ')}${vs.length === 1 && vs[0] ? ' ' + esc(vs[0]) + '전' : ''}`;
+  };
+  function videos(ms, clips, show = 6, year = String(new Date().getFullYear())) {
     if (!ms) return '<p class="frhelp">불러오는 중…</p>';
-    const vs = ms.filter(x => x.video);
-    if (!vs.length) return '<p class="frhelp frempty">아직 올라온 하이라이트가 없습니다.</p>';
-    return `<div class="frvids">${vs.map(x => {
-      const id = ytId(x.video), sc = x.goals || x.manualScore ? ` · ${x.score[0]} : ${x.score[1]}` : '';
-      return `<section class="frvid"><button type="button" class="frthumb" ${id ? `data-yt="${id}"` : ''} aria-label="${esc(x.title)} 재생">
-          ${id ? `<img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="" loading="lazy" onerror="this.remove()">` : ''}<i>▶</i></button>
-        <div class="frvmeta"><h3>${esc(x.videoTitle || x.title)}</h3><p>${esc(x.videoTitle ? x.title : x.teams.join(' vs '))}${sc}</p></div>
-        <div class="frvlinks"><a href="${esc(x.video)}" target="_blank" rel="noopener noreferrer">유튜브에서 보기</a>
-          ${x.drive ? `<a href="${esc(x.drive)}" target="_blank" rel="noopener noreferrer">원본 영상 (구글 드라이브)</a>` : ''}</div></section>`;
-    }).join('')}</div>`;
+    const ws = weeks(ms, clips);
+    if (!ws.length) return '<p class="frhelp frempty">아직 올라온 하이라이트가 없습니다.</p>';
+    return ws.slice(0, show).map(w => `<section class="frweek"><header><h3>${weekName(w, year)}</h3><span>${w.items.length}편</span></header>
+      <div class="frvids">${w.items.map(x => `<article class="frvid"><button type="button" class="frthumb" ${x.yt ? `data-yt="${x.yt}"` : ''} aria-label="${esc(md(x.date) + ' ' + x.part)} 재생">
+          ${x.yt ? `<img src="https://i.ytimg.com/vi/${x.yt}/mqdefault.jpg" width="320" height="180" alt="" loading="lazy">` : ''}<i></i></button>
+        <h4>${esc(x.part)}${x.score ? ` <span>${esc(x.score)}</span>` : ''}</h4>
+        <p class="frvlinks"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">유튜브에서 보기</a>${
+          x.drive ? `<a href="${esc(x.drive)}" target="_blank" rel="noopener noreferrer">원본 영상 (구글 드라이브)</a>` : ''}</p></article>`).join('')}</div></section>`).join('')
+      + (ws.length > show ? `<button type="button" class="ghost" data-weeks="${show + 6}">지난 영상 더 보기</button>` : '');
   }
   const videoForm = today => `<details class="frvform"><summary>영상 올리기</summary><form class="evform" id="vidForm">
       <div class="evrow"><label>경기 날짜<input type="date" name="date" required value="${today || ''}"></label>
@@ -166,7 +171,7 @@
       <p class="hintline">같은 날짜, 같은 번호의 영상이 이미 있으면 새 영상으로 바뀝니다.</p>
       <p class="err" role="alert" hidden></p><button class="primary" type="submit">올리기</button></form></details>`;
 
-  const api = { TABS, tabs, jersey, calendar, onDate, attendance, dues, duesLine, titles, rules, posts, postForm, videos, videoForm, won, esc, ytId };
+  const api = { TABS, tabs, left, calendar, onDate, attendance, dues, duesLine, titles, rules, posts, postForm, weeks, videos, videoForm, won, esc, ytId };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.Frames = api;
 })();

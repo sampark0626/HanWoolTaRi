@@ -1,9 +1,11 @@
 // 직책별 권한 (총무 요청 2026-12-24).  /api/roles
 //
 //   회장     모든 권한
-//   운영단   가입 승인 · 회원 명부 보기와 고치기 · 글쓰기
+//   운영단   가입 승인 · 회원 명부 보기와 고치기 · 일정·유니폼 신청·회비 올리기 · 글쓰기 · 연락처 보기
 //   감독     가입 승인 · 한울/타리 두 팀의 선수 명단·포메이션·자리 고치기 · 글쓰기
-//   임원     가입 승인 · 글쓰기 (부회장·고문·상조회장처럼 위 셋에 없는 임원)
+//   임원     가입 승인 · 회원 명부 보기 · 글쓰기 · 연락처 보기 (부회장·고문·상조회장처럼 위 셋에 없는 임원)
+//   연락처(전화번호·생년월일)는 총무 결정 2026-12-24로 운영단과 임원진만 본다. 감독 직책만으로는 열리지 않는다.
+//     직책 말고도 자물쇠가 더 있다 (contacts.js)
 //   한 분이 여러 직책을 가질 수 있다. 총무 비밀번호(?key=)는 전처럼 모든 것을 연다.
 //
 //   누가 어느 직책인지는 총무나 회장이 화면에서 정하고 DB(settings 의 roles)에 둔다. 저장소가 공개라 코드에 이름을 적지 않는다.
@@ -15,14 +17,18 @@
 //   화면은 총무 비밀번호 자리에 key=me 를 보낸다. 그러면 여기서 로그인한 분의 직책을 보고,
 //   그 직책이 쓸 수 있는 주소일 때만 guard 가 통과시킨다. 어느 직책이 무엇을 여는지는 아래 두 표가 전부다.
 const KINDS = [
-  { id: 'president', name: '회장', caps: ['all', 'approve', 'roster', 'teams', 'post'] },
-  { id: 'ops', name: '운영단', caps: ['approve', 'roster', 'post'] },
+  { id: 'president', name: '회장', caps: ['all', 'approve', 'members', 'roster', 'teams', 'events', 'kit', 'dues', 'post', 'contact'] },
+  { id: 'ops', name: '운영단', caps: ['approve', 'members', 'roster', 'events', 'kit', 'dues', 'post', 'contact'] },
   { id: 'coach', name: '감독', caps: ['approve', 'teams', 'post'] },
-  { id: 'officer', name: '임원', caps: ['approve', 'post'] },
+  { id: 'officer', name: '임원', caps: ['approve', 'members', 'post', 'contact'] },
 ];
 const PATHS = [
   ['approve', /^\/api\/auth\/admin\//],
+  ['members', /^\/api\/roster$/],
   ['roster', /^\/api\/roster(\/|$)/],
+  ['events', /^\/api\/events\/(admin\/|reply$)/],
+  ['kit', /^\/api\/kit\/admin\//],
+  ['dues', /^\/api\/dues\/admin\//],
   ['teams', /^\/api\/board\/(mine|formation|publish|name|admin\/check|admin\/move)$/],
 ];
 const ME = 'me';
@@ -75,7 +81,7 @@ function create({ settings, accounts, env = '' }) {
     return { name: p.name, kinds: kindsOf(doc, p.name).map(k => k.name), caps: p.phoneOk ? capsOf(doc, p.name) : [] };
   }
   return {
-    load, who,
+    KINDS, load, who,
     save: doc => settings.set('roles', JSON.stringify(doc)),
     async can(req, cap) { return (await who(req)).caps.includes(cap); },
     // 게시판이 쓰는 임원 전체 (구글 로그인이 꺼져 있을 때도 쓴다)
@@ -103,7 +109,7 @@ function check(req, res) {
 }
 
 // 직책 보기·정하기 — 총무와 회장만. (PATHS 에 없으니 key=me 는 all 만 통과한다)
-function mount(app, { roles, guard, ROSTER, LABELS, accounts }) {
+function mount(app, { roles, guard, ROSTER, LABELS, accounts, strongKey = () => false }) {
   const known = async () => new Set([...ROSTER, ...(accounts && accounts.enabled ? await accounts.extraMembers() : [])]);
   const wrap = fn => async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -116,6 +122,8 @@ function mount(app, { roles, guard, ROSTER, LABELS, accounts }) {
     res.json({ kinds: KINDS.map(({ id, name }) => ({ id, name })), roles: await roles.load(), members: names });
   }));
   app.post('/api/roles', wrap(async (req, res) => {
+    // 직책은 연락처까지 여는 열쇠다. 폰으로 여는 짧은 비밀번호로는 바꾸지 못한다.
+    if (!req.role && !strongKey(req)) return res.status(403).json({ error: '직책은 회장이나 총무 열쇠(긴 비밀번호)로만 바꿀 수 있습니다.' });
     const doc = clean((req.body || {}).roles, await known());
     // 회장이 실수로 본인을 빼면 다시 들어올 길이 없다
     if (req.role && !doc.president.includes(req.role.name))

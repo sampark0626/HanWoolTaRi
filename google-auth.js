@@ -80,6 +80,8 @@ function sessions(secret, { now = () => Date.now() } = {}) {
       if (!(Number(p[1]) > Math.floor(now() / 1000))) return null;
       return Buffer.from(p[0], 'base64url').toString('utf8') || null;
     },
+    // 언제 로그인한 쿠키인지 (ms). read 로 맞는 쿠키인지 먼저 본 뒤에 쓴다
+    at(value) { return (Number(String(value || '').split('.')[1]) - SESSION_DAYS * 86400) * 1000; },
   };
 }
 

@@ -52,7 +52,7 @@ function cleanPhone(raw) {
 }
 const MAX_TRIES = 5;                       // 이만큼 틀리면 맞는 번호를 적어도 번호는 총무가 확인한다
 
-// 명부 표기에서 화면 이름의 괄호 구분자를 뗀 「사람 이름」. 최지훈S=최지훈 (동생) → 최지훈
+// 명부 표기에서 화면 이름의 괄호 구분자를 뗀 「사람 이름」. 홍길동A=홍길동 (동생) → 홍길동
 const baseName = (v, labels) => String((labels && labels[v]) || v).replace(/\s*\(.*\)\s*$/, '').trim();
 
 // 활동명과 맞는 명부 회원들 (동명이인이면 여럿).
@@ -137,16 +137,20 @@ function decide(account, action, opts, ctx) {
     if (member && ctx.linkedSub(member, account.sub)) fail('그 명부 회원은 이미 다른 계정과 연결돼 있습니다. 먼저 그 계정을 해제해 주세요.', 409);
     if (!member && ctx.roster.includes(account.name)) member = account.name;
     if (!member && ctx.nameTaken(account.name, account.sub)) fail('같은 활동명의 회원이 이미 있습니다. 활동명을 구분해 달라고 요청해 주세요.', 409);
+    delete account.trusted;                 // 다른 이름으로 다시 승인되면 본인 확인도 다시 받는다
     Object.assign(account, { member, status: 'approved', reason: null, phone_ok: !!account.phone, decided_at: at, decided_by: opts.by || 'admin' });
   } else if (action === 'reject') {
-    delete account.phone;
+    delete account.phone; delete account.trusted;
     Object.assign(account, { status: 'rejected', decided_at: at, decided_by: opts.by || 'admin' });
   } else if (action === 'unlink') {
-    delete account.phone; delete account.tries;
+    delete account.phone; delete account.tries; delete account.trusted;
     Object.assign(account, { phone_ok: false, name: null, member: null, status: 'new', reason: null, decided_at: at, decided_by: opts.by || 'admin' });
   } else if (action === 'filed') {
     if (account.status !== 'approved' || !account.phone) fail('명부에 옮길 전화번호가 없습니다.', 409);
     account.phone_ok = true; delete account.phone; delete account.tries;
+  } else if (action === 'trust') {
+    if (account.status !== 'approved' || !account.phone_ok) fail('가입과 전화번호 확인이 끝난 계정만 할 수 있습니다.', 409);
+    if (opts.on) account.trusted = { at, by: opts.by || 'admin' }; else delete account.trusted;
   } else fail('알 수 없는 처리입니다.');
   return account;
 }

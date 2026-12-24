@@ -2,13 +2,14 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>한울타리 FC</title>
 <meta name="description" content="한울타리 FC — 선수 정보와 유니폼 투표.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=38">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css?v=45">
 </head>
 <body>
 
@@ -155,25 +156,27 @@
     </nav>
   </div>
   <div class="wrap" id="mMe">
-    <!-- 메인: 일요일 투표 · 달력 · 할 일 · 소식 · 회비 안내 -->
+    <!-- 메인: 일요일 투표 · 할 일 · 내 자리와 회비 · 소식 · 달력 · 회비 안내 -->
     <div id="hub">
-      <header class="hero">
-        <p class="crest"><span class="badge">HW</span>한울타리 FC</p>
-        <h2 id="hmWho"></h2>
+      <header class="hero lkhero">
+        <div id="locker"></div>
+        <h2 id="hmWho" class="sr"></h2>
         <p class="lead" id="hmLead" hidden></p>
       </header>
       <div id="evBox"></div>
-      <div id="mgBox"></div>
-      <div id="calBox"></div>
       <div id="todo" class="todo" hidden></div>
       <div id="newsBox"></div>
+      <div id="mgBox"></div>
+      <div id="calBox"></div>
+      <div id="ruleBox"></div>
       <button id="hmBack" class="plainlink">처음 화면으로</button>
     </div>
     <!-- 내정보 · 팀정보 · 하이라이트 · 이벤트 -->
     <div id="sec" hidden>
       <header class="hero sm">
-        <h2 id="secTitle"></h2>
-        <p class="tag" id="secTag"></p>
+        <div id="secArt" hidden></div>
+        <div><h2 id="secTitle"></h2>
+        <p class="tag" id="secTag"></p></div>
       </header>
       <div id="cards" class="cards"></div>
     </div>
@@ -187,10 +190,13 @@
 
 <!-- 6-1. 관리자 — 두 팀의 구성·포메이션 조회, 전 회원 자리 수정 -->
 <section id="admin" class="screen">
-  <div class="wrap">
+  <nav id="adSide" class="adside" aria-label="관리 메뉴" hidden></nav>
+  <header class="adhead">
     <button id="adBack" class="backlink">‹ 처음으로</button>
-    <p class="eyebrow">관리자</p>
-    <h2 id="adTitle">총무 화면</h2>
+    <h2 id="adTitle">관리</h2>
+    <nav class="mgnav" id="adTabs" aria-label="관리 메뉴" hidden></nav>
+  </header>
+  <div class="wrap">
 
     <div id="adLogin">
       <p class="lead">관리자 비밀번호를 넣어주세요.</p>
@@ -200,18 +206,8 @@
     </div>
 
     <div id="adMain" hidden>
-      <div class="adtabs" id="adTabs">
-        <button type="button" data-tab="roster">회원 명부</button>
-        <button type="button" data-tab="roles">직책</button>
-        <button type="button" data-tab="kit" class="on">등번호·사이즈</button>
-        <button type="button" data-tab="teams">팀·포메이션</button>
-        <button type="button" data-tab="pos">포지션 관리</button>
-        <button type="button" data-tab="members">회원 페이지</button>
-        <button type="button" data-tab="board">감독 보드</button>
-        <button type="button" data-tab="cal">일정·참석</button>
-        <button type="button" data-tab="posts">게시판·영상</button>
-        <button type="button" data-tab="dues">회비</button>
-      </div>
+      <div class="mgsub" id="adSub" role="group" aria-label="작은 메뉴"></div>
+      <div id="adTodo" hidden></div>
       <div id="adRoster" hidden></div>
       <div id="adRoles" hidden></div>
       <div id="adKit"></div>
@@ -220,11 +216,10 @@
       <div id="adDues" hidden></div>
       <div id="adTeams" hidden></div>
       <div id="adPos" hidden></div>
-      <div id="adMembers" hidden></div>
       <div id="adBoard" class="adboard" hidden><iframe id="adFrame" title="감독 보드"></iframe></div>
       <div class="adlinks" id="adLinks">
-        <a class="ghost linkbtn" href="/board.html">보드에서 팀 조작하기</a>
-        <a class="ghost linkbtn" href="/results.html">유니폼 투표 결과</a>
+        <a class="ghost linkbtn" id="adToBoard" href="/board.html">보드에서 팀 조작하기</a>
+        <a class="ghost linkbtn" id="adToVote" href="/results.html">유니폼 투표 결과</a>
         <button id="adOut" class="plainlink">관리자 나가기</button>
       </div>
     </div>
@@ -294,13 +289,14 @@
   </div>
 </section>
 
-<script src="/core.js?v=3"></script>
+<script src="/core.js?v=4"></script>
 <script src="/kitnum.js?v=1"></script>
-<script src="/lineup.js?v=2"></script>
-<script src="/schedule.js?v=2"></script>
-<script src="/frames.js?v=4"></script>
+<script src="/lineup.js?v=4"></script>
+<script src="/schedule.js?v=3"></script>
+<script src="/locker.js?v=1"></script>
+<script src="/frames.js?v=8"></script>
 <script src="/signin.js?v=5"></script>
-<script src="/manage.js?v=1"></script>
-<script src="/app.js?v=48"></script>
+<script src="/manage.js?v=3"></script>
+<script src="/app.js?v=56"></script>
 </body>
 </html>

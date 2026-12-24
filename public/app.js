@@ -23,7 +23,7 @@
   let KIT = null, kitPoll = 0, kitSig = '';   // 등번호 현황 · 실시간 갱신 타이머 · 직전 상태
   let pick = { number: null, size: '', note: null };   // 지금 고르고 있는 등번호·사이즈
   let AKEY = '', ADMIN_EDIT = false;      // 관리자 키(이 탭에서만), 관리자가 남의 자리를 고치는 중인지
-  let adTab = 'kit', adTeam = 0, adShow = 'all';
+  let adTab = 'todo', adTeam = 0, adShow = 'all';
   let ADKIT = null;                       // 총무 화면이 받아 둔 등번호 신청 현황
   let VIEW_AS = false;                    // 총무가 회원 페이지를 대신 열어 보는 중인지
   let homeTab = 'me';                     // 회원 페이지의 탭: me | coach
@@ -69,8 +69,11 @@
       : `${p2(h)}:${p2(m)}:${p2(sec)}`;
   }
 
+  // 로그인 전에는 회원 이름이 비어 온다. 로그인한 뒤에 다시 읽는다.
+  async function readConfig() { CFG = await (await fetch('/api/config', { cache: 'no-store' })).json(); }
+
   async function boot() {
-    CFG = await (await fetch('/api/config')).json();
+    await readConfig();
     BY = Object.fromEntries(CFG.kits.map(k => [k.id, k]));
 
     if (CFG.round) { $('roundTag').textContent = CFG.round; $('roundTag').hidden = false; }
@@ -109,6 +112,11 @@
       if (location.hash === '#enter') {
         history.replaceState(null, '', '/');
         if (LOGIN && LOGIN.member) await enterByLogin();
+      } else if (location.hash === '#manage' || location.hash === '#admin') {     // 계정 화면에서 온다
+        const k = location.hash;
+        history.replaceState(null, '', '/');
+        if (k === '#admin') adminOpen();
+        else if (LOGIN && LOGIN.member && myCaps().includes('approve')) roleOpen('todo');
       }
       return;
     }
@@ -150,8 +158,9 @@
         : ['이름과 전화번호를<br>적어주세요', '명부에 있는 이름이면 바로 가입됩니다.'];
     h1.innerHTML = head;
     $('intro').textContent = lead;
-    window.SignIn.mount(box, { me: a, onMe: x => {
+    window.SignIn.mount(box, { me: a, onMe: async x => {
       LOGIN = { me: x || null, member: x && x.status === 'approved' ? (x.member || x.name) : null };
+      if (LOGIN.member) await Promise.all([readConfig(), readLogin()]).catch(() => {});
       startByLogin();
     } });
   }
@@ -168,7 +177,7 @@
   }
 
   // ---------- 이름 고르기 ----------
-  // 쳐서 넣게 하면 동명이인(최지훈S/최지훈B)이 자기 이름을 그대로 쳤다가 거부당한다.
+  // 쳐서 넣게 하면 동명이인(홍길동A/홍길동B)이 자기 이름을 그대로 쳤다가 거부당한다.
   function buildNames() {
     const box = $('names');
     if (!CFG.roster || !CFG.roster.length) { box.innerHTML = ''; return; }
@@ -298,7 +307,7 @@
     window.scrollTo(0, 0);
   }
 
-  const fetchKit = () => fetch('/api/kit?member=' + encodeURIComponent(voter))
+  const fetchKit = () => fetch('/api/kit?member=' + encodeURIComponent(voter) + (VIEW_AS || ADMIN_EDIT ? '&key=' + encodeURIComponent(AKEY) : ''))
     .then(r => (r.ok ? r.json() : null)).catch(() => null);
 
   const sizeName = id => (KN.SIZES.find(s => s.id === id) || { name: id || '—' }).name;
@@ -325,7 +334,7 @@
       $('nbSave').disabled = true;
       return;
     }
-    const w = k.winner;
+    const rd = k.round || {}, w = !rd.id || rd.id === 'first' ? k.winner : null;      // 투표 1위는 그 투표로 맞춘 유니폼에만
     $('nbWinner').hidden = !w;
     if (w) {
       // 카드 전체가 버튼이다 — 작은 돋보기 아이콘보다 누르기 쉽다 (총무 요청 2026-10-31).
@@ -337,10 +346,10 @@
          <span class="wmore">눌러서 크게 보기</span></div>`;
       $('nbWinner').setAttribute('aria-label', `${w.name} — 눌러서 크게 보기`);
     }
-    $('nbTitle').textContent = k.mine ? '신청하신 등번호입니다' : '등번호와 사이즈를 골라주세요';
+    $('nbTitle').textContent = rd.asked ? '신청하신 등번호입니다' : '등번호와 사이즈를 골라주세요';
     $('nbLead').textContent = w
       ? '투표로 정해진 위 유니폼으로 맞춥니다. 등번호와 사이즈만 골라주세요.'
-      : '2027 시즌 유니폼을 맞춥니다. 등번호와 사이즈만 골라주세요.';
+      : `${rd.name || '새 유니폼'}을 맞춥니다. 등번호와 사이즈만 골라주세요.`;
     buildSizes();
     buildNumGrid();
 
@@ -349,10 +358,10 @@
     $('nbPicked').textContent = picked ? ` · ${pick.number}번` : '';
     const closed = k.open === false && !ADMIN_EDIT;
     $('nbCount').textContent = closed
-      ? '신청 기간이 끝났습니다. 바꾸실 것이 있으면 총무에게 말씀해 주세요.'
+      ? '지금은 신청 기간이 아닙니다. 등번호는 유니폼을 새로 맞출 때 바꿀 수 있습니다.'
       : `${k.count.total}명 중 ${k.count.done}명이 신청하셨습니다.`;
     $('nbSave').disabled = closed || !picked || !pick.size;
-    $('nbSave').textContent = k.mine ? '이 번호로 고치기' : '이 번호로 신청하기';
+    $('nbSave').textContent = rd.asked ? '이 번호로 고치기' : '이 번호로 신청하기';
   }
 
   function buildSizes() {
@@ -565,6 +574,7 @@
   // ---------- 다섯 화면 (총무 요청 2026-12-24) ----------
   // 들어오면 메인. 아래 탭으로 내정보 · 팀정보 · 하이라이트 · 이벤트를 오간다.
   let hubSec = '';                        // '' = 메인 | me | team | video | event
+  let CLIPS = [], vidWeeks = 6;            // 경기 기록에 붙기 전의 영상 · 하이라이트에 보이는 주 수
   let MATCHES = null, MYSTATS = null;     // 하이라이트·내 기록 (한 번 받아 둔다)
   let EVENTS;                             // 일정·참석. undefined = 받는 중, null = 못 받음
   let POSTS;                              // 게시판과 회비 안내. 뜻은 위와 같다
@@ -580,6 +590,7 @@
     team: { title: '팀정보', tag: '자체전 명단과 포지션' },
     video: { title: '하이라이트', tag: '경기 영상' },
     event: { title: '이벤트', tag: '공지와 행사' },
+    room: { title: '라커룸', tag: '' },
   };
   const dday = iso => {
     const t = Date.parse(iso); if (!Number.isFinite(t)) return '';
@@ -588,13 +599,12 @@
   };
 
   // 필드에 선 자리의 이름. 말이 자리에서 조금 벗어나도 가장 가까운 자리로 부른다.
-  const SPOT = { LB: '왼쪽 수비', RB: '오른쪽 수비', LW: '왼쪽 윙', RW: '오른쪽 윙' };
   function spotOf(t, v) {
     const f = (BOARD.formation || [])[t] || {}, p = (f.pieces || {})[v];
     const form = C.FORMATION_BY_ID[f.id];
     if (!p || !form) return '';
     const s = form.slots.slice().sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
-    return SPOT[s.role] || (POSBY[C.SLOT_TO_POS[s.role]] || {}).name || '';
+    return C.slotName(s.role);
   }
   const teamName = t => (BOARD.names || [])[t] || `${t ? 'B' : 'A'}팀`;
   const hasForm = t => Object.keys(((BOARD.formation || [])[t] || {}).pieces || {}).length > 0;
@@ -609,7 +619,11 @@
 
   // 화면마다 카드를 만든다. 그리기는 renderHome.
   function homeModel() {
-    const G = { me: [], team: [], video: [], event: [] };
+    const G = { me: [], team: [], video: [], event: [], room: [] };
+    const me0 = (CFG.roster.find(x => x.v === voter) || { label: voter }).label;
+    let teamHead = null;                   // 팀정보 머리글: 내 자리 한 문장
+    const next = EVENTS && EVENTS.upcoming[0], my = CFG.roster.find(x => x.v === voter);
+    G.room.push(next ? LK.room(next, my ? my.label : voter) : '<p class="frhelp frempty">올라온 일정이 없습니다.</p>');
     const todo = [];                       // { sec, text, go }
     if (PENDING && !VIEW_AS) todo.push({ sec: 'me', text: `가입 신청 ${PENDING}명이 승인을 기다립니다`, go: 'approve' });
     if (CFG.login && !VIEW_AS && LOGIN && LOGIN.me && !LOGIN.me.phoneOk && !LOGIN.me.phoneWait) todo.push({ sec: 'me', text: '전화번호를 한 번 확인해 주세요', go: 'phone' });
@@ -618,29 +632,27 @@
 
     // --- 내정보: 유니폼 ---
     if (KIT) {
-      const mine = KIT.mine, base = KIT.base || {}, asked = mine && mine.number != null;
-      const num = asked ? mine.number : base.number, size = (mine && mine.size) || base.size;
+      const mine = KIT.mine, base = KIT.base || {}, asked = !!(KIT.round && KIT.round.asked);
+      const num = mine && mine.number != null ? mine.number : base.number, size = (mine && mine.size) || base.size;
       if (!asked && !kclosed) todo.push({ sec: 'me', text: '등번호·사이즈를 아직 안 고르셨습니다', go: 'kit' });
-      G.me.push(`<section class="frcard frkit">${FR.jersey(num)}<div><h3>내 유니폼</h3>
-        <dl><dt>등번호</dt><dd>${num == null ? '없음' : num}</dd><dt>사이즈</dt><dd>${size ? esc(sizeName(size)) : '없음'}</dd></dl>
-        ${asked ? '' : '<p class="frhelp">새 유니폼은 아직 신청 전입니다.</p>'}
-        ${kclosed && !VIEW_AS ? '<p class="frhelp">신청 기간이 끝났습니다.</p>'
-          : `<button type="button" class="${asked ? 'ghost' : 'primary'}" data-go="kit">${asked ? '고치기' : '신청하기'}</button>`}</div></section>`);
+      const kb = kclosed && !VIEW_AS ? '' : asked ? '<button type="button" class="frmore" data-go="kit">고치기</button>' : '';
+      G.me.push(`<section class="frcard"><header><h3>유니폼</h3>${kb}</header>
+        <p class="frhelp">${kclosed && !VIEW_AS ? '등번호는 유니폼을 새로 맞출 때 바꿀 수 있습니다.' : asked ? `등번호 ${num == null ? '없음' : num + '번'}, 사이즈 ${size ? esc(sizeName(size)) : '없음'}로 신청하셨습니다.` : `${esc((KIT.round || {}).name || '새 유니폼')}은 아직 신청 전입니다.`}</p>
+        ${kb || (kclosed && !VIEW_AS) ? '' : '<button type="button" class="primary" data-go="kit">신청하기</button>'}</section>`);
     }
     // --- 내정보: 포지션 ---
     if (!me.pos.length && BOARD && BOARD.positionsOpen) todo.push({ sec: 'me', text: '포지션을 아직 안 적으셨습니다', go: 'player' });
     const foot = (C.FEET.find(f => f.id === me.foot) || {}).name;
-    G.me.push(`<section class="frcard"><header><h3>내 포지션</h3></header>
-      ${me.pos.length ? `<p class="pills">${me.pos.map((id, i) => `<span class="pill"><i>${i + 1}</i>${POSBY[id] ? POSBY[id].name : id}</span>`).join('')}</p>
-        <p class="frhelp">주발 ${foot || '안 고름'}</p>` : '<p class="frhelp">뛸 수 있는 자리를 골라 두면 감독이 팀을 짤 때 봅니다.</p>'}
-      ${pclosed && !VIEW_AS ? '<p class="frhelp">입력 기간이 끝났습니다.</p>'
-        : `<button type="button" class="${me.pos.length ? 'ghost' : 'primary'}" data-go="player">${me.pos.length ? '고치기' : '포지션 고르기'}</button>`}</section>`);
+    const pedit = !pclosed || VIEW_AS;
+    G.me.push(`<section class="frcard"><header><h3>포지션</h3>${pedit && me.pos.length ? '<button type="button" class="frmore" data-go="player">고치기</button>' : ''}</header>
+      ${me.pos.length ? `<ol class="lkpos">${me.pos.map(id => `<li>${POSBY[id] ? POSBY[id].name : id}</li>`).join('')}</ol>
+        <p class="frhelp">${me.pos.length > 1 ? '앞에 있을수록 먼저 뛰고 싶은 자리 · ' : ''}주발 ${foot || '안 고름'}</p>` : '<p class="frhelp">뛸 수 있는 자리를 골라 두면 감독이 팀을 짤 때 봅니다.</p>'}
+      ${!pedit ? '<p class="frhelp">입력 기간이 끝났습니다.</p>' : me.pos.length ? '' : '<button type="button" class="primary" data-go="player">포지션 고르기</button>'}</section>`);
     // --- 내정보: 자체전 팀 ---
     const mt = myTeam();
     if (mt >= 0) {
-      G.me.push(`<section class="frcard frteam" style="--tc:${esc((BOARD.colors || [])[mt] || '#1f4fd8')}"><header><h3>자체전 팀</h3></header>
-        <p class="frbig"><i></i>${esc(teamName(mt))}</p><p class="frhelp">${esc(mySpot(mt))}</p>
-        <button type="button" class="ghost" data-tab="team">팀 보기</button></section>`);
+      G.me.push(`<section class="frcard frteam" style="--tc:${esc((BOARD.colors || [])[mt] || '#1f4fd8')}"><header><h3>자체전 팀</h3><button type="button" class="frmore" data-tab="team">팀 보기</button></header>
+        <p class="lkteam"><i></i><b>${esc(teamName(mt))}</b> ${esc(mySpot(mt))}</p></section>`);
     } else if (BOARD) {
       G.me.push(`<section class="frcard"><header><h3>자체전 팀</h3></header><p class="frhelp">${
         BOARD.phase === 'setup' ? '아직 팀을 나누기 전입니다.' : BOARD.phase === 'draft' ? '감독들이 선수를 뽑고 있습니다.' : '이번 자체전 명단에 없습니다.'}</p></section>`);
@@ -649,14 +661,12 @@
     // --- 내정보: 경기 기록 · 계정 ---
     const st = MYSTATS;
     if (st && st.apps) {
-      G.me.push(`<section class="frcard"><header><h3>내 경기 기록</h3></header><div class="statrow">
+      G.me.push(`<section class="frcard"><header><h3>내 경기 기록</h3><a class="frmore" href="/matches.html#p/${encodeURIComponent(voter)}">경기별로 보기</a></header><div class="statrow">
           <div><b>${st.apps}</b><span>경기</span></div><div><b>${st.minutes}</b><span>분</span></div>
-          <div><b>${st.goals}</b><span>골</span></div><div><b>${st.assists}</b><span>도움</span></div></div>
-        <a class="ghost linkbtn" href="/matches.html#p/${encodeURIComponent(voter)}">경기별로 보기</a></section>`);
+          <div><b>${st.goals}</b><span>골</span></div><div><b>${st.assists}</b><span>도움</span></div></div></section>`);
     }
     if (CFG.login && !VIEW_AS) {
-      G.me.push(`<section class="frcard"><header><h3>계정</h3></header><p class="frhelp">구글로 로그인했습니다.</p>
-        <a class="ghost linkbtn" href="/account.html">계정 보기</a></section>`);
+      G.me.push(`<section class="frcard"><header><h3>계정</h3><a class="frmore" href="/account.html">계정 보기</a></header><p class="frhelp">구글로 로그인했습니다.</p></section>`);
     }
 
     // --- 팀정보 ---
@@ -676,22 +686,22 @@
     if (!BOARD) G.team.push('<p class="frhelp">팀 정보를 불러오지 못했습니다. 잠시 뒤에 다시 열어주세요.</p>');
     else if (BOARD.phase === 'setup') G.team.push('<p class="frhelp frempty">아직 팀을 나누기 전입니다. 팀이 정해지면 명단과 자리가 여기에 보입니다.</p>');
     else {
-      const t = teamSeg >= 0 ? teamSeg : Math.max(mt, 0), tp = teamParts(t, voter), co = coachName(t);
+      const t = teamSeg >= 0 ? teamSeg : Math.max(mt, 0), tp = teamParts(t, voter, true), co = coachName(t);
       G.team.push(`<div class="frseg" role="group" aria-label="팀 고르기">${[0, 1].map(i =>
         `<button type="button" data-team="${i}" class="${i === t ? 'on' : ''}" aria-pressed="${i === t}" style="--tc:${esc((BOARD.colors || [])[i] || '#1f4fd8')}">
           <i></i>${esc(teamName(i))}${i === mt ? '<small>내 팀</small>' : ''}</button>`).join('')}</div>`);
-      if (t === mt && hasForm(t)) G.team.push(`<section class="frspot"><span>내 자리</span><b>${esc(mySpot(t))}</b></section>`);
-      G.team.push(`<section class="frcard"><header><h3>${tp.hasField ? `포메이션 ${esc(tp.f.id || '')}` : '포메이션'}</h3><span>${co ? esc(co) + ' 감독' : '감독 미정'}</span></header>
-        ${tp.hasField ? `<div id="tmField" class="fpitch">${tp.field}</div>${tp.f.note ? `<p class="frnote">${esc(tp.f.note)}</p>` : ''}
+      teamHead = { title: t === mt && hasForm(t) ? `${me0} 님은 ${mySpot(t)}입니다` : teamName(t), tag: [t === mt && hasForm(t) ? teamName(t) : '', co ? `감독 ${co}` : '감독 미정', tp.hasField ? tp.f.id : ''].filter(Boolean).join(' · ') };
+      G.team.push(`<section class="frcard lkplan">${tp.hasField ? '' : '<header><h3>포메이션</h3></header>'}
+        ${tp.hasField ? `<div class="lkframe"><div id="tmField" class="fpitch lkboard">${tp.field}</div></div>${tp.f.note ? `<h3>감독 메모</h3><p class="frnote">${esc(tp.f.note)}</p>` : ''}
           <button type="button" class="ghost" data-share="${t}">라인업 이미지 저장 · 공유</button>`
           : '<p class="frhelp">감독이 아직 포메이션을 게시하지 않았습니다.</p>'}</section>`);
       G.team.push(`<section class="frcard"><header><h3>선수 명단</h3><span>${tp.list.length}명</span></header>
-        ${tp.hasField ? '<p class="frhelp"><i class="sdot on"></i>선발</p>' : ''}<ul class="tmlist">${tp.listHtml}</ul></section>`);
+        ${tp.hasField ? '<p class="frhelp"><i class="sdot on"></i>선발</p>' : ''}<ul class="tmlist lklist">${tp.listHtml}</ul></section>`);
     }
 
     // --- 하이라이트 ---
     if (CANREC || VIEW_AS || ct >= 0 || myCaps().includes('all')) G.video.push(FR.videoForm((EVENTS || {}).today));
-    G.video.push(FR.videos(MATCHES), '<a class="ghost linkbtn" href="/matches.html">경기 기록과 순위 보기</a>');
+    G.video.push(FR.videos(MATCHES, CLIPS, vidWeeks), '<a class="ghost linkbtn" href="/matches.html">경기 기록과 순위 보기</a>');
 
     // --- 이벤트: 게시판, 그 아래 열려 있는 투표·신청 ---
     const win = KIT && KIT.winner;
@@ -713,7 +723,7 @@
         `<div class="mylist"><div class="mine"><b>${win.tie ? '공동 1위' : '1위'}</b>
           <img src="/kits/${win.id}.jpg?v=${V}" alt=""><span>${esc(win.name)}</span></div></div>`));
     }
-    return { G, todo };
+    return { G, todo, teamHead };
   }
 
   function showHome() {
@@ -852,7 +862,7 @@
     loadDues();
     loadPosts().then(() => { if (voter === who && $('home').classList.contains('on')) renderHome(); });
     const [ms, st, meta] = await Promise.all([
-      MATCHES ? MATCHES : fetch('/api/matches').then(r => (r.ok ? r.json() : { matches: [] })).then(j => j.matches || []).catch(() => []),
+      MATCHES ? MATCHES : fetch('/api/matches').then(r => (r.ok ? r.json() : { matches: [] })).then(j => { CLIPS = j.clips || CLIPS; return j.matches || []; }).catch(() => []),
       fetch('/api/match-stats/player?name=' + encodeURIComponent(who)).then(r => (r.ok ? r.json() : null)).catch(() => null),
       fetch('/api/matches/meta').then(r => (r.ok ? r.json() : null)).catch(() => null),
     ]);
@@ -869,14 +879,15 @@
   }
 
   function renderHome() {
-    const { G, todo } = homeModel();
+    const { G, todo, teamHead } = homeModel();
     // 적던 글·영상 주소는 다른 자료가 늦게 도착해 다시 그려도 지우지 않는다
     const keep = ['postForm', 'vidForm'].map(id => $(id)).filter(Boolean);
     const vidOpen = !!document.querySelector('.frvform[open]');
-    $('frTabs').innerHTML = FR.tabs(hubSec, new Set(VIEW_AS ? [] : todo.map(t => t.sec)));
+    $('frTabs').innerHTML = FR.tabs(hubSec === 'room' ? '' : hubSec, new Set(VIEW_AS ? [] : todo.map(t => t.sec)));
     $('hub').hidden = !!hubSec;
     $('sec').hidden = !hubSec;
     if (!hubSec) {
+      renderLocker();
       $('evBox').innerHTML = EV.homeCard(EVENTS, VIEW_AS);
       if (!cal.ym && EVENTS) cal.ym = EVENTS.today.slice(0, 7);
       const day = FR.onDate(EVENTS, cal.sel);
@@ -886,11 +897,28 @@
       $('todo').innerHTML = `<h3>할 일 ${todo.length}</h3>` + todo.map(t =>
         `<button type="button" class="todoit" data-go="${t.go}"><span>${esc(t.text)}</span><i>›</i></button>`).join('');
       $('mgBox').innerHTML = VIEW_AS ? '' : MG.card(LOGIN && LOGIN.me);
-      $('newsBox').innerHTML = FR.duesLine(DUES) + FR.titles(POSTS) + FR.rules(POSTS);
+      // 자주 보는 순서: 할 일 → 내 자리 · 회비 → 소식 → 달력 → 회비 안내
+      const mt = myTeam();
+      const spot = mt < 0 ? '' : `<button type="button" class="frline" data-tab="team"><span>내 자리</span><b>${esc(teamName(mt))}${hasForm(mt) ? ' ' + esc(mySpot(mt)) : ''}</b><i>›</i></button>`;
+      const lines = spot + FR.duesLine(DUES);
+      $('newsBox').innerHTML = (lines ? `<div class="lkquick">${lines}</div>` : '') + FR.titles(POSTS);
+      $('ruleBox').innerHTML = FR.rules(POSTS);
       return;
     }
     $('secTag').textContent = SECS[hubSec].tag;
     $('secTitle').textContent = SECS[hubSec].title;
+    if (hubSec === 'team' && teamHead) { $('secTitle').textContent = teamHead.title; $('secTag').textContent = teamHead.tag; }
+    $('secArt').hidden = hubSec !== 'me' || !KIT;
+    if (hubSec === 'me') {
+      const k = KIT && KIT.mine, b = (KIT && KIT.base) || {}, n = k && k.number != null ? k.number : b.number, sz = (k && k.size) || b.size;
+      $('secTitle').textContent = (CFG.roster.find(x => x.v === voter) || { label: voter }).label;
+      if (KIT) {
+        $('secArt').innerHTML = LK.jersey(n);
+        $('secTag').textContent = `${n == null ? '등번호 없음' : `등번호 ${n}번`} · ${sz ? `사이즈 ${sizeName(sz)}` : '사이즈 없음'}`;
+      }
+    }
+    $('cards').classList.toggle('lkrows', hubSec === 'me');
+    if (hubSec === 'room' && EVENTS && EVENTS.upcoming[0]) $('secTag').innerHTML = `${EV.when(EVENTS.upcoming[0])} · ${EV.counts(EVENTS.upcoming[0])}`;
     $('cards').innerHTML = G[hubSec].join('');
     for (const f of keep) {
       const now = $(f.id);
@@ -902,6 +930,15 @@
       const t = +document.querySelector('.frseg .on').dataset.team;
       requestAnimationFrame(() => { if ($('tmField')) LU.decoratePitch($('tmField'), BOARD, t, BOARD.formation[t].pieces, 'member'); });
     }
+  }
+
+  // 메인의 내 라커. 이름·번호가 그대로면 다시 그리지 않고 상태만 바꾼다 — 유니폼이 걸리는 움직임이 보이게.
+  function renderLocker() {
+    const box = $('locker'), m = CFG.roster.find(x => x.v === voter), e = EVENTS && EVENTS.upcoming[0];
+    const mine = KIT && KIT.mine, num = mine && mine.number != null ? mine.number : KIT && KIT.base ? KIT.base.number : null;
+    const key = voter + '|' + num;
+    if (box.dataset.k !== key) { box.innerHTML = LK.hero(m ? m.label : voter, num); box.dataset.k = key; }
+    box.dataset.s = !e || e.status === 'cancelled' ? 'yes' : e.mine || 'ask';
   }
 
   // 화면 바꾸기. 폰의 뒤로 가기로도 앞 화면으로 돌아온다.
@@ -1004,12 +1041,17 @@
     loadHomeExtras();
   }
   // 누른 자리에서 바로 재생한다. 유튜브 주소가 아니면 새 창으로 여는 링크만 쓴다.
+  let playing = null;
   function playVideo(b) {
     const id = b.dataset.yt; if (!id) return;
     const fr = document.createElement('iframe');
     fr.className = 'frthumb'; fr.title = '하이라이트 영상';
     fr.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0`;
     fr.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; fr.allowFullscreen = true;
+    // 한 번에 하나만 재생한다. 보던 것은 다시 썸네일로 돌린다.
+    if (playing && playing.fr.isConnected) { playing.fr.closest('.frvid').classList.remove('on'); playing.fr.replaceWith(playing.b); }
+    playing = { fr, b };
+    b.closest('.frvid').classList.add('on');
     b.replaceWith(fr);
   }
 
@@ -1059,24 +1101,29 @@
   };
 
   // 한 팀의 말·팀원 목록을 그리는 조각. 회원의 「내 팀」과 관리자 화면이 같이 쓴다.
-  function teamParts(t, meV) {
+  // board: 회원의 전술판. 자석에 등번호를 적는다 (번호가 없으면 비워 둔다).
+  function teamParts(t, meV, board) {
+    const numOf = v => { const m = (BOARD.members || []).find(x => x.v === v); return board && m && m.num != null ? m.num : null; };
     const color = (BOARD.colors || [])[t] || '#2e86de';
+    // 밝은 팀 색 위의 번호는 검정으로 적는다
+    const lum = [1, 3, 5].reduce((s, i, k) => s + parseInt(color.slice(i, i + 2), 16) * [.299, .587, .114][k], 0);
+    const ink = lum > 140 ? '#0d1118' : '#fff';
     const f = (BOARD.formation || [])[t] || {};
     const pieces = f.pieces || {};
     const names = Object.keys(pieces);
     const field = names.map(v => {
       const q = pieces[v];
-      const first = (posOfV(v)[0]) || '?';
+      const first = board ? numOf(v) ?? '' : (posOfV(v)[0]) || '?';
       return `<span class="fp${v === meV ? ' me' : ''}" style="left:${q.x * 100}%;top:${q.y * 100}%">
-        <i style="--fc:${color}">${first}</i><b>${esc(labOf(v))}</b></span>`;
+        <i style="--fc:${color};--ft:${ink}">${first}</i><b>${esc(labOf(v))}</b></span>`;
     }).join('');
     const list = (BOARD.teams || [])[t] || [];
     // 스타팅은 이름 왼쪽에 초록불 — 포메이션을 짠 팀에서만. 나머지는 빈 동그라미이고 말로 가르지 않는다.
     const listHtml = list.map(v => {
-      const ps = posOfV(v).join(' · ');
+      const ps = posOfV(v).map(p => (POSBY[p] ? POSBY[p].name : p)).join(' · ');
       const dot = names.length ? `<i class="sdot${names.includes(v) ? ' on' : ''}"></i>` : '';
       return `<li${v === meV ? ' class="me"' : ''}><b>${dot}${esc(labOf(v))}</b>
-        <span>${ps || '희망 포지션 미입력'}</span></li>`;
+        <span>${ps || '포지션 안 적음'}</span></li>`;
     }).join('');
     return { color, f, hasField: names.length > 0, field, list, listHtml };
   }
@@ -1117,8 +1164,18 @@
     show('start'); window.scrollTo(0, 0);
   }
   // 이 탭을 볼 수 있나: 비밀번호나 회장이면 전부, 아니면 직책에 맞는 것만
-  const TABCAP = { roster: 'roster', board: 'teams' };
+  const TABCAP = { todo: 'approve', roster: 'members', cal: 'events', board: 'teams', kit: 'kit', dues: 'dues' };
   const canTab = t => AKEY !== 'me' || myCaps().includes('all') || myCaps().includes(TABCAP[t]);
+  // 큰 메뉴 다섯 안에 작은 메뉴를 묶는다. 쓸 수 없는 것은 보이지 않는다 (총무 요청 2026-12-24).
+  const MENU = [
+    ['할 일', [['todo', '할 일']]],
+    ['회원', [['roster', '회원 명부'], ['roles', '직책']]],
+    ['경기·팀', [['cal', '일정·참석'], ['board', '팀 짜기'], ['teams', '팀 보기'], ['pos', '포지션']]],
+    ['유니폼', [['kit', '유니폼']]],
+    ['소식·회비', [['posts', '글·영상'], ['dues', '회비']]],
+  ].map(([name, subs]) => ({ name, subs }));
+  let adCount = 0;                        // 할 일 종류 수. 「할 일」을 열어 본 뒤에 메뉴에 붙는다
+  let adAdd = '';                         // 「할 일」에서 명부에 넣으려고 고른 새 회원 이름
 
   async function adminOpen() {
     ADMIN_EDIT = false;
@@ -1131,7 +1188,8 @@
     }
     AKEY = '';
     $('adLogin').hidden = false;
-    $('adMain').hidden = true;
+    $('adMain').hidden = $('adSide').hidden = $('adTabs').hidden = true;
+    $('adTitle').textContent = '관리';
     $('adKey').value = '';
   }
 
@@ -1153,6 +1211,7 @@
   async function adminMain() {
     $('adLogin').hidden = true;
     $('adMain').hidden = false;
+    if (!CFG.roster.length) await readConfig().catch(() => {});      // 비밀번호로 들어왔으면 이제 이름을 받을 수 있다
     BOARD = await fetchBoard();
     renderAdmin();
   }
@@ -1172,16 +1231,27 @@
   }
 
   function renderAdmin() {
-    let tabs = 0;
-    document.querySelectorAll('#adTabs button').forEach(b => {
-      b.classList.toggle('on', b.dataset.tab === adTab);
-      b.hidden = !canTab(b.dataset.tab);
-      tabs += !b.hidden;
-    });
+    const menu = MENU.map(g => ({ name: g.name, subs: g.subs.filter(s => canTab(s[0])) })).filter(g => g.subs.length);
+    const here = menu.find(g => g.subs.some(s => s[0] === adTab)) || menu[0];
+    if (here && !here.subs.some(s => s[0] === adTab)) adTab = here.subs[0][0];
+    const name = ((here && here.subs.find(s => s[0] === adTab)) || ['', '관리'])[1];
+    $('adTitle').textContent = name;
+    // PC: 왼쪽에 모든 메뉴를 펼친다. 폰: 위의 큰 메뉴와 그 아래 작은 메뉴로 나눈다.
+    const num = k => (k === 'todo' && adCount ? `<em>${adCount}</em>` : '');
+    $('adSide').hidden = false;
+    $('adSide').innerHTML = '<p>한울타리 FC 관리</p>' + menu.map(g => `<div>${g.subs.length > 1 ? `<h3>${g.name}</h3>` : ''}${g.subs.map(([k, t]) =>
+      `<button type="button" data-tab="${k}" class="${k === adTab ? 'on' : ''}"${k === adTab ? ' aria-current="page"' : ''}>${t}${num(k)}</button>`).join('')}</div>`).join('');
+    $('adTabs').hidden = menu.length < 2;
+    $('adTabs').innerHTML = menu.map(g => `<button type="button" data-tab="${g.subs[0][0]}" class="${g === here ? 'on' : ''}"${g === here ? ' aria-current="page"' : ''}>${g.subs.length === 1 ? g.subs[0][1] : g.name}${num(g.subs[0][0])}</button>`).join('');
+    $('adSub').hidden = !here || here.subs.length < 2;
+    $('adSub').innerHTML = here ? here.subs.map(([k, t]) => `<button type="button" data-tab="${k}" class="${k === adTab ? 'on' : ''}" aria-pressed="${k === adTab}">${t}</button>`).join('') : '';
+    $('admin').dataset.tab = adTab;
     const full = AKEY !== 'me' || myCaps().includes('all');
-    $('adTabs').hidden = tabs < 2;
     $('adLinks').hidden = !full;
-    $('adTitle').textContent = AKEY !== 'me' ? '총무 화면' : full ? '전체 관리' : adTab === 'roster' ? '회원 명부' : '팀·포메이션';
+    $('adToBoard').hidden = !['board', 'teams', 'pos'].includes(adTab);
+    $('adToVote').hidden = adTab !== 'kit';
+    const q = '?key=' + encodeURIComponent(AKEY), me = AKEY === 'me' && LOGIN ? LOGIN.me : null;
+    $('adTodo').hidden = adTab !== 'todo';
     $('adBack').textContent = AKEY === 'me' ? '‹ 메인으로' : '‹ 처음으로';
     $('adRoster').hidden = adTab !== 'roster';
     $('adRoles').hidden = adTab !== 'roles';
@@ -1191,23 +1261,25 @@
     $('adDues').hidden = adTab !== 'dues';
     $('adTeams').hidden = adTab !== 'teams';
     $('adPos').hidden = adTab !== 'pos';
-    $('adMembers').hidden = adTab !== 'members';
     $('adBoard').hidden = adTab !== 'board';
     if (adTab === 'board') { ensureAdFrame(); return; }
-    if (adTab === 'roster') { MG.roster($('adRoster'), '?key=' + encodeURIComponent(AKEY)); return; }
-    if (adTab === 'roles') { MG.roles($('adRoles'), '?key=' + encodeURIComponent(AKEY)); return; }
+    if (adTab === 'todo') { MG.todo($('adTodo'), q, me, { go: (t, name) => { adTab = t; adAdd = name || ''; renderAdmin(); }, count: n => {
+      adCount = n;
+      document.querySelectorAll('#admin nav [data-tab=todo]').forEach(b => { const m = b.querySelector('em'); if (m) m.remove(); if (n) b.insertAdjacentHTML('beforeend', `<em>${n}</em>`); });
+    } }); return; }
+    if (adTab === 'roster') { const add = adAdd; adAdd = ''; MG.roster($('adRoster'), q, me, { view: adminViewMember, add }); return; }
+    if (adTab === 'roles') { MG.roles($('adRoles'), q, me); return; }
     if (adTab === 'cal') { renderAdCal(); return; }
     if (adTab === 'posts') { postEdit = 0; renderAdPosts(); return; }
     if (adTab === 'dues') { renderAdDues(); return; }
     if (adTab === 'kit') { renderAdKit(); return; }        // 보드 정보가 없어도 열린다
     if (!BOARD) {
-      $('adTeams').innerHTML = $('adPos').innerHTML = $('adMembers').innerHTML =
+      $('adTeams').innerHTML = $('adPos').innerHTML =
         '<p class="note">보드 정보를 불러오지 못했습니다. 잠시 뒤에 다시 열어 주세요.</p>';
       return;
     }
     if (adTab === 'teams') renderAdTeams();
-    else if (adTab === 'pos') renderAdPos();
-    else renderAdMembers();
+    else renderAdPos();
   }
 
   // 등번호·사이즈 신청 현황. 명부에 옮겨 적을 표까지 여기서 뜬다 —
@@ -1223,22 +1295,34 @@
     if (!j) { box.innerHTML = '<p class="note">등번호 신청 현황을 불러오지 못했습니다.</p>'; return; }
     ADKIT = j;
     const act = j.members.filter(m => m.active);
-    const done = act.filter(m => m.number != null);
-    const left = act.filter(m => m.number == null);
+    const done = act.filter(m => m.asked);
+    const left = act.filter(m => !m.asked);
     const kst = iso => new Date(iso).toLocaleString('ko-KR', {
       month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 
-    let html = `<p class="lead">활동 ${act.length}명 중 <b>${done.length}명</b>이 신청했습니다. ${
-      j.deadline ? `마감 ${kst(j.deadline)}.` : '마감 시각은 없습니다.'}${
-      j.open ? '' : ' <b>지금은 닫혀 있습니다.</b>'}</p>`;
+    const rd = j.round, cnt = {};
+    for (const m of done) cnt[m.size] = (cnt[m.size] || 0) + 1;
+    const openForm = (act2, name) => `<form class="evform" data-round="${act2}">${act2 === 'new' ? '<label>어떤 유니폼인가요<input name="name" maxlength="30" autocomplete="off" placeholder="예) 2028 유니폼" required></label>' : ''}
+      <label>마감 <small>비우면 직접 닫을 때까지 받습니다</small><input name="deadline" type="datetime-local"></label>
+      <p class="err" role="alert" hidden></p><button type="submit" class="primary">${name}</button></form>`;
+    let html = `<section class="frcard"><header><h3>${esc(rd.name)} 신청</h3><span>${j.open ? '받는 중' : '닫힘'}</span></header>
+      <p class="frhelp">활동 회원 ${act.length}명 중 <b>${done.length}명</b>이 신청했습니다.${j.open ? (j.deadline ? ` ${kst(j.deadline)}에 닫힙니다.` : ' 직접 닫을 때까지 받습니다.') : ' 닫혀 있는 동안 회원은 등번호를 바꿀 수 없습니다.'}</p>
+      ${done.length ? `<dl class="kitsum">${KN.SIZES.filter(s => cnt[s.id]).map(s => `<div><dt>${esc(s.name)}</dt><dd>${cnt[s.id]}</dd></div>`).join('')}</dl>` : ''}
+      ${j.open ? '<button type="button" class="ghost" data-round-act="close">신청 닫기</button>' : ''}
+      <p class="err" role="alert" id="adKitErr" hidden></p></section>`;
+    if (!j.open) html += `<details class="mgmore"${''}><summary>새 유니폼 신청 열기</summary>${openForm('new', '신청 열기')}</details>
+      <details class="mgmore"><summary>${esc(rd.name)} 신청 다시 열기</summary>${openForm('open', '다시 열기')}</details>
+      <details class="mgmore"${rd.extra.length ? ' open' : ''}><summary>한 분만 따로 열어 주기</summary><div class="evform"><p class="frhelp">중간에 들어온 분에게 이레 동안만 신청을 열어 줍니다.</p>
+        ${rd.extra.length ? `<ul class="mgrows">${rd.extra.map(x => `<li><p class="mgwho"><b>${esc(x.label)}</b> ${kst(x.until)}까지</p><div class="mgacts"><button type="button" class="ghost" data-round-act="disallow" data-v="${esc(x.v)}">닫기</button></div></li>`).join('')}</ul>` : ''}
+        <label>회원<select id="adKitAllow"><option value="">골라주세요</option>${j.members.filter(m => m.active && !rd.extra.some(x => x.v === m.v)).map(m => `<option value="${esc(m.v)}">${esc(m.label)}</option>`).join('')}</select></label></div></details>`;
     if (j.winner) html += `<p class="note">투표 1위 · ${esc(j.winner.name)} (${j.winner.voters}명 참여)</p>`;
     if (j.clash && j.clash.length)
       html += `<p class="kitwarn">같은 번호를 둘이 쓰고 있습니다 — ${j.clash
         .map(c => `${c.number}번 (${c.who.map(esc).join(', ')})`).join(' · ')}.<br>명부를 확인해 주세요.</p>`;
-    html += '<div class="kitlist">' + j.members.map(m => {
+    html += '<h3 class="sub">회원별</h3><div class="kitlist">' + j.members.map(m => {
       const n = m.number != null ? m.number : m.base;
-      const how = m.number != null ? `신청 · ${m.at ? kst(m.at) : ''}`
-        : m.base != null ? '기존 번호 (신청 전)' : '번호 없음';
+      const how = m.asked ? `신청 · ${m.at ? kst(m.at) : ''}`
+        : n != null ? '쓰던 번호 (신청 전)' : '번호 없음';
       return `<div class="kitrow${m.active ? '' : ' off'}">
         <span class="kn${n == null ? ' none' : ''}">${n == null ? '—' : n}</span>
         <span class="who">${esc(m.label)}<small>${m.active ? '활동' : '휴면'} · ${esc(how)}${
@@ -1254,6 +1338,11 @@
     box.dataset.ready = '1';
   }
 
+  async function kitRound(body) {
+    try { await postJson('/api/kit/admin/round?key=' + encodeURIComponent(AKEY), body); await renderAdKit(); }
+    catch (e) { $('adKitErr').textContent = e.message; $('adKitErr').hidden = false; $('adKitErr').scrollIntoView({ block: 'center' }); }
+  }
+
   // members/adjustments.csv 에 그대로 붙여 넣을 줄로 내보낸다.
   // members.csv 는 build_master.py 가 다시 만드는 파일이라 직접 고치면 다음 실행에 사라진다 —
   // 보정 파일에 남겨야 「왜 그 번호인지」도 같이 남는다.
@@ -1265,7 +1354,7 @@
     const rows = [];
     for (const m of ADKIT.members) {
       if (m.number == null) continue;
-      const why = `2027 유니폼 신청 (${today})${m.note ? ' — ' + m.note : ''}`;
+      const why = `${ADKIT.round.name} 신청 (${today})${m.note ? ' — ' + m.note : ''}`;
       if (m.number !== m.base) rows.push(['number', m.v, m.number, esc2(why)].join(','));
       if (m.size && m.size !== m.baseSize) rows.push(['size', m.v, m.size, esc2(why)].join(','));
     }
@@ -1296,18 +1385,18 @@
         ${esc((b.names || [])[i] || (i ? 'B팀' : 'A팀'))}${co ? ' · ' + esc(co) : ''}
         <small>${((b.teams || [])[i] || []).length}명</small></button>`;
     }).join('');
-    const tp = teamParts(adTeam, null);
+    const tp = teamParts(adTeam, null, true);
     let body;
     if (!tp.list.length) {
       body = '<p class="note">아직 이 팀에 뽑힌 선수가 없습니다.</p>';
     } else {
       body = (tp.hasField
-        ? `<div class="fpitch" id="adField">${tp.field}</div>
+        ? `<div class="lkframe alone"><div class="fpitch lkboard" id="adField">${tp.field}</div></div>
            <p class="note">${tp.f.note ? '감독 메모 — ' + esc(tp.f.note) : '포메이션 ' + esc(tp.f.id || '')}</p>`
         : '<p class="note">감독이 아직 포메이션을 게시하지 않았습니다. 팀원만 보여드립니다.</p>') +
         `<button type="button" class="ghost" data-share="1">라인업 이미지 저장 · 공유</button>
          <h3 class="sub">팀원 ${tp.list.length}명${tp.hasField ? ' <span class="sleg"><i class="sdot on"></i>스타팅</span>' : ''}</h3>
-         <ul class="tmlist">${tp.listHtml}</ul>`;
+         <ul class="tmlist lklist boxed">${tp.listHtml}</ul>`;
     }
     $('adTeams').innerHTML =
       `<p class="note">현재 단계 — <b>${phase}</b> · 활동 ${(b.members || []).filter(m => m.active).length}명 중
@@ -1318,46 +1407,28 @@
 
   // 포지션 관리 — 선수 아이콘을 눌러 고친다. 보드의 「내 포지션」 화면과 같은 규칙이다:
   //   활동은 밝게(주 포지션 묶음 색), 아직 안 적은 활동 회원은 점선, 휴면은 어둡게.
-  const AGRP = { '골키퍼': 'gk', '수비': 'df', '미드필드': 'mf', '공격': 'fw' };
-  const gOf = id => AGRP[(POSBY[id] || {}).group] || '';
   const FOOT_SHORT = { R: '오른발', L: '왼발', B: '양발' };
-  const splitLabel = l => { const m = /^(.*?)\s*\((.*)\)\s*$/.exec(l); return m ? [m[1], m[2]] : [l, '']; };
-
-  function adIcon(m) {
-    const g = m.pos ? gOf(m.pos[0]) : '';
-    const cls = (m.active ? 'act' : 'off') + (m.active && !m.pos ? ' none' : '') + (m.active && g ? ' adg-' + g : '');
-    const [main, sub] = splitLabel(m.label);
-    const badges = m.pos && m.pos.length
-      ? `<span class="adbs">${m.pos.map((p, i) => `<i class="adpb adg-${gOf(p)}${i ? ' s' : ''}">${p}</i>`).join('')}</span>`
-      : '<span class="adnp">미입력</span>';
-    return `<button type="button" class="admem ${cls}" data-v="${esc(m.v)}"
-        aria-label="${esc(m.label)}${m.active ? '' : ' (휴면)'} 포지션 고치기">
-      <span class="adic"><b>${esc(main)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
-      ${m.active ? badges : '<span class="adnp">휴면</span>'}
-      <span class="adft">${FOOT_SHORT[m.foot] || ''}</span></button>`;
-  }
+  // 한 분에 한 줄: 이름, 고른 자리(앞이 1순위), 주발
+  const adRow = m => `<li><button type="button" class="admem${m.active ? '' : ' off'}" data-v="${esc(m.v)}" aria-label="${esc(m.label)} 포지션 고치기">
+      <b>${esc(m.label)}${m.active ? '' : '<small>휴면</small>'}</b>
+      <span>${m.pos && m.pos.length ? m.pos.map(p => (POSBY[p] ? POSBY[p].name : p)).join(' · ') : '<em>아직 안 적음</em>'}${m.pos && FOOT_SHORT[m.foot] ? `<small>${FOOT_SHORT[m.foot]}</small>` : ''}</span><i>›</i></button></li>`;
 
   function renderAdPos() {
     const ms = BOARD.members || [];
     const act = ms.filter(m => m.active), off = ms.filter(m => !m.active);
     const filled = act.filter(m => m.pos).length;
     const list = ms.filter(m => adShow === 'all' || (adShow === 'act' ? m.active : !m.active))
-      .sort((a, b) => (b.active - a.active));
+      .sort((a, b) => (b.active - a.active) || (!!(a.pos && a.pos.length) - !!(b.pos && b.pos.length)) || a.label.localeCompare(b.label, 'ko'));
     $('adPos').innerHTML =
-      `<p class="note">선수 아이콘을 누르면 그 선수의 포지션과 주발을 고칠 수 있습니다.</p>
-       <div class="adlegend">
-         <span><i class="dot g-df"></i>활동 (색 = 주 포지션)</span>
-         <span><i class="dot none"></i>아직 안 적음</span>
-         <span><i class="dot off"></i>휴면</span>
-       </div>
+      `<p class="note">이름을 누르면 포지션과 주발을 고칠 수 있습니다. 아직 안 적은 분이 먼저 보입니다.</p>
        <div class="adprog">활동 ${act.length}명 중 <b>${filled}명</b>이 입력했습니다
          <div class="adbar"><i style="width:${act.length ? Math.round(filled / act.length * 100) : 0}%"></i></div></div>
-       <div class="adseg adshow" id="adShow">
+       <div class="mgchips adshow" id="adShow" role="group" aria-label="보기">
          <button type="button" data-s="all" class="${adShow === 'all' ? 'on' : ''}">전체 ${ms.length}</button>
          <button type="button" data-s="act" class="${adShow === 'act' ? 'on' : ''}">활동 ${act.length}</button>
          <button type="button" data-s="off" class="${adShow === 'off' ? 'on' : ''}">휴면 ${off.length}</button>
        </div>
-       ${list.length ? `<div class="adgrid">${list.map(adIcon).join('')}</div>`
+       ${list.length ? `<ul class="adrows">${list.map(adRow).join('')}</ul>`
         : '<p class="note">조건에 맞는 회원이 없습니다.</p>'}`;
   }
 
@@ -1433,19 +1504,6 @@
   }
 
   // ---------- 총무: 모든 회원 페이지 · 감독 보드 ----------
-  function renderAdMembers() {
-    const ms = (BOARD.members || []).slice().sort((a, b) =>
-      ((coachTeamOf(b.v) >= 0) - (coachTeamOf(a.v) >= 0)) || (b.active - a.active)
-      || a.label.localeCompare(b.label, 'ko'));
-    $('adMembers').innerHTML =
-      `<p class="note">회원을 누르면 그 회원이 보는 페이지를 그대로 볼 수 있습니다. 감독은 감독 탭도 열립니다.</p>
-       <div class="adchips">${ms.map(m => {
-        const t = coachTeamOf(m.v);
-        return `<button type="button" class="adchip${m.active ? '' : ' off'}${t >= 0 ? ' co' : ''}" data-v="${esc(m.v)}">
-          ${esc(m.label)}${t >= 0 ? `<i>${isDelegateV(m.v) ? '위임' : '감독'}</i>` : ''}${m.active ? '' : '<em>휴면</em>'}</button>`;
-      }).join('')}</div>`;
-  }
-
   async function adminViewMember(v) {
     VIEW_AS = true; ADMIN_EDIT = false; voter = v; homeTab = 'me';
     sset('kitKey', AKEY);
@@ -1460,7 +1518,7 @@
 
   async function adminReturn() {
     resetFrames();
-    adTab = 'members';
+    adTab = 'roster';
     show('admin');
     await adminMain();
     window.scrollTo(0, 0);
@@ -1647,15 +1705,26 @@
     const b = e.target.closest('[data-mg]'); if (!b) return;
     const k = b.dataset.mg;
     if (k === 'phone') location.href = '/account.html';
-    else if (k === 'approve') location.href = '/account.html#admin';
     else roleOpen(k);
   });
-  $('adTabs').addEventListener('click', e => {
+  for (const id of ['adTabs', 'adSub', 'adSide']) $(id).addEventListener('click', e => {
     const b = e.target.closest('button[data-tab]'); if (!b) return;
-    adTab = b.dataset.tab; renderAdmin();
+    adTab = b.dataset.tab; renderAdmin(); window.scrollTo(0, 0);
   });
   $('adKit').addEventListener('click', e => {
-    if (e.target.closest('#adKitCopy')) copyAdKit();
+    if (e.target.closest('#adKitCopy')) return copyAdKit();
+    const b = e.target.closest('[data-round-act]'); if (!b) return;
+    if (b.dataset.roundAct === 'close' && !window.confirm('신청을 닫을까요? 닫으면 회원은 등번호와 사이즈를 바꿀 수 없습니다. 다시 열 수 있습니다.')) return;
+    kitRound({ act: b.dataset.roundAct, member: b.dataset.v });
+  });
+  $('adKit').addEventListener('change', e => { if (e.target.id === 'adKitAllow' && e.target.value) kitRound({ act: 'allow', member: e.target.value }); });
+  $('adKit').addEventListener('submit', e => {
+    e.preventDefault();
+    const f = e.target;
+    sendForm(f, async v => {
+      // 고른 시각은 이 기기의 시각이다. 서버는 다른 시간대에서 돌아서 표준시로 바꿔 보낸다
+      await postJson('/api/kit/admin/round?key=' + encodeURIComponent(AKEY), { act: f.dataset.round, name: v.name, deadline: v.deadline ? new Date(v.deadline).toISOString() : '' });
+    }).then(ok => { if (ok) renderAdKit(); });
   });
   $('adTeams').addEventListener('click', e => {
     if (e.target.closest('[data-share]')) return shareTeam(adTeam);
@@ -1717,10 +1786,7 @@
   $('plSkip').addEventListener('click', () => { if (ADMIN_EDIT) backToAdmin(); else showHome(); });
   $('evBox').addEventListener('click', e => {
     const b = e.target.closest('.evbtn'); if (b) return replyEvent(b);
-    if (e.target.closest('[data-go="cal"]')) {          // 누가 나오는지 달력 아래에 펼친다
-      cal.sel = EVENTS.upcoming[0].date; cal.ym = cal.sel.slice(0, 7);
-      renderHome(); $('calDay').scrollIntoView({ block: 'center' });
-    }
+    if (e.target.closest('[data-tab="room"]')) openSec('room');          // 누가 나오는지
   });
   $('calBox').addEventListener('click', e => {
     const ev = e.target.closest('.evbtn'); if (ev) return replyEvent(ev);
@@ -1746,13 +1812,14 @@
   });
   $('adCal').addEventListener('change', e => { if (e.target.name === 'kind') evTitleLabel(); });
   $('cards').addEventListener('click', e => {
-    const x = e.target.closest('[data-pact],[data-post],[data-team],[data-share],[data-tab],.frthumb,[data-go]'); if (!x) return;
+    const x = e.target.closest('[data-pact],[data-post],[data-team],[data-share],[data-tab],[data-weeks],.frthumb,[data-go]'); if (!x) return;
     const d = x.dataset;
     if (d.pact) return postAct(x);
     if (d.post) return togglePost(+d.post);
     if (d.team) { teamSeg = +d.team; return renderHome(); }
     if (d.share) return shareTeam(+d.share);
     if (d.tab) return openSec(d.tab);
+    if (d.weeks) { vidWeeks = +d.weeks; return renderHome(); }
     if (x.matches('.frthumb')) return playVideo(x);
     const b = x;
     if (b.dataset.go === 'vote') toChoose();
@@ -1786,7 +1853,7 @@
     if (b.dataset.go === 'player') showPlayer();
     if (b.dataset.go === 'coach') setHomeTab('coach');
     if (b.dataset.go === 'phone') location.href = '/account.html';
-    if (b.dataset.go === 'approve') location.href = '/account.html#admin';
+    if (b.dataset.go === 'approve') roleOpen('todo');
   });
   window.addEventListener('popstate', e => {
     if (!$('home').classList.contains('on')) return;
@@ -1801,9 +1868,6 @@
     if (e.target.closest('button[data-m="me"]')) openSec('team');
   });
   $('asExit').addEventListener('click', adminReturn);
-  $('adMembers').addEventListener('click', e => {
-    const b = e.target.closest('.adchip'); if (b) adminViewMember(b.dataset.v);
-  });
   // 폰 키보드로도 칠 수 있게 — 키패드와 같은 값을 넣는다
   document.addEventListener('keydown', e => {
     if (!$('pin').classList.contains('on')) return;

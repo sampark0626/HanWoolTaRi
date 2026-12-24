@@ -1,9 +1,9 @@
 // 등번호·사이즈 신청 API.  /api/kit/*
 //
 //   누가 무엇을 하나
-//     누구나(링크를 아는 사람)   보기: GET /api/kit        — 어느 번호가 비었는지, 누가 쓰는지
+//     가입한 회원                보기: GET /api/kit        — 어느 번호가 비었는지, 누가 쓰는지 (사이즈는 본인 것만)
 //     회원 본인                  신청: POST /api/kit/save  — 전화 뒷 4자리 (투표와 같은 방식)
-//     총무(열쇠, ?key=)          모두 보기·대리 입력·삭제·마감 시각
+//     총무(열쇠, ?key=)          모두 보기·대리 입력·삭제·신청 열고 닫기
 //
 //   번호 상태는 **그때그때 계산한다**. 어딘가에 「점유 표」를 따로 두면 회원이 번호를 바꿨을 때
 //   그 표를 같이 고쳐야 하고, 한 번 틀어지면 멀쩡한 번호가 영영 잠긴다.
@@ -30,12 +30,23 @@ module.exports = function mountKit(app, deps) {
 
   async function deadline() {
     const saved = await settings.get('kit_deadline').catch(() => null);
-    return saved || DEADLINE_DEFAULT;
+    return saved == null ? DEADLINE_DEFAULT : saved;      // 빈 값은 「마감 없음」
   }
-  async function isOpen() {
+  // 회차. **유니폼을 새로 맞출 때만** 등번호 변경을 받는다 (총무 요청 2026-12-24).
+  //   { id, name, on, until, extra: { 이름: 언제까지(ISO) } }
+  //   아직 회차를 정한 적이 없으면 전에 쓰던 설정(KIT_OPEN·kit_deadline)을 '첫 회차'로 본다 — 받던 신청이 끊기지 않게.
+  //   extra = 신청이 닫혀 있어도 따로 열어 준 회원 (중간에 들어온 분). 이레 뒤 저절로 닫힌다.
+  const FIRST = 'first', EXTRA_DAYS = 7;
+  async function round() {
+    let r = null;
+    try { r = JSON.parse((await settings.get('kit_round')) || 'null'); } catch (e) { r = null; }
     const d = await deadline();
-    return OPEN && !(d && expired(d));
+    if (!r) r = { id: FIRST, name: '2027 유니폼', on: OPEN, extra: {} };
+    return { ...r, extra: r.extra || {}, until: d || null, open: !!r.on && !(d && expired(d)) };
   }
+  const openFor = (r, member) => r.open || !!(member && r.extra[member] && !expired(r.extra[member]));
+  const inRound = (r, o) => !!o && (o.round || FIRST) === r.id;
+  async function isOpen() { return (await round()).open; }
 
   const wrap = fn => async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -73,7 +84,7 @@ module.exports = function mountKit(app, deps) {
       taken, dormant, mineHolds,
       count: { done: Object.keys(orders).length, total: ROSTER.filter(isActive).length },
       base: me ? { number: K.parseBase(BASE[me]), size: BASE_SIZE[me] || null } : null,
-      mine: mine ? { number: mine.number, size: mine.size, note: mine.note || '', at: mine.at } : null,
+      mine: mine ? { round: mine.round || FIRST, number: mine.number, size: mine.size, note: mine.note || '', at: mine.at } : null,
       needCode: NEED_CODE && !login.on,
       login: login.on,
     };
@@ -81,15 +92,20 @@ module.exports = function mountKit(app, deps) {
 
   // ---------- 보기 ----------
   app.get('/api/kit', wrap(async (req, res) => {
-    // 「내 것」은 고른 이름 기준(번호·사이즈는 원래 공개 정보다). 이름 없이 오면 구글 로그인한 본인(새 회원 활동명 포함).
+    // 로그인이 켜져 있으면 「내 것」은 로그인한 본인 것뿐이다. 사이즈는 본인과 총무만 본다.
+    // 총무가 회원 페이지를 대신 볼 때만 열쇠와 함께 이름을 보낸다.
     const asked = String(req.query.member || '');
-    const me = asked || (login.on ? ((await login.member(req)) || '') : '');
+    if (req.query.key && !guard(req, res)) return;
+    const me = login.on && !req.query.key ? ((await login.member(req)) || '') : asked;
     const rows = await store.all();
     const orders = Object.fromEntries(rows.map(r => [r.member, r.payload]));
     const claims = K.claimsOf(ctxOf(orders));
     const out = publicView(orders, claims, login.on || ROSTER.includes(me) ? me : '');
     const d = await deadline();
-    out.open = await isOpen();
+    const r = await round();
+    out.open = openFor(r, me);
+    out.round = { id: r.id, name: r.name, asked: !!out.mine && out.mine.round === r.id };
+    out.count.done = rows.filter(x => inRound(r, x.payload)).length;
     out.deadline = d || null;
     out.winner = await winner();
     res.json(out);
@@ -98,16 +114,15 @@ module.exports = function mountKit(app, deps) {
   // ---------- 회원: 신청 ----------
   app.post('/api/kit/save', wrap(async (req, res) => {
     const body = req.body || {};
-    const isAdminReq = !!req.query.key;
-
-    if (!isAdminReq && !(await isOpen()))
-      return bad(res, '등번호 신청이 마감되었습니다. 총무에게 문의해 주세요.', 403);
+    const isAdminReq = !!req.query.key, rd = await round();
 
     // 구글 로그인이 켜져 있으면 회원 본인 것만 받는다(총무 대리 입력은 고른 이름).
     const viaLogin = login.on && !isAdminReq;
     let member = String(body.member || '');
     if (viaLogin) { member = await login.need(req, res); if (!member) return; }
     else if (!ROSTER.includes(member)) return bad(res, '명부에 없는 이름입니다.');
+    if (!isAdminReq && !openFor(rd, member))
+      return bad(res, '지금은 유니폼 신청 기간이 아닙니다. 등번호는 유니폼을 새로 맞출 때 바꿀 수 있습니다.', 403);
 
     let number, size, note;
     try {
@@ -144,7 +159,9 @@ module.exports = function mountKit(app, deps) {
           const who = (claims.get(number).hard || []).map(labelOf).join(', ');
           throw new KitError(`${number}번은 ${who} 님이 쓰고 있어 고를 수 없습니다. 다른 번호를 골라주세요.`, 409);
         }
-        return { number, size, note, at: new Date().toISOString(), codeOk: codeState };
+        const was = orders[member];           // 기간이 아닐 때 총무가 고친 것은 신청으로 세지 않는다
+        const rid = openFor(rd, member) ? rd.id : (was && was.round) || (was ? FIRST : 'fix');
+        return { number, size, note, at: new Date().toISOString(), codeOk: codeState, round: rid };
       });
     } catch (e) {
       if (e instanceof KitError) return res.status(e.status).json({ error: e.message, taken: true });
@@ -159,9 +176,11 @@ module.exports = function mountKit(app, deps) {
     const rows = await store.all();
     const orders = Object.fromEntries(rows.map(r => [r.member, r.payload]));
     const claims = K.claimsOf(ctxOf(orders));
+    const r = await round();
     res.json({
-      open: await isOpen(),
-      deadline: (await deadline()) || null,
+      open: r.open,
+      round: { id: r.id, name: r.name, on: !!r.on, extra: Object.entries(r.extra).filter(([, t]) => !expired(t)).map(([v, t]) => ({ v, label: labelOf(v), until: t })) },
+      deadline: r.until,
       winner: await winner(),
       members: ROSTER_VIEW.map(({ v, label }) => {
         const o = orders[v];
@@ -170,6 +189,7 @@ module.exports = function mountKit(app, deps) {
           base: K.parseBase(BASE[v]), baseSize: BASE_SIZE[v] || null,
           number: o ? o.number : null,
           size: o ? o.size : null,
+          asked: inRound(r, o),
           note: (o && o.note) || '',
           at: (o && o.at) || null,
           // 번호가 달라서 표시만 남은 신청. 공개 화면에는 싣지 않는다.
@@ -186,6 +206,33 @@ module.exports = function mountKit(app, deps) {
     if (!guard(req, res)) return;
     const n = await store.del(String((req.body || {}).member || ''));
     res.json({ ok: true, deleted: n });
+  }));
+
+  // 신청 열기·닫기. { act:'new', name, deadline } 새로 받기 | 'open' 지금 회차 다시 열기 | 'close' | 'allow' / 'disallow' { member }
+  app.post('/api/kit/admin/round', wrap(async (req, res) => {
+    if (!guard(req, res)) return;
+    const b = req.body || {}, cur = await round();
+    const r = { id: cur.id, name: cur.name, on: !!cur.on, extra: { ...cur.extra } };
+    const d = String(b.deadline || '').trim();
+    if (d && !(Date.parse(d) > Date.now())) return bad(res, '마감 시각을 지금보다 뒤로 정해주세요.');
+    if (b.act === 'new' || b.act === 'open') {
+      if (b.act === 'new') {
+        const name = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+        if (!name) return bad(res, '어떤 유니폼인지 이름을 적어주세요.');
+        if (cur.open) return bad(res, '지금 받고 있는 신청을 먼저 닫아주세요.', 409);
+        Object.assign(r, { id: 'r' + Date.now().toString(36), name, extra: {} });
+      }
+      r.on = true;
+      await settings.set('kit_deadline', d);
+    } else if (b.act === 'close') r.on = false;
+    else if (b.act === 'allow') {
+      if (!ROSTER.includes(b.member)) return bad(res, '명부에 없는 이름입니다.');
+      r.extra[b.member] = new Date(Date.now() + EXTRA_DAYS * 86400000).toISOString();
+    } else if (b.act === 'disallow') delete r.extra[b.member];
+    else return bad(res, '알 수 없는 처리입니다.');
+    for (const [n, t] of Object.entries(r.extra)) if (expired(t)) delete r.extra[n];
+    await settings.set('kit_round', JSON.stringify(r));
+    res.json({ ok: true });
   }));
 
   app.post('/api/kit/admin/deadline', wrap(async (req, res) => {

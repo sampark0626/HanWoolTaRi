@@ -41,8 +41,8 @@ load('ADMIN_KEY.txt', 'ADMIN_KEY');
 if (process.env.DEV_AUTH === '1') load('AUTH.txt');
 else console.log('[dev] 본인 확인 없이 띄웁니다 (DEV_AUTH=1 로 켤 수 있습니다)');
 
-// 동명이인은 명부 표기(최지훈S/B)로 보여주면 본인도 헷갈린다 — Render 와 같은 라벨을 쓴다.
+// 동명이인은 명부 표기로 보여주면 본인도 헷갈린다. Render 와 같은 라벨을 쓰려면 이 환경변수를 준다.
 process.env.ROSTER_LABELS = process.env.ROSTER_LABELS
-  || '최지훈S=최지훈 (동생),최지훈B=최지훈 (형님)';
+  || '홍길동A=홍길동 (동생),홍길동B=홍길동 (형님)';
 
 require('./server');

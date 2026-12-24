@@ -1,5 +1,5 @@
 // 구글 로그인 → 이름·전화번호 → 이름이 명부에 있으면 바로 승인, 없으면 신규 회원으로 보고 임원진 승인.
-// 가입 승인은 직책이 있는 임원 모두(구글 로그인으로) 또는 총무 비밀번호.
+// 가입 승인은 첫 화면의 관리 화면(「할 일」)에서 한다.
 // ?next=/경로 로 들어오면 로그인·승인을 마친 뒤 그 화면으로 돌아간다(같은 사이트 경로만).
 // 로그인 상태는 서버가 주는 쿠키(HttpOnly)로 남는다 — 이 화면은 상태를 보여 주고 활동명을 받을 뿐이다.
 (function () {
@@ -7,7 +7,7 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const S = { cfg: null, me: null, adminKey: null, justDone: false };
+  const S = { cfg: null, me: null, justDone: false };
   // 돌아갈 곳: 이 사이트 안의 경로만 받는다(//다른곳, http: 같은 건 버린다).
   const NEXT = (() => {
     const n = new URLSearchParams(location.search).get('next') || '';
@@ -50,11 +50,10 @@
         ${NEXT ? `<a class="primary linkbtn" href="${esc(NEXT)}">돌아가기</a>` : '<a class="primary linkbtn" href="/#enter">입장하기</a>'}
         <a class="ghost linkbtn" href="/matches.html#p/${encodeURIComponent(memberKey)}">내 기록 보기</a>
         <a class="ghost linkbtn" style="margin-top:8px" href="/matches.html">경기 기록</a>
-        ${me.admin ? '<button type="button" class="ghost" id="openAdmin">가입 승인 관리</button>' : ''}
+        ${me.admin ? '<a class="ghost linkbtn" style="margin-top:8px" href="/#manage">관리 화면</a>' : ''}
         <button type="button" class="ghost" id="logout">로그아웃</button></div>`;
       $('logout').onclick = logout;
       if ($('phSlot')) window.SignIn.mountPhone($('phSlot'), { onMe: x => { S.me = x; render(); toast(x.phoneOk ? '전화번호를 확인했습니다.' : '새 번호를 총무에게 보냈습니다.'); } });
-      if ($('openAdmin')) $('openAdmin').onclick = () => { $('admin').hidden = false; loadAdmin(); $('admin').scrollIntoView(); };
       return;
     }
     mountSignIn();
@@ -75,84 +74,10 @@
     S.me = null; render();
   }
 
-  // ---------- 관리자 (가입 관리자 로그인 또는 총무 비밀번호) ----------
-  const isLoginAdmin = () => !!(S.me && S.me.admin);
-  const aq = () => (S.adminKey ? '?key=' + encodeURIComponent(S.adminKey) : '');
-  $('adminBtn').onclick = () => {
-    if (S.adminKey || isLoginAdmin()) {
-      if ($('admin').hidden) { $('admin').hidden = false; loadAdmin(); } else $('admin').hidden = true;
-      return;
-    }
-    $('admin').hidden = false;
-    $('admin').innerHTML = `<div class="b-card"><h2>가입 승인</h2>
-      <p class="m-help">가입 관리자는 구글로 로그인하면 바로 열립니다. 총무는 비밀번호로 열 수 있습니다.</p>
-      <label class="m-field">총무 비밀번호<input id="ak" type="password" autocomplete="off"></label>
-      <p id="aErr" class="err" hidden></p>
-      <div class="m-row"><button type="button" class="primary" id="aGo">열기</button></div></div>`;
-    $('aGo').onclick = () => { S.adminKey = $('ak').value.trim(); loadAdmin(); };
-  };
-  const STATUS_TXT = { pending: '대기', new: '활동명 전', approved: '승인', rejected: '거절' };
-  async function loadAdmin() {
-    let r;
-    try { r = await api('GET', '/api/auth/admin/accounts' + aq()); }
-    catch (e) {
-      S.adminKey = null;
-      if ($('aErr')) { $('aErr').textContent = e.message; $('aErr').hidden = false; } else toast(e.message);
-      return;
-    }
-    const opt = sel => '<option value="">명부 밖 새 회원</option>'
-      + r.roster.map(x => `<option value="${esc(x.v)}"${x.v === sel ? ' selected' : ''}>${esc(x.label)}</option>`).join('');
-    const pend = r.accounts.filter(a => a.status === 'pending' || a.status === 'rejected');
-    const wait = r.accounts.filter(a => a.status === 'approved' && a.phone);
-    const done = r.accounts.filter(a => a.status === 'approved' && !a.phone);
-    const fresh = r.accounts.filter(a => a.status === 'new');
-    const tel = p => p.replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3');
-    // members/adjustments.csv 에 그대로 붙이는 줄
-    const phoneLine = a => `phone,${a.member || a.name},${tel(a.phone)},본인이 가입하며 적은 번호`;
-    const row = a => `<div class="arow">
-        <div class="ahead"><b>${esc(a.name || '(실명 전)')}</b><span class="chip c-${esc(a.status)}">${esc(STATUS_TXT[a.status] || a.status)}${a.decided_by === 'auto' ? ' · 명부 일치' : ''}${a.status === 'approved' && !a.phoneOk ? ' · 번호 확인 전' : ''}</span></div>
-        <p class="asub">${esc(a.email || '')}${a.memberLabel && a.memberLabel !== a.name ? ' · 명부 ' + esc(a.memberLabel) : ''}</p>
-        ${a.reason && a.status !== 'approved' ? `<p class="asub">${esc(a.reason)}</p>` : ''}
-        ${a.phone ? `<p class="aphone1">${a.status === 'approved' ? '새 번호' : '적어 낸 번호'} <a href="tel:${esc(a.phone)}">${esc(tel(a.phone))}</a></p>` : ''}
-        ${a.status === 'approved' && a.phone ? `<div class="aact"><button type="button" class="abtn pri" data-copy="${esc(phoneLine(a))}">명부용 줄 복사</button><button type="button" class="abtn" data-act="filed" data-s="${esc(a.sub)}">명부에 옮겼음</button></div>` : ''}
-        ${a.status === 'pending' || a.status === 'rejected' ? `<div class="aact">
-          <select data-m="${esc(a.sub)}" aria-label="명부 이름">${opt(a.member)}</select>
-          <button type="button" class="abtn pri" data-act="approve" data-s="${esc(a.sub)}">승인</button>
-          ${a.status === 'pending' ? `<button type="button" class="abtn" data-act="reject" data-s="${esc(a.sub)}">거절</button>` : ''}</div>` : ''}
-        ${a.status === 'approved' ? `<div class="aact"><button type="button" class="abtn" data-act="unlink" data-s="${esc(a.sub)}">연결 해제</button></div>` : ''}
-      </div>`;
-    $('admin').innerHTML = `<div class="b-card"><h2>가입 승인</h2>
-      <p class="m-help">명부에 없는 이름은 신규 회원으로 여기서 기다립니다. 명부에 있는 이름은 바로 가입되고, 번호가 다르면 아래 「전화번호 바뀜」에 나옵니다.</p>
-      <h3 class="agrp">승인 대기 <b>${pend.length}</b></h3>
-      ${pend.length ? pend.map(row).join('') : '<p class="m-help">기다리는 신청이 없습니다.</p>'}
-      ${wait.length ? `<h3 class="agrp">전화번호 바뀜 <b>${wait.length}</b></h3>${wait.map(row).join('')}` : ''}
-      <details class="agrp2"><summary>승인된 회원 ${done.length}명${fresh.length ? ` · 실명 전 ${fresh.length}명` : ''}</summary>
-        ${done.map(row).join('')}${fresh.map(row).join('')}</details></div>`;
-    $('admin').querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
-      try { await navigator.clipboard.writeText(b.dataset.copy); toast('복사했습니다. members/adjustments.csv 에 붙여 넣으세요.'); }
-      catch (e) { window.prompt('길게 눌러 복사하세요', b.dataset.copy); }
-    });
-    $('admin').querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
-      const act = b.dataset.act, sub = b.dataset.s;
-      const ask = { reject: '이 신청을 거절할까요?', filed: '본인 번호가 맞고, 명부에 옮기셨나요? 이 회원의 회비 화면이 열리고 서버에서 번호를 지웁니다.', unlink: '이 계정의 연결을 풀까요? 이름과 번호를 다시 적어야 합니다.' }[act];
-      if (ask && !confirm(ask)) return;
-      const body = { sub, action: act };
-      const sel = [...$('admin').querySelectorAll('select[data-m]')].find(x => x.dataset.m === sub);
-      if (act === 'approve' && sel) body.member = sel.value || null;
-      try {
-        await api('POST', '/api/auth/admin/decide' + aq(), body);
-        toast({ approve: '승인했습니다.', reject: '거절했습니다.', unlink: '연결을 풀었습니다.', filed: '명부에 옮긴 번호로 확인했습니다.' }[act]);
-        loadAdmin();
-      } catch (e) { toast(e.message); }
-    });
-  }
-
   // ---------- 시작 ----------
   Promise.all([api('GET', '/api/auth/config'), api('GET', '/api/auth/me')])
     .then(([cfg, me]) => {
       S.cfg = cfg; S.me = me.me; render();
-      // 가입 관리자가 #admin 으로 들어오면 승인 목록을 바로 연다 (홈의 「할 일」에서 온다)
-      if (location.hash === '#admin' && isLoginAdmin()) { $('admin').hidden = false; loadAdmin(); }
     })
     .catch(e => showErr(e.message));
 })();
