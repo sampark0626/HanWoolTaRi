@@ -147,7 +147,7 @@
     }
     const [head, lead] = !a ? ['한울타리 FC', '회원이면 구글 계정으로 로그인해 주세요.']
       : a.status === 'pending' ? ['가입 승인을<br>기다리는 중입니다', '관리자가 승인하면 들어올 수 있습니다.']
-        : ['이름만 적으면<br>끝입니다', '명부에 있는 이름이면 바로 들어갑니다.'];
+        : ['이름과 전화번호를<br>적어주세요', '명부와 맞으면 바로 들어갑니다.'];
     h1.innerHTML = head;
     $('intro').textContent = lead;
     window.SignIn.mount(box, { me: a, onMe: x => {
@@ -609,6 +609,7 @@
     const G = { me: [], team: [], video: [], event: [] };
     const todo = [];                       // { sec, text, go }
     if (PENDING && !VIEW_AS) todo.push({ sec: 'me', text: `가입 신청 ${PENDING}명이 승인을 기다립니다`, go: 'approve' });
+    if (CFG.login && !VIEW_AS && LOGIN && LOGIN.me && !LOGIN.me.phoneOk && !LOGIN.me.phoneWait) todo.push({ sec: 'me', text: '전화번호를 한 번 확인해 주세요', go: 'phone' });
     const kclosed = !KIT || KIT.open === false;
     const pclosed = BOARD && BOARD.positionsState === 'after';
 
@@ -1733,6 +1734,7 @@
     if (b.dataset.go === 'kit') showNumbers();
     if (b.dataset.go === 'player') showPlayer();
     if (b.dataset.go === 'coach') setHomeTab('coach');
+    if (b.dataset.go === 'phone') location.href = '/account.html';
     if (b.dataset.go === 'approve') location.href = '/account.html#admin';
   });
   window.addEventListener('popstate', e => {

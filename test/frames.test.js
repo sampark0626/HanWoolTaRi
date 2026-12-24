@@ -17,7 +17,8 @@ async function serve(t, { loginOn = false } = {}) {
   const app = express();
   app.use(express.json());
   const accounts = { enabled: loginOn, extraMembers: async () => [],
-    memberOf: async req => (req.headers['x-me'] ? decodeURIComponent(req.headers['x-me']) : null) };
+    memberOf: async req => (req.headers['x-me'] ? decodeURIComponent(req.headers['x-me']) : null),
+    phoneState: async req => req.headers['x-phone'] || 'ok' };
   const settings = memSettings(), fails = new Map();
   const deps = {
     settings, ROSTER, ROSTER_VIEW: ROSTER.map(v => ({ v, label: v })), LABELS: {}, DORMANT: new Set(), AGE: {},
@@ -227,4 +228,12 @@ test('달력: 답한 날과 투표할 날이 다르게 보인다', () => {
   assert.match(dec, /data-ym="2027-01"/);
   assert.equal((dec.match(/<i><\/i>/g) || []).length, 2);             // 12월 1일은 화요일
   assert.match(F.calendar(j, { ym: '2027-01', sel: '' }), /s-ask/);
+});
+
+test('회비: 전화번호가 확인되지 않은 계정에는 금액을 보내지 않는다', async t => {
+  const call = await serve(t, { loginOn: true });
+  for (const [p, state] of [['no', 'phone'], ['wait', 'phone-wait']]) {
+    const r = await call('/dues', null, '김철수', { 'x-phone': p });
+    assert.deepEqual(r.body, { state });
+  }
 });

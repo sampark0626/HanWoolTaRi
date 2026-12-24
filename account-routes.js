@@ -2,8 +2,9 @@
 //
 //   누가 무엇을 하나
 //     누구나                구글로 로그인: POST /api/auth/google  → 로그인 쿠키
-//     로그인한 사람         활동명(실명) 정하기: POST /api/auth/name  → 명단에 있으면 바로 승인, 없으면 대기
-//                           (전화번호는 묻지 않는다. 명단 한 이름엔 계정 하나만 — 이미 묶였으면 총무 확인)
+//     로그인한 사람         이름·전화번호 내기: POST /api/auth/name  → 명부와 둘 다 맞으면 바로 승인, 아니면 대기
+//                           번호를 묻기 전에 가입한 회원의 번호 확인: POST /api/auth/phone
+//                           (명단 한 이름엔 계정 하나만 — 이미 묶였으면 총무 확인)
 //                           내 상태 보기: GET /api/auth/me, 로그아웃: POST /api/auth/logout
 //     관리자                계정 목록·승인·거절·연결 해제: /api/auth/admin/*
 //                           — 총무 열쇠(?key=), 또는 구글로 로그인한 가입 관리자(ACCOUNT_ADMINS에 이름이 있는 승인 회원)
@@ -21,10 +22,11 @@ module.exports = function mountAccounts(app, deps) {
     store, ROSTER, LABELS, DORMANT, guard,
     CLIENT_ID, SECRET, IS_PROD, getKey = G.keyCache(),
     ADMINS = '',
+    AUTH = {}, codeOk = () => false, tooMany = () => false, noteFail = () => {},
   } = deps;
   const ADMIN_NAMES = module.exports.parseAdmins(ADMINS);
-  // 가입 관리자: 승인된 계정이고, 묶인 명부 이름이나 활동명이 관리자 명단에 있다
-  const isAdminAcc = a => !!(a && a.status === 'approved'
+  // 가입 관리자: 번호까지 확인된 승인 계정이고(이름만으로 관리 권한을 주지 않는다), 묶인 명부 이름이나 활동명이 관리자 명단에 있다
+  const isAdminAcc = a => !!(a && a.status === 'approved' && a.phone_ok
     && ((a.member && ADMIN_NAMES.has(a.member)) || (a.name && ADMIN_NAMES.has(a.name))));
   const enabled = !!(CLIENT_ID && SECRET);
   const sess = enabled ? G.sessions(SECRET) : null;
@@ -53,12 +55,15 @@ module.exports = function mountAccounts(app, deps) {
   const view = a => (a ? {
     status: a.status, name: a.name || null, email: a.email || null,
     member: a.member || null, memberLabel: a.member ? labelOf(a.member) : null,
+    phoneOk: !!a.phone_ok, phoneWait: !a.phone_ok && !!a.phone,
     reason: a.reason ? (A.REASONS[a.reason] || a.reason) : null,
   } : null);
   const viewMe = a => (a ? { ...view(a), admin: isAdminAcc(a) } : null);
 
   // 판정에 쓰는 문맥. others = 다른 계정들(같은 트랜잭션 안에서 읽은 것)
+  const hasPhone = v => Object.prototype.hasOwnProperty.call(AUTH, v);
   const ctxFor = others => ({
+    phoneOk: (v, last4) => (hasPhone(v) ? codeOk(v, last4) : null),
     roster: ROSTER, labels: LABELS, dormant: DORMANT,
     linkedSub: (member, sub) => (others.find(o => o.sub !== sub && o.status === 'approved' && o.member === member) || {}).sub || null,
     nameTaken: (name, sub) => others.some(o => o.sub !== sub && o.status === 'approved'
@@ -100,13 +105,28 @@ module.exports = function mountAccounts(app, deps) {
     const a = await current(req);
     if (!a) return res.status(401).json({ error: '먼저 구글로 로그인해 주세요.' });
     const b = req.body || {};
+    // 뒷자리는 1만 가지뿐이다. 계정을 바꿔 가며 넣어 보는 것도 이름으로 센다.
+    const bucket = 'join:' + String(b.name || '').replace(/\s/g, '').slice(0, 20);
+    if (tooMany(bucket)) return res.status(429).json({ error: '번호가 여러 번 달랐습니다. 10분 뒤에 다시 하시거나 총무에게 말씀해 주세요.' });
     let auto = false;
     const out = await store.update(a.sub, (acc, others) => {
-      const r = A.submitName(acc, { name: b.name, member: b.member }, ctxFor(others));
+      const r = A.submitName(acc, { name: b.name, phone: b.phone, member: b.member }, ctxFor(others));
       auto = r.auto;
       return r.account;
     });
-    res.json({ ok: true, auto, me: view(out) });
+    if (out.reason === 'phone_differs') noteFail(bucket);
+    res.json({ ok: true, auto, me: viewMe(out) });
+  }));
+
+  app.post('/api/auth/phone', wrap(async (req, res) => {
+    if (!enabled) return off(res);
+    const a = await current(req);
+    if (!a) return res.status(401).json({ error: '먼저 구글로 로그인해 주세요.' });
+    const bucket = 'join:' + String(a.name || '').replace(/\s/g, '');
+    if (tooMany(bucket)) return res.status(429).json({ error: '번호가 여러 번 달랐습니다. 10분 뒤에 다시 하시거나 총무에게 말씀해 주세요.' });
+    const out = await store.update(a.sub, (acc, others) => A.submitPhone(acc, req.body || {}, ctxFor(others)));
+    if (!out.phone_ok && out.member && hasPhone(out.member)) noteFail(bucket);
+    res.json({ ok: true, me: viewMe(out) });
   }));
 
   // ---------- 관리자 (총무 열쇠 또는 가입 관리자 로그인) ----------
@@ -124,7 +144,7 @@ module.exports = function mountAccounts(app, deps) {
     const order = { pending: 0, new: 1, approved: 2, rejected: 3 };
     res.json({
       accounts: all.sort((x, y) => order[x.status] - order[y.status] || String(y.submitted_at || '').localeCompare(String(x.submitted_at || '')))
-        .map(x => ({ sub: x.sub, ...view(x), submitted_at: x.submitted_at || null, decided_by: x.decided_by || null })),
+        .map(x => ({ sub: x.sub, ...view(x), phone: x.phone || null, submitted_at: x.submitted_at || null, decided_by: x.decided_by || null })),
       roster: ROSTER.map(v => ({ v, label: labelOf(v) })),
     });
   }));
@@ -143,6 +163,8 @@ module.exports = function mountAccounts(app, deps) {
   return {
     enabled,
     async memberOf(req) { return A.memberOf(await current(req)); },
+    // 번호까지 확인된 회원인지. 회비처럼 남이 보면 안 되는 것은 이것도 본다
+    async phoneState(req) { const a = await current(req); return !a ? 'no' : a.phone_ok ? 'ok' : a.phone ? 'wait' : 'no'; },
     // 명단 밖에서 승인된 새 회원 이름들 (경기 라인업 등에 같이 보여 준다)
     async extraMembers() {
       const all = await store.all();

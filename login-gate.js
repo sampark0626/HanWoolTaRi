@@ -15,6 +15,12 @@ module.exports = function makeGate(getAccounts) {
       if (!a || !a.enabled) return null;
       try { return await a.memberOf(req); } catch { return null; }
     },
+    // 'ok' 번호까지 확인됨 | 'wait' 총무 확인 대기 | 'no' 아직
+    async phone(req) {
+      const a = acc();
+      if (!a || !a.enabled || !a.phoneState) return 'no';
+      try { return await a.phoneState(req); } catch { return 'no'; }
+    },
     async need(req, res) {
       const m = await gate.member(req);
       if (!m) {

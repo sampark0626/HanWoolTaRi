@@ -422,13 +422,13 @@ app.post('/api/admin/delete', async (req, res) => {
 });
 
 // ---------- 구글 로그인 · 활동명 · 승인 (/account.html) ----------
-// 로그인 → 활동명(실명) → 명단에 있으면 바로 승인, 없으면 총무 승인(전화번호 안 씀). 따로 돈다.
+// 로그인 → 이름·전화번호 → 명부와 맞으면 바로 승인, 아니면 총무 확인. 따로 돈다.
 // 켜져 있으면 투표·보드·등번호·경기 기록도 이 로그인으로 본인을 정한다(login-gate.js). 그래서 그것들보다 먼저 붙인다.
 let accounts = null;
 try {
   accounts = require('./account-routes')(app, {
     store: require('./account-store')(pgPool),
-    ROSTER, LABELS, DORMANT, guard,
+    ROSTER, LABELS, DORMANT, guard, AUTH, codeOk, tooMany, noteFail,
     ADMINS: process.env.ACCOUNT_ADMINS || '',
     CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
     SECRET: require('./account-routes').secretFrom(process.env),

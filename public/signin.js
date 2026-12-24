@@ -1,5 +1,5 @@
 // 로그인 · 가입 조각. 첫 화면(app.js)과 계정 화면(account.js)이 같이 쓴다.
-//   구글 버튼 한 번 → (처음이면) 실명 한 칸 → 끝. 명부에 있으면 그 자리에서 승인된다.
+//   구글 버튼 한 번 → (처음이면) 이름과 전화번호 → 끝. 명부와 맞으면 그 자리에서 승인된다.
 // 화면은 상자 하나만 그린다. 승인된 뒤에 어디로 갈지는 부른 쪽이 onMe 에서 정한다.
 (() => {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
@@ -65,9 +65,9 @@
       const draw = join => {
         paint(`${app ? '<p>이 앱 안에서는 구글 로그인이 막힐 수 있습니다. 안 되면 메뉴에서 「다른 브라우저로 열기」를 눌러주세요.</p>' : ''}
           ${join ? `<h3>처음 오셨군요. 이렇게 가입합니다</h3>
-            <ol class="sgsteps"><li>아래에서 구글 계정을 고릅니다</li><li>실명을 적고 「가입하기」를 누릅니다</li><li>「입장하기」를 누르면 끝입니다</li></ol>` : ''}
+            <ol class="sgsteps"><li>아래에서 구글 계정을 고릅니다</li><li>이름과 전화번호를 적고 「가입하기」를 누릅니다</li><li>「입장하기」를 누르면 끝입니다</li></ol>` : ''}
           <div class="sggoogle"></div>
-          <p class="sghelp">${join ? '명부에 있는 이름이면 바로 가입되고, 없으면 총무가 확인한 뒤 승인합니다.' : '한 번 로그인하면 이 기기에서는 다시 묻지 않습니다.'}</p>
+          <p class="sghelp">${join ? '명부의 이름·전화번호와 맞으면 바로 가입되고, 다르면 총무가 확인한 뒤 승인합니다.' : '한 번 로그인하면 이 기기에서는 다시 묻지 않습니다.'}</p>
           ${join ? '<button type="button" class="plainlink" data-sg="mode">이미 가입했습니다</button>'
             : '<div class="sgjoin"><p>처음 오셨나요?</p><button type="button" class="ghost" data-sg="mode">회원가입</button></div>'}`);
         box.querySelector('[data-sg="mode"]').onclick = () => draw(!join);
@@ -85,7 +85,7 @@
     if (me.status === 'pending' && !o.edit) {
       paint(`<p><b>${esc(me.name)}</b> 님으로 신청했습니다. ${esc(me.reason || '')}</p>
         <button type="button" class="primary" data-sg="again">승인됐는지 확인</button>
-        <button type="button" class="plainlink" data-sg="edit">이름 다시 적기</button>`);
+        <button type="button" class="plainlink" data-sg="edit">이름·번호 다시 적기</button>`);
       box.querySelector('[data-sg="edit"]').onclick = () => mount(box, { ...o, edit: true });
       box.querySelector('[data-sg="again"]').onclick = async () => {
         try {
@@ -96,18 +96,22 @@
       return;
     }
 
-    // 실명 한 칸
-    paint(`<form><label>실명<input name="name" maxlength="20" autocomplete="name" enterkeyhint="done"
+    // 이름과 전화번호
+    paint(`<form><label>실명<input name="name" maxlength="20" autocomplete="name" enterkeyhint="next"
         value="${esc(me.name || me.suggest || '')}"></label>
+      <label>전화번호<input name="phone" type="tel" inputmode="numeric" maxlength="20" autocomplete="tel-national" placeholder="010-0000-0000"></label>
       <button type="submit" class="primary">가입하기</button></form>
+      <p class="sghelp">명부의 이름·번호와 맞으면 바로 가입됩니다. 번호가 바뀌었으면 새 번호를 적어주세요.</p>
       <div class="sgwho" hidden></div>
       ${me.status === 'rejected' ? '<p class="sghelp">지난 신청은 승인되지 않았습니다. 이름을 확인하고 다시 신청해 주세요.</p>' : ''}`);
     const f = box.querySelector('form'), btn = f.querySelector('button');
     const send = async member => {
       const name = f.elements.name.value.trim();
       if (!name) { err('이름을 적어주세요.'); f.elements.name.focus(); return; }
+      const phone = f.elements.phone.value.trim();
+      if (!phone) { err('전화번호를 적어주세요.'); f.elements.phone.focus(); return; }
       btn.disabled = true; err('');
-      try { o.onMe((await post('/api/auth/name', { name, member })).me); }
+      try { o.onMe((await post('/api/auth/name', { name, phone, member })).me); }
       catch (e) {
         btn.disabled = false;
         const c = (e.data || {}).needChoice, w = box.querySelector('.sgwho');
@@ -122,7 +126,20 @@
     f.onsubmit = e => { e.preventDefault(); send(); };
   }
 
-  const api = { mount, inApp, outUrl };
+  // 번호를 묻기 전에 가입한 회원이 번호만 한 번 확인한다 (계정 화면)
+  function mountPhone(box, o) {
+    box.innerHTML = `<div class="sgbox"><form><label>전화번호<input name="phone" type="tel" inputmode="numeric" maxlength="20" autocomplete="tel-national" placeholder="010-0000-0000"></label>
+      <button type="submit" class="primary">번호 확인</button></form>
+      <p class="sgerr" role="alert" hidden></p></div>`;
+    const f = box.querySelector('form'), p = box.querySelector('.sgerr'), btn = f.querySelector('button');
+    f.onsubmit = async e => {
+      e.preventDefault(); btn.disabled = true; p.hidden = true;
+      try { o.onMe((await post('/api/auth/phone', { phone: f.elements.phone.value })).me); }
+      catch (x) { btn.disabled = false; p.textContent = x.message; p.hidden = false; }
+    };
+  }
+
+  const api = { mount, mountPhone, inApp, outUrl };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.SignIn = api;
 })();

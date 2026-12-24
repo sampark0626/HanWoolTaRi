@@ -77,9 +77,10 @@
   function dues(d) {
     if (d === undefined) return card('내 회비', '<p class="frhelp">불러오는 중…</p>');
     const say = !d ? '회비를 불러오지 못했습니다. 잠시 뒤에 다시 열어주세요.'
-      : { 'login-off': '구글 로그인이 열리면 본인 회비를 여기서 볼 수 있습니다.', empty: '아직 회비 내역이 올라오지 않았습니다.',
+      : { phone: '본인 확인을 위해 전화번호를 한 번만 확인해 주세요.', 'phone-wait': '적으신 전화번호를 총무가 확인하고 있습니다. 확인되면 회비가 보입니다.',
+        'login-off': '구글 로그인이 열리면 본인 회비를 여기서 볼 수 있습니다.', empty: '아직 회비 내역이 올라오지 않았습니다.',
         none: '장부에서 회원님을 찾지 못했습니다. 총무에게 말씀해 주세요.' }[d.state];
-    if (say) return card('내 회비', `<p class="frhelp">${say}</p>`);
+    if (say) return card('내 회비', `<p class="frhelp">${say}</p>${d && d.state === 'phone' ? '<a class="primary linkbtn" href="/account.html">전화번호 확인하기</a>' : ''}`);
     return card(`${d.year}년 내 회비`, `<p class="frbig">${left(d.me)}</p>` + duesBody(d));
   }
   // 얼마 중 얼마를, 언제 냈는지

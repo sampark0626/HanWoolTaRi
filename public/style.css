@@ -1303,3 +1303,10 @@ body.acct { background: var(--hw-gray-0); }
 .evform .frcheck input { width: 22px; height: 22px; margin: 0; }
 #adPosts[hidden], #adDues[hidden] { display: none; }
 @media (max-width: 340px) { .frkit { grid-template-columns: 1fr; } .frjersey { max-width: 150px; } .frtabs span { font-size: 12px; } }
+
+/* 전화번호 확인 (2026-12-24) */
+.sgbox label + label { margin-top: 14px; }
+.aphone { margin: 14px 0; padding: 14px 16px; border: 1.5px solid var(--hw-blue); border-radius: 12px; }
+.aphone .sgbox label { margin-top: 10px; }
+.aphone1 { margin-top: 4px; font-size: 16px; font-weight: 700; }
+.aphone1 a { color: var(--hw-blue); }

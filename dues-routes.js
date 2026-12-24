@@ -50,7 +50,12 @@ module.exports = function mountDues(app, deps) {
     let who;
     if (req.query.key) { if (!guard(req, res)) return; who = String(req.query.member || ''); }
     else if (!login.on) return res.json({ state: 'login-off' });
-    else { who = await login.need(req, res); if (!who) return; }
+    else {
+      who = await login.need(req, res); if (!who) return;
+      // 이름만 확인된 계정에는 주지 않는다 (번호를 묻기 전에 가입한 회원)
+      const p = await login.phone(req);
+      if (p !== 'ok') return res.json({ state: p === 'wait' ? 'phone-wait' : 'phone' });
+    }
     const d = await read();
     if (!d) return res.json({ state: 'empty' });
     const m = Object.prototype.hasOwnProperty.call(d.members, who) ? d.members[who] : null;
