@@ -300,7 +300,7 @@ npm test
 |---|---|---|
 | `NUMBERS` | △ | `이름:번호,…` — 명부의 기존 등번호. 없으면 전부 빈 번호에서 시작한다 |
 | `SIZES` | | `이름:XL,…` — 명부의 기존 사이즈. 신청 화면에 미리 채워 준다 |
-| `KIT_OPEN` | | 처음 신청(`first`)의 시작값. 관리 화면에서 한 번이라도 여닫으면 DB 값이 이긴다 |
+| `KIT_OPEN` | | 처음 신청(`first`)의 시작값. **기본은 닫힘**, `true`면 열림. 관리 화면에서 한 번이라도 여닫으면 DB 값이 이긴다 |
 | `KIT_DEADLINE` | | 마감 시각 기본값. 관리자 API(`/api/kit/admin/deadline`)로 바꾸면 DB 값이 이긴다 |
 
 두 값은 **`scripts/make_kit_env.py`가 만든다** (명부와 `DORMANT.txt`를 읽는다).

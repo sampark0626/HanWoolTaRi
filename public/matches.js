@@ -8,7 +8,7 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const POS = Object.fromEntries(C.POSITIONS.map(p => [p.id, p]));
+  const POS = C.POS_BY;
   const GROUP_CLS = { 골키퍼: 'g-gk', 수비: 'g-df', 미드필드: 'g-mf', 공격: 'g-fw' };
   const badge = id => (POS[id] ? `<i class="pb ${GROUP_CLS[POS[id].group]}" title="${POS[id].name}">${C.POS_CODE[id]}</i>` : '');
   const TEAM_COLOR = ['#e4572e', '#2e86de'];
@@ -300,7 +300,7 @@
   function renderLineupEditor() {
     const m = S.cur, box = $('editBox');
     const teams = m.kind === 'opponent' ? [0] : [0, 1];
-    const posOpt = sel => `<option value="">-</option>` + C.POSITIONS.map(p => `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>${p.name}</option>`).join('');
+    const posOpt = sel => `<option value="">-</option>` + C.POSITIONS.concat(C.isEither(sel) ? POS[sel] : []).map(p => `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>${C.POS_CODE[p.id]} ${p.name}</option>`).join('');
     const memOpt = sel => `<option value="">선수 고르기</option>` + S.meta.members.map(x => `<option value="${esc(x.v)}"${x.v === sel ? ' selected' : ''}>${esc(x.label)}</option>`).join('');
     box.innerHTML = `<div class="b-card m-edit"><h2>라인업 고치기</h2>
       <p class="m-help">처음부터 끝까지 뛴 선수는 분을 비워 두세요. 교체로 나갔으면 「나옴」, 들어왔으면 「들어감」에 분을 적습니다. 다시 들어온 선수는 한 줄 더 추가합니다.</p>

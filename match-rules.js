@@ -21,7 +21,7 @@
 
 const KINDS = ['scrimmage', 'opponent'];
 const KIND_LABEL = { scrimmage: '청백전', opponent: '상대팀 경기' };
-const POS_IDS = ['GK', 'CB', 'SB', 'DM', 'CM', 'AM', 'WG', 'ST'];
+const POS_IDS = ['GK', 'LB', 'CB', 'RB', 'DM', 'CM', 'AM', 'LW', 'ST', 'RW', 'SB', 'WG'];   // 끝의 둘은 좌우를 안 나누던 때의 기록
 const DURATION_DEFAULT = 25;
 const DURATION_MAX = 120;
 const LINEUP_MAX = 80;
@@ -290,7 +290,7 @@ function matchTitle(m) {
 }
 
 // 포메이션 보드의 팀·자리를 청백전 라인업으로 옮긴다.
-//   board: draft.js 상태, core: public/core.js (FORMATION_BY_ID·SLOT_TO_POS)
+//   board: draft.js 상태, core: public/core.js (FORMATION_BY_ID)
 //   필드에 놓인 말은 가장 가까운 슬롯(0.1 안)의 포지션으로 선발, 벤치 선수는 bench로 따로 돌려준다
 //   (뛰었는지 모르니 라인업에 바로 넣지 않는다). 감독이 말을 하나도 안 놓았으면 팀원 전부를 선발로 본다.
 const NEAR = 0.1;
@@ -315,7 +315,7 @@ function lineupFromBoard(board, roster, core) {
         const d = Math.hypot(s.x - pc.x, s.y - pc.y);
         if (d < bd) { bd = d; best = s; }
       }
-      const pos = best ? (core.SLOT_TO_POS[best.role] || null) : null;
+      const pos = best ? best.role : null;
       rows.push({ member: n, team: t, pos, in: 0, out: null });
     }
   });

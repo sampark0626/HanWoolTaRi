@@ -51,7 +51,7 @@
   function attendance(j) {
     const s = j && j.stat;
     if (!s) return '';
-    return card('출석', `<p class="frhelp">${s.month.held ? `이번 달 ${s.month.held}번 중 ${s.month.yes}번` : '이번 달은 아직 경기 전입니다'}. 참석으로 답한 자체전과 경기를 셉니다.</p>`,
+    return card('출석', `<p class="frhelp">${s.month.held ? `이번 달 ${s.month.held}번 중 ${s.month.yes}번 참석했습니다.` : '이번 달은 아직 경기 전입니다.'}</p>`,
       `<b class="frside">올해 ${s.year.yes}번</b>`);
   }
 
@@ -76,7 +76,7 @@
         <p class="frsum"><span>낸 돈 <b>${won(m.paid)}</b></span><span>${m.state === '직책' ? '상조비' : '올해 회비'} <b>${won(m.target)}</b></span></p>` : ''}
       ${m.rows.length ? `<ul class="frrows">${m.rows.map(r => `<li><span>${r.date ? md(r.date) : '작년에 미리 냄'}</span><b>${won(r.amount)}</b></li>`).join('')}</ul>`
         : m.target ? '<p class="frhelp">올해 낸 내역이 없습니다.</p>' : ''}
-      <p class="frhelp">${md(d.asOf)}까지 통장에 들어온 돈입니다.${m.unpaid ? ' 회비는 연말까지 내시면 됩니다.' : ''}</p>`;
+      <p class="frhelp">${md(d.asOf)}까지 입금${m.unpaid ? ' · 연말까지 내시면 됩니다' : '된 내역입니다'}</p>`;
   }
   // 메인에는 한 줄로 두고, 누르면 그 자리에서 내역이 펼쳐진다. 볼 수 있을 때만 나온다.
   const duesLine = d => (d && d.state === 'ok'

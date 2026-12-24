@@ -97,7 +97,7 @@ test('게시판 사진: 붙이고, 고쳐도 남고, 빼거나 글을 지우면 
 
 test('회비 안내: 기본 글이 있고 총무가 고치면 바뀐다', async t => {
   const call = await serve(t);
-  assert.match((await call('/posts')).body.rules.lines[0], /360,000원/);
+  assert.match((await call('/posts')).body.rules.lines[0], /36만원/);
   assert.equal((await call('/posts/admin/rules', { text: '바꿈' })).status, 403);
   await call('/posts/admin/rules?key=K', { text: '한 줄\n\n두 줄 ' });
   assert.deepEqual((await call('/posts')).body.rules.lines, ['한 줄', '두 줄']);

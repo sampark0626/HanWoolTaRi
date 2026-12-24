@@ -7,24 +7,37 @@
 
   // 회원이 고르는 포지션. 1~3개, 고른 순서가 곧 우선순위(주 포지션 → 부 포지션).
   //
-  // **좌우는 묻지 않는다** (총무 확인 2026-10-17). 조기축구에서 왼쪽/오른쪽 구분은
-  // 큰 의미가 없고, 물어봐야 고를 것만 늘어 입력이 길어진다. 포메이션의 왼쪽·오른쪽
-  // 자리는 **주발**로 가늠한다 — 왼발잡이를 왼쪽에 세우는 식이다 (fitCost 참고).
+  // **좌우를 나눠 묻는다** (총무 요청 2026-12-25). 전에는 풀백(SB)·윙어(WG)로만 받았다.
+  // 그때 적은 값은 왼쪽인지 오른쪽인지 알 수 없으니 **넘겨짚어 바꾸지 않는다** —
+  // 본인이 다시 고를 때까지 「LB/RB」「LW/RW」로 보여주고, 어느 쪽에든 설 수 있는 것으로 본다.
+  //
+  // 화면에는 영어 약자(code)로 쓴다. 고르는 화면에서만 약자 아래에 정식 이름을 함께 적는다.
+  // id 는 저장된 값이라 바꾸지 않는다 — FW 의 id 는 ST 다.
   const POSITIONS = [
-    { id: 'GK', name: '골키퍼',         hint: '골문을 지킵니다',        group: '골키퍼' },
-    { id: 'CB', name: '센터백',         hint: '중앙 수비수',                group: '수비' },
-    { id: 'SB', name: '풀백', code: 'FB', hint: '측면 수비수 · 좌우 상관없이',   group: '수비' },
-    { id: 'DM', name: '수비형 미드필더', hint: '수비 앞에서 끊어줍니다', group: '미드필드' },
-    { id: 'CM', name: '중앙 미드필더',   hint: '중원에서 연결합니다',    group: '미드필드' },
-    { id: 'AM', name: '공격형 미드필더', hint: '공격수 뒤에서',         group: '미드필드' },
-    { id: 'WG', name: '윙어', code: 'W',  hint: '측면 공격수 · 좌우 상관없이',   group: '공격' },
-    { id: 'ST', name: '스트라이커',     hint: '최전방 공격수',          group: '공격' },
+    { id: 'GK', name: '골키퍼',          group: '골키퍼' },
+    { id: 'LB', name: '레프트백',        group: '수비' },
+    { id: 'CB', name: '센터백',          group: '수비' },
+    { id: 'RB', name: '라이트백',        group: '수비' },
+    { id: 'DM', name: '수비형 미드필더', group: '미드필드' },
+    { id: 'CM', name: '중앙 미드필더',   group: '미드필드' },
+    { id: 'AM', name: '공격형 미드필더', group: '미드필드' },
+    { id: 'LW', name: '레프트 윙어',     group: '공격' },
+    { id: 'ST', name: '포워드', code: 'FW', group: '공격' },
+    { id: 'RW', name: '라이트 윙어',     group: '공격' },
   ];
-  // 이름은 정식 포지션명으로 쓴다 (총무 요청 2026-12-25). id 는 저장된 값이라 바꾸지 않고,
-  // 좁은 자리에 넣는 약어만 code 로 따로 둔다.
-  const POS_CODE = Object.fromEntries(POSITIONS.map(p => [p.id, p.code || p.id]));
-  const SLOT_NAME = { LB: '레프트백', RB: '라이트백', LW: '레프트 윙어', RW: '라이트 윙어' };
-  const slotName = role => SLOT_NAME[role] || (POSITIONS.find(p => p.id === (SLOT_TO_POS[role] || role)) || {}).name || role;
+  // 좌우를 안 묻던 시절의 값. 새로 고를 수는 없고 보여주기만 한다.
+  const EITHER = [
+    { id: 'SB', name: '풀백', code: 'LB/RB', group: '수비', sides: ['LB', 'RB'] },
+    { id: 'WG', name: '윙어', code: 'LW/RW', group: '공격', sides: ['LW', 'RW'] },
+  ];
+  const POS_BY = Object.fromEntries(POSITIONS.concat(EITHER).map(p => [p.id, p]));
+  const POS_CODE = Object.fromEntries(Object.values(POS_BY).map(p => [p.id, p.code || p.id]));
+  // 저장된 값 하나가 가리키는 자리들. SB → LB, RB
+  const sidesOf = id => (POS_BY[id] && POS_BY[id].sides) || [id];
+  const isEither = id => !!(POS_BY[id] && POS_BY[id].sides);
+  // 적어 낸 목록에서 이 자리가 몇 번째인지. 없으면 -1
+  const posIndex = (list, id) => (list || []).findIndex(p => p === id || sidesOf(p).includes(id));
+  const slotName = role => (POS_BY[role] || {}).name || role;
   const POS_IDS = POSITIONS.map(p => p.id);
   const MAX_POS = 3;
 
@@ -36,15 +49,7 @@
   ];
   const FOOT_IDS = FEET.map(f => f.id);
 
-  // 포메이션 슬롯은 좌우가 있는 실제 자리다. 회원이 고른 포지션과 이렇게 짝지어진다.
-  const SLOT_TO_POS = {
-    GK: 'GK', CB: 'CB', LB: 'SB', RB: 'SB',
-    DM: 'DM', CM: 'CM', AM: 'AM', LW: 'WG', RW: 'WG', ST: 'ST',
-  };
   const SLOT_SIDE = { LB: 'L', LW: 'L', RB: 'R', RW: 'R' };   // 나머지는 좌우가 없다
-
-  // 좌우를 묻던 시절에 들어온 값. 통합된 자리로 옮겨 받는다.
-  const LEGACY_POS = { LB: 'SB', RB: 'SB', LW: 'WG', RW: 'WG' };
   const FIELD_MAX = 11;                      // 필드에 올릴 수 있는 인원
 
   // 포메이션 슬롯: [포지션, x, y]. x 0=왼쪽 1=오른쪽, y 0=상대 골대 1=우리 골대.
@@ -86,9 +91,9 @@
   const FORMATION_BY_ID = Object.fromEntries(FORMATIONS.map(f => [f.id, f]));
 
   // 포지션 사이의 거리 — 적어 낸 자리가 아니어도 "가까운 자리"는 있다.
-  const NEAR = [['CB', 'SB'], ['CB', 'DM'], ['SB', 'DM'], ['SB', 'WG'],
-    ['DM', 'CM'], ['CM', 'AM'], ['AM', 'ST'],
-    ['WG', 'AM'], ['WG', 'CM'], ['WG', 'ST']];
+  const NEAR = [['CB', 'LB'], ['CB', 'RB'], ['LB', 'RB'], ['CB', 'DM'], ['LB', 'DM'], ['RB', 'DM'],
+    ['LB', 'LW'], ['RB', 'RW'], ['LW', 'RW'], ['DM', 'CM'], ['CM', 'AM'], ['AM', 'ST'],
+    ['LW', 'AM'], ['RW', 'AM'], ['LW', 'CM'], ['RW', 'CM'], ['LW', 'ST'], ['RW', 'ST']];
   const DIST = (() => {
     const adj = Object.fromEntries(POS_IDS.map(p => [p, []]));
     for (const [a, b] of NEAR) { adj[a].push(b); adj[b].push(a); }
@@ -111,26 +116,25 @@
   // 인원을 맞추려면 누군가는 낯선 자리에 서야 하고, 조기축구에선 그게 정상이다.
   // 아무도 안 적어 낸 자리도 비워두지 않고 가장 덜 어색한 사람을 세운다.
   //
-  // 좌우(LB/RB, LW/RW)는 주발로 가늠한다. 차이를 아주 작게 둔 것은 일부러다 —
-  // 발 때문에 포지션이 맞는 사람을 제치고 엉뚱한 사람이 서면 안 된다.
+  // 좌우를 직접 고른 자리는 고른 대로 세운다. 좌우를 안 고른 분(SB·WG)과 낯선 측면에 서는 분만
+  // 주발로 가늠한다. 차이를 아주 작게 둔 것은 일부러다 — 발이 포지션을 이기면 안 된다.
   function fitCost(positions, role, foot) {
-    const want = SLOT_TO_POS[role] || role;
-    let base;
+    let base, picked = false;
     if (!positions || !positions.length) base = role === 'GK' ? 60 : 20;
     else {
-      const at = positions.indexOf(want);
-      if (at >= 0) base = at;
+      const at = posIndex(positions, role);
+      if (at >= 0) { base = at; picked = positions[at] === role; }
       else {
         let best = Infinity;
-        for (const p of positions) {
-          const d = DIST[p] && DIST[p][want];
+        for (const p of positions) for (const q of sidesOf(p)) {
+          const d = DIST[q] && DIST[q][role];
           if (d != null && d + 2 < best) best = d + 2;
         }
         base = best === Infinity ? 50 : best;
       }
     }
     const side = SLOT_SIDE[role];
-    if (side && base < 50 && (foot === 'L' || foot === 'R'))
+    if (side && !picked && base < 50 && (foot === 'L' || foot === 'R'))
       base += (foot === side ? -0.2 : 0.4);     // 양발(B)과 모름은 그대로 둔다
     return base;
   }
@@ -181,20 +185,15 @@
   }
 
   // 회원이 낸 포지션 목록 검증: 1~3개, 중복 없음, 정해진 id만.
-  // 좌우를 묻던 시절의 LB/RB/LW/RW는 통합된 자리로 옮겨 받는다. 그러다 둘이 한 자리로
-  // 겹치면(LB+RB) 하나로 줄인다 — 거부할 일이 아니다.
+  // SB·WG 는 전에 적어 둔 값이다. 다른 것만 고치고 저장해도 막히지 않게 받아 준다.
   function cleanPositions(list) {
     if (!Array.isArray(list)) throw new Error('포지션을 골라주세요.');
     if (list.length < 1 || list.length > MAX_POS)
       throw new Error(`포지션은 1~${MAX_POS}개를 골라주세요.`);
     if (new Set(list).size !== list.length) throw new Error('같은 포지션을 두 번 고르셨습니다.');
-    const out = [];
-    for (const p of list) {
-      const v = LEGACY_POS[p] || p;
-      if (!POS_IDS.includes(v)) throw new Error('포지션 값이 올바르지 않습니다.');
-      if (!out.includes(v)) out.push(v);
-    }
-    return out;
+    for (const p of list)
+      if (typeof p !== 'string' || !Object.prototype.hasOwnProperty.call(POS_BY, p)) throw new Error('포지션 값이 올바르지 않습니다.');
+    return list.slice();
   }
 
   // 주발 검증. 고르지 않아도 된다 — 좌우를 안 따질 뿐이다.
@@ -206,8 +205,8 @@
   }
 
   return {
-    POSITIONS, POS_CODE, slotName, POS_IDS, MAX_POS, FIELD_MAX, FORMATIONS, FORMATION_BY_ID,
-    FEET, FOOT_IDS, SLOT_TO_POS, SLOT_SIDE, LEGACY_POS,
+    POSITIONS, POS_BY, POS_CODE, isEither, posIndex, slotName, POS_IDS, MAX_POS, FIELD_MAX, FORMATIONS, FORMATION_BY_ID,
+    FEET, FOOT_IDS, SLOT_SIDE,
     fitCost, autoLayout, cleanPieces, cleanPositions, cleanFoot,
   };
 });

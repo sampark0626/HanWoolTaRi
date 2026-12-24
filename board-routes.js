@@ -67,9 +67,7 @@ module.exports = function mountBoard(app, deps) {
       pool: D.poolOf(st, CTX),
       members: ROSTER_VIEW.map(({ v, label }) => {
         const p = posMap.get(v);
-        // 좌우를 묻던 시절 값이 남아 있을 수 있다. 통합된 자리로 바꿔 내려보낸다.
-        const pos = p && Array.isArray(p.pos) && p.pos.length
-          ? [...new Set(p.pos.map(x => C.LEGACY_POS[x] || x))] : null;
+        const pos = p && Array.isArray(p.pos) && p.pos.length ? p.pos.filter(x => C.POS_BY[x]) : null;
         return { v, label, num: num[v] == null ? null : num[v], active: CTX.isActive(st, v), pos, foot: (p && p.foot) || null };
       }),
       log: st.log.slice(-80).reverse(),

@@ -11,10 +11,10 @@
   const KN = window.KitNum;
   const EV = window.Schedule;
   const FR = window.Frames;
-  const POSBY = Object.fromEntries(C.POSITIONS.map(p => [p.id, p]));
-  // 위(상대 골대)에서 아래(우리 골대)로. 좌우를 안 묻기 때문에 한 줄에 한 자리씩 놓인다.
-  const PITCH_ROWS = ['ST', 'WG', 'AM', 'CM', 'DM', 'SB', 'CB', 'GK'];
-  const WIDE = { WG: 1, SB: 1 };          // 좌·우를 함께 덮는 자리 — 넓게 그린다
+  const POSBY = C.POS_BY;
+  const codeOf = id => C.POS_CODE[id] || id;   // 화면에 쓰는 약자
+  // 위(상대 골대)에서 아래(우리 골대)로. 좌우가 있는 자리는 한 줄에 둘을 나란히 놓는다.
+  const PITCH_ROWS = [['ST'], ['LW', 'RW'], ['AM'], ['CM'], ['DM'], ['LB', 'RB'], ['CB'], ['GK']];
 
   let CFG = null, BY = {};
   let voter = '', picks = [], zi = 0;
@@ -516,6 +516,11 @@
       : (me.pos.length ? '자리를 고치시겠어요?' : '어디서 뛰시나요?');
     $('plSkip').textContent = ADMIN_EDIT ? '취소' : '나중에 하기';
     $('plErr').hidden = true;
+    // 좌우를 안 나누던 때의 값은 여기서 새로 고르게 한다. 왼쪽인지 오른쪽인지 대신 정하지 않는다.
+    const either = me.pos.filter(C.isEither);
+    me.pos = me.pos.filter(p => !C.isEither(p));
+    $('plSplit').hidden = !either.length;
+    $('plSplit').textContent = either.length ? `전에 고른 ${either.map(p => POSBY[p].name).join('·')} 자리가 좌우로 나뉘었습니다. 다시 골라주세요.` : '';
     buildPitch();
     buildFeet();
     show('player');
@@ -523,14 +528,14 @@
   }
 
   function buildPitch() {
-    $('pitch').innerHTML = PITCH_ROWS.map(id => {
+    const zone = id => {
       const p = POSBY[id];
-      if (!p) return '';
       const at = me.pos.indexOf(id);
-      return `<button type="button" class="zone${WIDE[id] ? ' wide' : ''}${at >= 0 ? ' on' : ''}"
+      return `<button type="button" class="zone${at >= 0 ? ' on' : ''}"
         data-p="${id}" aria-pressed="${at >= 0}">
-        <span class="rk">${at + 1}</span><b>${p.name}</b><small>${p.hint}</small></button>`;
-    }).join('');
+        <span class="rk">${at + 1}</span><b>${C.POS_CODE[id]}</b><small>${p.name}</small></button>`;
+    };
+    $('pitch').innerHTML = PITCH_ROWS.map(r => (r.length > 1 ? `<div class="zrow">${r.map(zone).join('')}</div>` : zone(r[0]))).join('');
     $('plSave').disabled = !me.pos.length;
   }
 
@@ -611,7 +616,7 @@
     const form = C.FORMATION_BY_ID[f.id];
     if (!p || !form) return '';
     const s = form.slots.slice().sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
-    return C.slotName(s.role);
+    return codeOf(s.role);
   }
   const teamName = t => (BOARD.names || [])[t] || `${t ? 'B' : 'A'}팀`;
   const hasForm = t => Object.keys(((BOARD.formation || [])[t] || {}).pieces || {}).length > 0;
@@ -644,7 +649,7 @@
       if (!asked && !kclosed) todo.push({ sec: 'me', text: '등번호·사이즈를 아직 안 고르셨습니다', go: 'kit' });
       const kb = kclosed && !VIEW_AS ? '' : asked ? '<button type="button" class="frmore" data-go="kit">고치기</button>' : '';
       G.me.push(`<section class="frcard"><header><h3>유니폼</h3>${kb}</header>
-        <p class="frhelp">${kclosed && !VIEW_AS ? '등번호는 유니폼을 새로 맞출 때 바꿀 수 있습니다.' : asked ? `등번호 ${num == null ? '없음' : num + '번'}, 사이즈 ${size ? esc(sizeName(size)) : '없음'}로 신청하셨습니다.` : `${esc((KIT.round || {}).name || '새 유니폼')}은 아직 신청 전입니다.`}</p>
+        <p class="frhelp">${kclosed && !VIEW_AS ? '관리자가 신청을 열면 고칠 수 있습니다.' : asked ? `등번호 ${num == null ? '없음' : num + '번'}, 사이즈 ${size ? esc(sizeName(size)) : '없음'}로 신청하셨습니다.` : `${esc((KIT.round || {}).name || '새 유니폼')}은 아직 신청 전입니다.`}</p>
         ${kb || (kclosed && !VIEW_AS) ? '' : '<button type="button" class="primary" data-go="kit">신청하기</button>'}</section>`);
     }
     // --- 내정보: 포지션 ---
@@ -652,8 +657,8 @@
     const foot = (C.FEET.find(f => f.id === me.foot) || {}).name;
     const pedit = !pclosed || VIEW_AS;
     G.me.push(`<section class="frcard"><header><h3>포지션</h3>${pedit && me.pos.length ? '<button type="button" class="frmore" data-go="player">고치기</button>' : ''}</header>
-      ${me.pos.length ? `<ol class="lkpos">${me.pos.map(id => `<li>${POSBY[id] ? POSBY[id].name : id}</li>`).join('')}</ol>
-        <p class="frhelp">${me.pos.length > 1 ? '앞에 있을수록 먼저 뛰고 싶은 자리 · ' : ''}주발 ${foot || '안 고름'}</p>` : '<p class="frhelp">뛸 수 있는 자리를 골라 두면 감독이 팀을 짤 때 봅니다.</p>'}
+      ${me.pos.length ? `<ol class="lkpos">${me.pos.map(id => `<li>${codeOf(id)}</li>`).join('')}</ol>
+        <p class="frhelp">${me.pos.length > 1 ? '앞에 적은 자리가 먼저 · ' : ''}주발 ${foot || '안 고름'}</p>${pedit && me.pos.some(C.isEither) ? '<p class="frhelp">고치기에서 왼쪽·오른쪽을 골라주세요.</p>' : ''}` : '<p class="frhelp">뛸 수 있는 자리를 골라 두면 감독이 팀을 짤 때 봅니다.</p>'}
       ${!pedit ? '<p class="frhelp">입력 기간이 끝났습니다.</p>' : me.pos.length ? '' : '<button type="button" class="primary" data-go="player">포지션 고르기</button>'}</section>`);
     // --- 내정보: 자체전 팀 ---
     const mt = myTeam();
@@ -1132,17 +1137,17 @@
     const names = Object.keys(pieces);
     const field = names.map(v => {
       const q = pieces[v];
-      const first = board ? numOf(v) ?? '' : (posOfV(v)[0]) || '?';
+      const first = board ? numOf(v) ?? '' : codeOf(posOfV(v)[0]) || '?';
       return `<span class="fp${v === meV ? ' me' : ''}" style="left:${q.x * 100}%;top:${q.y * 100}%">
-        <i style="--fc:${color};--ft:${ink}">${first}</i><b>${esc(labOf(v))}</b></span>`;
+        <i${String(first).includes('/') ? ' class="two"' : ''} style="--fc:${color};--ft:${ink}">${first}</i><b>${esc(labOf(v))}</b></span>`;
     }).join('');
     const list = (BOARD.teams || [])[t] || [];
     // 스타팅은 이름 왼쪽에 초록불 — 포메이션을 짠 팀에서만. 나머지는 빈 동그라미이고 말로 가르지 않는다.
     const listHtml = list.map(v => {
-      const ps = posOfV(v).map(p => (POSBY[p] ? POSBY[p].name : p)).join(' · ');
+      const ps = posOfV(v).map(codeOf).join(' · ');
       const dot = names.length ? `<i class="sdot${names.includes(v) ? ' on' : ''}"></i>` : '';
       return `<li${v === meV ? ' class="me"' : ''}><b>${dot}${esc(labOf(v))}</b>
-        <span>${ps || '포지션 안 적음'}</span></li>`;
+        <span>${ps || '안 적음'}</span></li>`;
     }).join('');
     return { color, f, hasField: names.length > 0, field, list, listHtml };
   }
@@ -1430,7 +1435,7 @@
   // 한 분에 한 줄: 이름, 고른 자리(앞이 1순위), 주발
   const adRow = m => `<li><button type="button" class="admem${m.active ? '' : ' off'}" data-v="${esc(m.v)}" aria-label="${esc(m.label)} 포지션 고치기">
       <b>${esc(m.label)}${m.active ? '' : '<small>휴면</small>'}</b>
-      <span>${m.pos && m.pos.length ? m.pos.map(p => (POSBY[p] ? POSBY[p].name : p)).join(' · ') : '<em>아직 안 적음</em>'}${m.pos && FOOT_SHORT[m.foot] ? `<small>${FOOT_SHORT[m.foot]}</small>` : ''}</span><i>›</i></button></li>`;
+      <span>${m.pos && m.pos.length ? m.pos.map(codeOf).join(' · ') : '<em>아직 안 적음</em>'}${m.pos && FOOT_SHORT[m.foot] ? `<small>${FOOT_SHORT[m.foot]}</small>` : ''}</span><i>›</i></button></li>`;
 
   function renderAdPos() {
     const ms = BOARD.members || [];
@@ -1800,7 +1805,7 @@
     buildFeet();
   });
   $('plSave').addEventListener('click', savePlayer);
-  $('plSkip').addEventListener('click', () => { if (ADMIN_EDIT) backToAdmin(); else showHome(); });
+  $('plSkip').addEventListener('click', () => { if (ADMIN_EDIT) backToAdmin(); else { readMe(); showHome(); } });
   $('evBox').addEventListener('click', e => {
     const b = e.target.closest('.evbtn'); if (b) return replyEvent(b);
     if (e.target.closest('[data-tab="room"]')) openSec('room');          // 누가 나오는지

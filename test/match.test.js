@@ -31,7 +31,7 @@ test('라인업: 한 사람이 같은 시간에 두 번 뛸 수 없다 (교체�
 test('라인업: 명부에 없는 이름·잘못된 포지션·나온 분이 앞서는 경우를 막는다', () => {
   const m = mk();
   assert.throws(() => R.setLineup(m, [{ member: '누구', team: 0 }], ROSTER), /명부에 없는/);
-  assert.throws(() => R.setLineup(m, [{ member: '가', team: 0, pos: 'LB' }], ROSTER), /포지션/);
+  assert.throws(() => R.setLineup(m, [{ member: '가', team: 0, pos: 'XX' }], ROSTER), /포지션/);
   assert.throws(() => R.setLineup(m, [{ member: '가', team: 0, in: 10, out: 5 }], ROSTER), /뒤여야/);
 });
 

@@ -17,7 +17,7 @@
     del(k) { try { sessionStorage.removeItem(k); } catch (e) { /* 무시 */ } },
   };
 
-  const POS = Object.fromEntries(C.POSITIONS.map(p => [p.id, p]));
+  const POS = C.POS_BY;
   const GCLS = { 골키퍼: 'g-gk', 수비: 'g-df', 미드필드: 'g-mf', 공격: 'g-fw' };
   const GROUPS = ['골키퍼', '수비', '미드필드', '공격'];
   const gOf = id => GCLS[POS[id].group];
@@ -213,12 +213,12 @@
     const d = S.data, ms = d.members;
     const act = ms.filter(m => m.active), off = ms.filter(m => !m.active);
     const filled = act.filter(m => m.pos).length;
-    const count = id => act.filter(m => m.pos && m.pos.includes(id)).length;
+    const count = id => act.filter(m => C.posIndex(m.pos, id) >= 0).length;
 
     let list = ms.filter(m => S.show === 'all' || (S.show === 'act' ? m.active : !m.active));
     if (S.posFilter) {
-      list = list.filter(m => m.pos && m.pos.includes(S.posFilter))
-        .sort((a, b) => a.pos.indexOf(S.posFilter) - b.pos.indexOf(S.posFilter));
+      list = list.filter(m => C.posIndex(m.pos, S.posFilter) >= 0)
+        .sort((a, b) => C.posIndex(a.pos, S.posFilter) - C.posIndex(b.pos, S.posFilter));
     } else {
       list = [...list].sort((a, b) => (b.active - a.active));
     }
@@ -243,7 +243,7 @@
       </div>
       <div class="b-poschips" aria-label="포지션별 보기">
         ${C.POSITIONS.map(p => `<button type="button" data-act="pf" data-p="${p.id}"
-          class="b-pc${S.posFilter === p.id ? ' on' : ''}"><i class="pb ${gOf(p.id)}">${p.name}</i><b>${count(p.id)}</b></button>`).join('')}
+          class="b-pc${S.posFilter === p.id ? ' on' : ''}"><i class="pb ${gOf(p.id)}" title="${p.name}">${C.POS_CODE[p.id]}</i><b>${count(p.id)}</b></button>`).join('')}
       </div>
       ${list.length ? `<div class="b-grid">${list.map(memHtml).join('')}</div>`
         : '<p class="b-empty">조건에 맞는 회원이 없습니다.</p>'}`;
@@ -258,7 +258,7 @@
       if (!S.loginMe) { toast('구글로 로그인한 뒤 본인 포지션을 고를 수 있습니다.'); return; }
       if (v !== S.loginMe) { toast('본인 포지션만 고를 수 있습니다.'); return; }
     }
-    ps = { v, sel: (m.pos || []).slice(), foot: m.foot || '' };
+    ps = { v, sel: (m.pos || []).filter(p => !C.isEither(p)), split: (m.pos || []).filter(C.isEither), foot: m.foot || '' };
     $('psTitle').textContent = `${m.label} 님의 포지션`;
     $('psCode').value = '';
     $('psAuth').hidden = !(S.data.needCode && !isFull());
@@ -274,13 +274,12 @@
     $('posSheet').hidden = true; document.body.style.overflow = ''; S.busy = Math.max(0, S.busy - 1); ps = null;
   }
   function buildPosGrid() {
-    $('psGrid').innerHTML = GROUPS.map(g => `<div class="b-pg"><h5>${g}</h5><div>
+    $('psGrid').innerHTML = (ps.split.length ? `<p class="b-split">전에 고른 ${ps.split.map(p => POS[p].name).join('·')} 자리가 좌우로 나뉘었습니다. 다시 골라주세요.</p>` : '') + GROUPS.map(g => `<div class="b-pg"><h5>${g}</h5><div>
       ${C.POSITIONS.filter(p => p.group === g).map(p => {
         const at = ps.sel.indexOf(p.id);
         return `<button type="button" class="b-pbtn ${gOf(p.id)}${at >= 0 ? ' on' : ''}" data-p="${p.id}">
-          <span class="rk">${at + 1}</span><b>${p.name}</b><small>${p.hint}</small></button>`;
+          <span class="rk">${at + 1}</span><b>${C.POS_CODE[p.id]}</b><small>${p.name}</small></button>`;
       }).join('')}</div></div>`).join('') +
-      // 좌우를 묻지 않는 대신 주발을 받는다 — 왼쪽·오른쪽 자리는 이걸로 가늠한다
       `<div class="b-pg"><h5>주발</h5><div class="b-feet">
         ${C.FEET.map(f => `<button type="button" class="b-fbtn${ps.foot === f.id ? ' on' : ''}" data-f="${f.id}">${f.name}</button>`).join('')}
       </div></div>`;
@@ -425,8 +424,8 @@
     if (d.phase === 'draft' || (d.phase === 'review' && poolSet.length)) {
       let list = poolSet.map(v => S.byV[v]).filter(Boolean);
       if (S.poolFilter) {
-        list = list.filter(m => m.pos && m.pos.includes(S.poolFilter))
-          .sort((a, b) => a.pos.indexOf(S.poolFilter) - b.pos.indexOf(S.poolFilter));
+        list = list.filter(m => C.posIndex(m.pos, S.poolFilter) >= 0)
+          .sort((a, b) => C.posIndex(a.pos, S.poolFilter) - C.posIndex(b.pos, S.poolFilter));
       } else {
         list = [...list].sort((a, b) => (!!b.pos - !!a.pos));
       }
@@ -444,11 +443,11 @@
           <span class="ic"><b>${esc(main)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
           <div class="who"><b>${esc(m.label)}</b>${bandTag(m.v)}${badges(m.pos)}</div>${btn}</div>`;
       }).join('');
-      pool = `<h2 class="b-h">남은 선수 <small>${poolSet.length}명${S.poolFilter ? ` · ${S.poolFilter} 보기` : ''}</small></h2>
+      pool = `<h2 class="b-h">남은 선수 <small>${poolSet.length}명${S.poolFilter ? ` · ${C.POS_CODE[S.poolFilter]} 보기` : ''}</small></h2>
         <div class="b-poschips">
           <button type="button" data-act="pool" data-p="" class="b-pc${S.poolFilter ? '' : ' on'}">전체</button>
           ${C.POSITIONS.map(p => `<button type="button" data-act="pool" data-p="${p.id}"
-            class="b-pc${S.poolFilter === p.id ? ' on' : ''}"><i class="pb ${gOf(p.id)}">${p.name}</i></button>`).join('')}
+            class="b-pc${S.poolFilter === p.id ? ' on' : ''}"><i class="pb ${gOf(p.id)}" title="${p.name}">${C.POS_CODE[p.id]}</i></button>`).join('')}
         </div>
         ${rows ? `<div class="b-pool">${rows}</div>` : '<p class="b-empty">조건에 맞는 선수가 없습니다.</p>'}`;
     }
@@ -557,7 +556,7 @@
     const [main, sub] = splitLabel(m.label);
     const first = m.pos ? m.pos[0] : '';
     return `<div class="tok${first === 'GK' ? ' gk' : ''}${S.sel === n ? ' sel' : ''}" data-n="${esc(n)}"
-      style="left:${p.x * 100}%;top:${p.y * 100}%"><span class="c">${first || '·'}</span>
+      style="left:${p.x * 100}%;top:${p.y * 100}%"><span class="c${C.isEither(first) ? ' two' : ''}">${C.POS_CODE[first] || '·'}</span>
       <span class="l">${esc(main)}${sub ? `<small>${esc(sub)}</small>` : ''}</span></div>`;
   }
 
@@ -602,7 +601,7 @@
     const chips = '';
 
     const def = C.FORMATION_BY_ID[f.id];
-    const slots = def.slots.map((s, i) => `<i class="fslot" data-act="slot" data-si="${i}" style="left:${s.x * 100}%;top:${s.y * 100}%">${s.role}</i>`).join('');
+    const slots = def.slots.map((s, i) => `<i class="fslot" data-act="slot" data-si="${i}" style="left:${s.x * 100}%;top:${s.y * 100}%">${C.POS_CODE[s.role]}</i>`).join('');
     const toks = Object.entries(f.pieces).map(([n, p]) => tokHtml(n, p, t)).join('');
     const pitch = `<div class="b-pitch${edit ? '' : ' ro'}" id="pitch" style="--tc:${color}">${LINES}${slots}${toks}</div>`;
 
@@ -802,9 +801,9 @@
       if (n === occ) return '지금 이 자리';
       if (!(n in f.pieces)) return '후보';
       const k = nearestSlot(t, f.pieces[n]);
-      return k >= 0 ? `필드 · ${slotName(slotsOf(t)[k].role)}` : '필드';
+      return k >= 0 ? `필드 · ${C.POS_CODE[slotsOf(t)[k].role]}` : '필드';
     };
-    $('slTitle').textContent = `${slotName(slot.role)} 자리`;
+    $('slTitle').textContent = `${C.POS_CODE[slot.role]} 자리`;
     $('slHelp').textContent = '이 자리에 어울리는 순서입니다. 누르면 바로 앉습니다. 이미 필드에 있는 선수는 서로 자리를 바꿉니다.';
     $('slList').innerHTML = rows.map(({ n, c }) => {
       const [tx, cl] = fitTag(n, c);
@@ -830,7 +829,7 @@
     $('slList').innerHTML = rows.map(({ i, s, c, occ }) => {
       const [tx, cl] = fitTag(name, c);
       return `<button type="button" class="b-srow${i === mine ? ' cur' : ''}" data-si="${i}">
-        <span class="nm"><b>${esc(slotName(s.role))}</b><span class="sub">${s.role}</span></span>
+        <span class="nm"><b>${C.POS_CODE[s.role]}</b><span class="sub">${esc(slotName(s.role))}</span></span>
         <span class="st">${i === mine ? '지금 이 자리' : occ ? esc(lab(occ)) + ' 있음' : '비어 있음'}</span>
         <span class="ft ${cl}">${tx}</span></button>`;
     }).join('');

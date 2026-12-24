@@ -10,19 +10,19 @@
   else root.LU = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
 
-  const code = id => ({ SB: 'FB', WG: 'W' }[id] || id);      // 화면 약어. core.js 의 POS_CODE 와 같다
-  const POS_ORDER = ['GK', 'CB', 'SB', 'DM', 'CM', 'AM', 'WG', 'ST'];
+  const code = id => ({ SB: 'LB/RB', WG: 'LW/RW', ST: 'FW' }[id] || id);      // 화면 약어. core.js 의 POS_CODE 와 같다
+  const POS_ORDER = ['GK', 'LB', 'CB', 'RB', 'SB', 'DM', 'CM', 'AM', 'LW', 'RW', 'WG', 'ST'];
 
   // 후보 이름을 놓는 기준점 — 희망 포지션(1순위)별 피치 비율 좌표. 좌우가 있는 자리는 번갈아 쓴다.
   // 같은 자리에 여럿이면 기준점에서 바깥으로 한 칸씩 밀려난다.
   const ANCHORS = {
     GK: [[.5, .965]],
     CB: [[.5, .85]],
-    SB: [[.075, .735], [.925, .735]],
+    LB: [[.075, .735]], RB: [[.925, .735]], SB: [[.075, .735], [.925, .735]],
     DM: [[.5, .65]],
     CM: [[.5, .535]],
     AM: [[.5, .405]],
-    WG: [[.075, .265], [.925, .265]],
+    LW: [[.075, .265]], RW: [[.925, .265]], WG: [[.075, .265], [.925, .265]],
     ST: [[.5, .115]],
   };
 
@@ -46,7 +46,7 @@
     const { W, H, boxes = [], items = [], measure, fs = 12, pad = 4, gap = 3 } = o;
     const taken = boxes.map(b => ({ ...b }));
     const out = {}, cnt = {};
-    const rank = it => { const i = POS_ORDER.indexOf((it.pos && it.pos[0]) || ''); return i < 0 ? 4 : i; };
+    const rank = it => { const i = POS_ORDER.indexOf((it.pos && it.pos[0]) || ''); return i < 0 ? POS_ORDER.indexOf('CM') : i; };
     const order = items.slice().sort((a, b) => rank(a) - rank(b) || String(a.label).localeCompare(String(b.label), 'ko'));
     const hit = r => r.x0 < pad || r.y0 < pad || r.x1 > W - pad || r.y1 > H - pad ||
       taken.some(p => !(r.x1 + gap <= p.x0 || r.x0 - gap >= p.x1 || r.y1 + gap <= p.y0 || r.y0 - gap >= p.y1));
@@ -201,8 +201,9 @@
     g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill();
     g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.lineWidth = 5; g.strokeStyle = 'rgba(255,255,255,.97)'; g.stroke();
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = font('900', Math.round(R * 0.62)); g.fillStyle = gk ? '#3b2600' : '#fff';
-    g.fillText(code(tk.pos && tk.pos[0]) || '·', cx, cy + 2);
+    const pc = code(tk.pos && tk.pos[0]) || '·';
+    g.font = font('900', Math.round(R * (pc.length > 3 ? 0.42 : 0.62))); g.fillStyle = gk ? '#3b2600' : '#fff';
+    g.fillText(pc, cx, cy + 2);
     // 이름표
     const [nm, sub] = splitLabel(tk.label);
     g.font = font('700', fs); const w1 = g.measureText(nm).width;
@@ -281,7 +282,7 @@
     });
     const others = o.roster.filter(r => !r.start).sort((a, b) => {
       const ra = POS_ORDER.indexOf((a.pos || [])[0]), rb = POS_ORDER.indexOf((b.pos || [])[0]);
-      return ((ra < 0 ? 9 : ra) - (rb < 0 ? 9 : rb)) || String(a.label).localeCompare(String(b.label), 'ko');
+      return ((ra < 0 ? 99 : ra) - (rb < 0 ? 99 : rb)) || String(a.label).localeCompare(String(b.label), 'ko');
     });
     const rows = starters.concat(others);
     g.fillStyle = '#16212b'; g.font = font('900', 34); g.textAlign = 'left'; g.textBaseline = 'alphabetic';

@@ -173,7 +173,10 @@ test('유니폼 신청 기간에만 등번호를 바꾼다', async t => {
   const { call } = await boot(t);
   const save = (n, num) => call('/kit/save', n, { number: num, size: 'L' });
   const act = b => call('/kit/admin/round?key=me', '운영님', b);
-  assert.equal((await save('회원님', 51)).status, 200);                // 처음 설정은 전처럼 열려 있다
+  assert.equal((await save('회원님', 51)).status, 403);                // 관리자가 열기 전에는 닫혀 있다
+  assert.equal((await call('/kit', '회원님')).body.open, false);
+  await act({ act: 'open' });
+  assert.equal((await save('회원님', 51)).status, 200);
   assert.equal((await call('/kit', '회원님')).body.round.asked, true);
   assert.equal((await call('/kit/admin/round?key=me', '감독님', { act: 'close' })).status, 403);
   await act({ act: 'close' });
@@ -196,6 +199,7 @@ test('여러 명을 한 번에 활동으로: 번호가 겹치면 아무도 바�
   const bulk = b => call('/roster/bulk?key=me', '운영님', b);
   const act = async n => (await call('/roster?key=me', '운영님')).body.members.find(m => m.v === n);
   assert.deepEqual([(await act('회원님')).join, (await act('회원님')).phone, (await act('새폰님')).phone], ['yes', 'ok', 'diff']);
+  await call('/kit/admin/round?key=me', '운영님', { act: 'open' });
   await call('/kit/save', '회원님', { number: 6, size: 'L' });         // 휴면님이 쓰던 번호
   assert.equal((await bulk({ members: ['휴면님'], active: true })).status, 409);
   assert.equal((await act('휴면님')).active, false);

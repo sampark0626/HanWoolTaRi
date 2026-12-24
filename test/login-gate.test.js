@@ -1,6 +1,7 @@
 // 실행: npm test
 // 구글 로그인이 켜져 있으면 투표 밖의 화면(보드 포지션·감독 모드·등번호)이 「이름 + 뒷 4자리」 대신
 // 로그인한 승인 회원으로 본인을 정하는지, 꺼져 있으면 예전 방식 그대로인지 본다.
+process.env.KIT_OPEN = 'true';          // 여기서는 신청이 열린 때를 본다
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');

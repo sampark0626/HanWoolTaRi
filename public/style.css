@@ -1571,3 +1571,18 @@ button.frline b { margin-left: auto; font-weight: 800; text-align: right; } butt
 /* 알려드릴 내용이 있으면 그림을 줄여 「입장하기」까지 한 화면에 보이게 */
 @media (max-width: 899px) { #start.told { --cover: clamp(180px, 26svh, 240px); } #start.told h1 { font-size: clamp(32px, 9vw, 42px); } #start.told .wrap { padding-bottom: 24px; } }
 #start #stPhone .primary { background: #fff; color: var(--hw-blue); border: 1.5px solid var(--hw-blue); }
+
+/* 줄바꿈: 낱말 한가운데서 끊지 않고, 이름은 언제나 한 줄 (총무 요청 2026-12-25) */
+body { word-break: keep-all; overflow-wrap: break-word; }
+.tmlist.lklist li b { flex: none; white-space: nowrap; }
+.tmlist.lklist li span { min-width: 0; font-size: 16px; }
+.admem b { white-space: nowrap; }
+.lkpos { gap: 2px 20px; }
+.lkpos li { font-size: 18px; letter-spacing: .01em; }
+.frrules li { font-size: 15px; letter-spacing: -.02em; }
+
+/* 좌우가 있는 자리는 한 줄에 둘 (2026-12-25) */
+.zrow { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; position: relative; }
+.zrow .zone { width: 100%; }
+.fp i.two { font-size: 11px !important; letter-spacing: -.03em; }
+#plSplit { color: var(--hw-blue); font-weight: 700; }

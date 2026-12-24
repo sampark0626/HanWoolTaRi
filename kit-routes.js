@@ -21,7 +21,7 @@ module.exports = function mountKit(app, deps) {
     login = require('./login-gate').OFF,
   } = deps;
 
-  const OPEN = process.env.KIT_OPEN !== 'false';
+  const OPEN = process.env.KIT_OPEN === 'true';       // 관리자가 열기 전에는 닫혀 있다 (총무 확인 2026-12-25)
   const DEADLINE_DEFAULT = process.env.KIT_DEADLINE || '';
 
   const labelOf = n => LABELS[n] || n;
@@ -34,7 +34,7 @@ module.exports = function mountKit(app, deps) {
   }
   // 회차. **유니폼을 새로 맞출 때만** 등번호 변경을 받는다 (총무 요청 2026-12-24).
   //   { id, name, on, until, extra: { 이름: 언제까지(ISO) } }
-  //   아직 회차를 정한 적이 없으면 전에 쓰던 설정(KIT_OPEN·kit_deadline)을 '첫 회차'로 본다 — 받던 신청이 끊기지 않게.
+  //   아직 회차를 정한 적이 없으면 '첫 회차'로 보고 **닫아 둔다**. 관리 화면 「유니폼」에서 열어야 받는다.
   //   extra = 신청이 닫혀 있어도 따로 열어 준 회원 (중간에 들어온 분). 이레 뒤 저절로 닫힌다.
   const FIRST = 'first', EXTRA_DAYS = 7;
   async function round() {

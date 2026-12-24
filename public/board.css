@@ -467,3 +467,8 @@ body.embed .b-main { padding-top: 12px; }
 .b-nudge button:active { background: #eef1f4; }
 #adminBtn[hidden], #slMove[hidden] { display: none; }
 .b-sharerow { gap: 8px; }
+
+.tok .c.two { font-size: 9px; letter-spacing: -.04em; }
+.b-split { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: #1f4fd8; word-break: keep-all; }
+.b-title b { white-space: nowrap; }
+@media (max-width: 380px) { .b-title b { font-size: 15px; letter-spacing: -.03em; } }
