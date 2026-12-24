@@ -73,7 +73,12 @@
     CFG = await (await fetch('/api/config')).json();
     BY = Object.fromEntries(CFG.kits.map(k => [k.id, k]));
 
-    if (CFG.round) $('roundTag').textContent = CFG.round;
+    if (CFG.round) { $('roundTag').textContent = CFG.round; $('roundTag').hidden = false; }
+    if (!CFG.login) {                      // 로그인이 꺼져 있을 때만 이름 고르기를 펼친다
+      $('start').classList.add('named');
+      $('nameField').hidden = false;
+      $('intro').textContent = '본인 이름을 누르면 번호 입력으로 넘어갑니다.';
+    }
     $('pickLabel').textContent = `${need()}개를 골라주세요`;
     tick();
     setInterval(tick, 1000);
@@ -117,8 +122,6 @@
     const m = LOGIN && LOGIN.member;
     const a = LOGIN && LOGIN.me;
     if (m && auto) return enterByLogin();
-    const field = document.querySelector('#start .field:not(#loginBox)');
-    if (field) field.hidden = true;
     let box = $('loginBox');
     if (!box) {
       box = document.createElement('div');
@@ -135,7 +138,7 @@
       $('loginGo').onclick = enterByLogin;
       return;
     }
-    const [head, lead] = !a ? ['구글로<br>로그인해 주세요', '처음이면 이름만 더 적으면 됩니다.']
+    const [head, lead] = !a ? ['한울타리 FC', '구글로 로그인해 주세요. 처음이면 이름만 더 적으면 됩니다.']
       : a.status === 'pending' ? ['가입 승인을<br>기다리는 중입니다', '관리자가 승인하면 들어올 수 있습니다.']
         : ['이름만 적으면<br>끝입니다', '명부에 있는 이름이면 바로 들어갑니다.'];
     h1.innerHTML = head;

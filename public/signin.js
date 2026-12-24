@@ -36,7 +36,7 @@
   function mount(box, o) {
     const me = o.me;
     const err = m => { const p = box.querySelector('.sgerr'); if (p) { p.textContent = m; p.hidden = !m; } };
-    const paint = html => { box.innerHTML = `<div class="sgbox">${html}<p class="sgerr" role="alert" hidden></p></div>`; };
+    const paint = html => { box.innerHTML = `<div class="sgbox${me ? '' : ' sgin'}">${html}<p class="sgerr" role="alert" hidden></p></div>`; };
 
     async function google(resp) {
       err('');
@@ -66,8 +66,8 @@
         if (!slot.isConnected) return;     // 기다리는 사이 화면이 바뀌었다
         const id = window.google.accounts.id;
         id.initialize({ client_id: cfg.clientId, callback: google, ux_mode: 'popup' });
-        id.renderButton(slot, { theme: 'filled_blue', size: 'large', text: 'continue_with', locale: 'ko',
-          width: Math.min(320, slot.clientWidth || 280) });
+        id.renderButton(slot, { theme: 'outline', size: 'large', text: 'continue_with', locale: 'ko',
+          width: Math.min(400, slot.clientWidth || 280) });
       }).catch(e => err(e.message));
       return;
     }

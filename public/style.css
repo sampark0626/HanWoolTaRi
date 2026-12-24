@@ -1014,7 +1014,30 @@ body { background: var(--bg); }
 #start .adminlink { color: #667085; }
 #start .timer { background: #141a26; border-color: #222b3b; color: #fff; }
 #start #loginBox .note a { color: #8ea8ff; }
-#start .field[hidden] { display: none; }
+#start .field[hidden], #start .eyebrow[hidden] { display: none; }
+
+/* 첫 화면 그림 (2026-12-24). 폰은 위에 깔고 아래로 갈수록 바탕에 녹인다. 넓은 화면은 왼쪽 절반을 채운다. */
+#start { position: relative; --cover: clamp(300px, 58svh, 560px); }
+#start.named { --cover: clamp(240px, 38svh, 360px); }
+#start.named .wrap { padding-top: calc(var(--cover) - 32px); }
+#start .cover { position: absolute; inset: 0 0 auto; height: var(--cover); overflow: hidden; }
+#start .cover img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; display: block; }
+#start .cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(11,15,23,0) 50%, var(--hw-black) 100%); }
+#start .wrap { position: relative; padding-top: calc(var(--cover) - 64px); }
+#start h1 { margin: 0 0 10px; font-size: clamp(42px, 12vw, 60px); line-height: 1.08; }
+#start .lead { font-size: 18px; }
+#start .lead, #start .note, #start .sgbox p { word-break: keep-all; }
+#start .sgbox.sgin { padding: 0; background: none; }
+#start .sgin p { color: #c7cdd8; }
+#start .sgin .sgerr { color: #ffb4a8; }
+#start .sgin .sggoogle { justify-content: flex-start; }
+@media (min-width: 900px) {
+  #start.on { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  #start .cover { position: sticky; top: 0; height: 100dvh; }
+  #start .cover::after { display: none; }
+  #start .wrap, #start.named .wrap { max-width: 520px; margin: 0; padding: 48px 40px; justify-content: center; }
+  #start .adminlink { text-align: left; }
+}
 /* ---------- 로그인 · 회원가입 · 가입 승인 화면 (팀 컬러) ---------- */
 body.acct { background: var(--hw-gray-0); }
 .ahero {

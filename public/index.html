@@ -8,16 +8,18 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=33">
+<link rel="stylesheet" href="/style.css?v=34">
 </head>
 <body>
 
-<!-- 1. 이름 고르기 -->
+<!-- 1. 첫 화면 — 그림 + 구글 로그인 (총무 요청 2026-12-24).
+     구글 로그인이 꺼져 있으면(GOOGLE_CLIENT_ID 없음) 같은 자리에 이름 고르기가 나온다. -->
 <section id="start" class="screen on">
+  <div class="cover" aria-hidden="true"><img src="/cover.jpg?v=1" alt="" fetchpriority="high"></div>
   <div class="wrap">
-    <p class="eyebrow" id="roundTag">한울타리 FC</p>
-    <h1>본인 이름을<br>골라주세요</h1>
-    <p class="lead" id="intro">이름을 누르면 번호 입력으로 넘어갑니다.</p>
+    <p class="eyebrow" id="roundTag" hidden></p>
+    <h1>한울타리 FC</h1>
+    <p class="lead" id="intro"></p>
 
     <div id="timer" class="timer" hidden>
       <span class="tlabel">마감까지</span>
@@ -25,7 +27,7 @@
       <span class="tdate" id="tdate"></span>
     </div>
 
-    <div class="field">
+    <div class="field" id="nameField" hidden>
       <input id="q" type="search" autocomplete="off" placeholder="이름이 많으면 한 글자만 쳐보세요">
       <div id="names" class="names" role="listbox" aria-label="회원 명부"></div>
     </div>
@@ -292,7 +294,7 @@
 <script src="/lineup.js?v=2"></script>
 <script src="/schedule.js?v=2"></script>
 <script src="/frames.js?v=1"></script>
-<script src="/signin.js?v=1"></script>
-<script src="/app.js?v=41"></script>
+<script src="/signin.js?v=2"></script>
+<script src="/app.js?v=42"></script>
 </body>
 </html>
