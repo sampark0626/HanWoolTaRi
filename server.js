@@ -25,7 +25,9 @@ app.use(SEC.headers({ prod: IS_PROD }));
 app.use('/api', SEC.sameOrigin);
 app.use(express.json({ limit: '256kb' }));
 app.use(express.static(path.join(__dirname, 'public'),
-  { maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0 }));
+  { maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0,
+    // 페이지(HTML)는 열 때마다 새 것이 있는지 묻는다. 그러지 않으면 배포한 뒤에도 한 시간 동안 예전 화면이 나온다.
+    setHeaders: (res, file) => { if (file.endsWith('.html')) res.set('Cache-Control', 'no-cache'); } }));
 
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
 // 총무가 폰에서 바로 열 수 있는 짧은 비밀번호. 짧은 만큼 횟수를 막는다.

@@ -205,3 +205,10 @@ test('여러 명을 한 번에 활동으로: 번호가 겹치면 아무도 바�
   assert.equal((await bulk({ members: ['휴면님', '회원님'], active: false })).status, 200);
   assert.equal((await act('회원님')).active, false);
 });
+
+test('운영: 페이지는 매번 새로 확인하고, 버전이 붙은 파일만 한 시간 담아 둔다', async t => {
+  const { port } = await boot(t, { NODE_ENV: 'production', noLogin: true });
+  const cc = async p => (await fetch(`http://127.0.0.1:${port}${p}`)).headers.get('cache-control');
+  for (const p of ['/', '/index.html', '/account.html']) assert.equal(await cc(p), 'no-cache', p);
+  assert.match(await cc('/app.js'), /max-age=3600/);
+});
