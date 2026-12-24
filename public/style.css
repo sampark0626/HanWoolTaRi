@@ -1031,6 +1031,11 @@ body { background: var(--bg); }
 #start .sgin p { color: #c7cdd8; }
 #start .sgin .sgerr { color: #ffb4a8; }
 #start .sgin .sggoogle { justify-content: flex-start; }
+#start .sgin h3 { color: #fff; }
+#start .sgin .sgsteps { color: #e4e7ec; }
+#start .sgin .sgjoin { border-color: #2a3346; }
+#start .sgin .sgjoin .ghost { color: #fff; background: transparent; border-color: #5b6880; }
+#start .sgin .plainlink { color: #c7cdd8; }
 @media (min-width: 900px) {
   #start.on { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
   #start .cover { position: sticky; top: 0; height: 100dvh; }
@@ -1040,6 +1045,17 @@ body { background: var(--bg); }
 }
 /* ---------- 로그인 · 회원가입 · 가입 승인 화면 (팀 컬러) ---------- */
 body.acct { background: var(--hw-gray-0); }
+/* 첫 화면과 같은 그림. 폰은 머리 위, 넓은 화면은 왼쪽 (2026-12-24) */
+.acct .cover { position: relative; margin-bottom: -1px; height: clamp(220px, 36svh, 340px); overflow: hidden; background: var(--hw-black); }
+.acct .cover img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 9%; display: block; }
+.acct .cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(11,15,23,0) 60%, var(--hw-black) 100%); }
+@media (min-width: 900px) {
+  body.acct { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100dvh; height: auto; }
+  .acct .cover { grid-row: 1 / 3; margin: 0; position: sticky; top: 0; height: 100dvh; }
+  .acct .cover::after { display: none; }
+  .acct .ahero { grid-column: 2; padding-left: 40px; padding-right: 40px; }
+  .acct .amain { grid-column: 2; width: 100%; margin: 0; padding: 28px 40px 40px; }
+}
 .ahero {
   background: var(--hw-black); color: #fff; border-bottom: 4px solid var(--hw-blue);
   padding: calc(18px + env(safe-area-inset-top)) 20px 24px;
@@ -1144,13 +1160,17 @@ body.acct { background: var(--hw-gray-0); }
 /* ---------- 로그인 · 가입 (signin.js, 2026-12-24) — 접두 sg ---------- */
 .sgbox { color: var(--hw-black); }
 #start .sgbox { padding: 18px 16px; background: #fff; border-radius: 12px; }
-.sgbox p { font-size: 16px; line-height: 1.6; color: #3b4250; }
+.sgbox p { word-break: keep-all; font-size: 16px; line-height: 1.6; color: #3b4250; }
 .sgbox label { display: block; font-size: 15px; font-weight: 700; }
 .sgbox input { width: 100%; min-height: 56px; margin-top: 8px; padding: 12px 14px; font: inherit; font-size: 20px; font-weight: 700; color: inherit; background: #fff; border: 1.5px solid #cfd4dc; border-radius: 12px; }
 .sgbox input:focus { outline: 2px solid var(--hw-blue); outline-offset: 1px; border-color: var(--hw-blue); }
 .sgbox .primary { margin-top: 12px; }
 .sggoogle { min-height: 44px; display: flex; justify-content: center; }
 .sgbox .sghelp { margin-top: 12px; font-size: 14.5px; color: #475467; }
+.sgbox h3 { margin-bottom: 10px; font-size: 19px; font-weight: 800; }
+.sgsteps { margin: 0 0 18px; padding-left: 22px; font-size: 16px; line-height: 1.8; word-break: keep-all; }
+.sgjoin { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--hw-gray-1); }
+.sgjoin .ghost { margin-top: 10px; }
 .sgwho[hidden], .sgerr[hidden] { display: none; }
 .sgwho { margin-top: 16px; }
 .sgwho .ghost { margin-top: 8px; }

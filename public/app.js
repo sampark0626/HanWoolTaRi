@@ -102,7 +102,16 @@
           : '유니폼 투표는 끝났습니다. 이름을 누르시면 등번호와 사이즈를 고르실 수 있습니다.';
       }
     } catch (e) { /* 상태 조회 실패가 투표를 막지는 않는다 */ }
-    if (CFG.login) { $('statusNote').textContent = ''; startByLogin(); return; }
+    if (CFG.login) {
+      $('statusNote').textContent = '';
+      startByLogin();
+      // 계정 화면에서 「입장하기」를 이미 누르고 온 참이면 또 묻지 않는다
+      if (location.hash === '#enter') {
+        history.replaceState(null, '', '/');
+        if (LOGIN && LOGIN.member) await enterByLogin();
+      }
+      return;
+    }
     await resume();
   }
 
@@ -136,7 +145,7 @@
       $('loginGo').onclick = enterByLogin;
       return;
     }
-    const [head, lead] = !a ? ['한울타리 FC', '구글로 로그인해 주세요. 처음이면 이름만 더 적으면 됩니다.']
+    const [head, lead] = !a ? ['한울타리 FC', '회원이면 구글 계정으로 로그인해 주세요.']
       : a.status === 'pending' ? ['가입 승인을<br>기다리는 중입니다', '관리자가 승인하면 들어올 수 있습니다.']
         : ['이름만 적으면<br>끝입니다', '명부에 있는 이름이면 바로 들어갑니다.'];
     h1.innerHTML = head;

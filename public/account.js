@@ -45,8 +45,8 @@
       if (NEXT && S.justDone) { location.replace(NEXT); return; }
       v.innerHTML = `<div class="b-card"><h2>${esc(who)} 님</h2>
         <p>한울타리 회원으로 확인됐습니다.</p><p class="m-help">${esc(me.email || '')}</p>
-        ${NEXT ? `<a class="primary linkbtn" href="${esc(NEXT)}">돌아가기</a>` : ''}
-        <a class="${NEXT ? 'ghost' : 'primary'} linkbtn" href="/matches.html#p/${encodeURIComponent(memberKey)}">내 기록 보기</a>
+        ${NEXT ? `<a class="primary linkbtn" href="${esc(NEXT)}">돌아가기</a>` : '<a class="primary linkbtn" href="/#enter">입장하기</a>'}
+        <a class="ghost linkbtn" href="/matches.html#p/${encodeURIComponent(memberKey)}">내 기록 보기</a>
         <a class="ghost linkbtn" style="margin-top:8px" href="/matches.html">경기 기록</a>
         ${me.admin ? '<button type="button" class="ghost" id="openAdmin">가입 승인 관리</button>' : ''}
         <button type="button" class="ghost" id="logout">로그아웃</button></div>`;
@@ -60,7 +60,7 @@
   // 로그인·이름 적기·승인 대기는 첫 화면과 같은 조각을 쓴다 (signin.js)
   function mountSignIn() {
     const me = S.me;
-    $('view').innerHTML = `<div class="b-card"><h2>${!me ? '구글로 로그인' : me.status === 'pending' ? '승인을 기다리는 중' : '이름만 적으면 끝입니다'}</h2>
+    $('view').innerHTML = `<div class="b-card">${!me ? '' : `<h2>${me.status === 'pending' ? '승인을 기다리는 중' : '이름만 적으면 끝입니다'}</h2>`}
       <div id="sgSlot"></div>${me ? '<button type="button" class="ghost" id="logout">로그아웃</button>' : ''}</div>`;
     window.SignIn.mount($('sgSlot'), { me, onMe: x => { S.me = x; S.justDone = true; render(); } });
     if (me) $('logout').onclick = logout;

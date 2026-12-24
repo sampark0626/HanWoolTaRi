@@ -58,17 +58,27 @@
         } catch (e) { /* 저장이 막혀 있으면 버튼으로 연다 */ }
         return;
       }
-      paint(`${app ? '<p>이 앱 안에서는 구글 로그인이 막힐 수 있습니다. 안 되면 메뉴에서 「다른 브라우저로 열기」를 눌러주세요.</p>' : ''}
-        <div class="sggoogle"></div>
-        <p class="sghelp">한 번 로그인하면 이 폰에서는 다시 묻지 않습니다.</p>`);
-      const slot = box.querySelector('.sggoogle');
-      Promise.all([fetch('/api/auth/config').then(r => r.json()), loadGoogle()]).then(([cfg]) => {
-        if (!slot.isConnected) return;     // 기다리는 사이 화면이 바뀌었다
-        const id = window.google.accounts.id;
-        id.initialize({ client_id: cfg.clientId, callback: google, ux_mode: 'popup' });
-        id.renderButton(slot, { theme: 'outline', size: 'large', text: 'continue_with', locale: 'ko',
-          width: Math.min(400, slot.clientWidth || 280) });
-      }).catch(e => err(e.message));
+      // 로그인과 회원가입은 같은 구글 확인이다. 처음 오는 분이 헤매지 않게 입구와 안내만 나눈다 (총무 요청 2026-12-24).
+      const ready = Promise.all([fetch('/api/auth/config').then(r => r.json()), loadGoogle()]).then(([cfg]) => {
+        window.google.accounts.id.initialize({ client_id: cfg.clientId, callback: google, ux_mode: 'popup' });
+      });
+      const draw = join => {
+        paint(`${app ? '<p>이 앱 안에서는 구글 로그인이 막힐 수 있습니다. 안 되면 메뉴에서 「다른 브라우저로 열기」를 눌러주세요.</p>' : ''}
+          ${join ? `<h3>처음 오셨군요. 이렇게 가입합니다</h3>
+            <ol class="sgsteps"><li>아래에서 구글 계정을 고릅니다</li><li>실명을 적고 「가입하기」를 누릅니다</li><li>「입장하기」를 누르면 끝입니다</li></ol>` : ''}
+          <div class="sggoogle"></div>
+          <p class="sghelp">${join ? '명부에 있는 이름이면 바로 가입되고, 없으면 총무가 확인한 뒤 승인합니다.' : '한 번 로그인하면 이 기기에서는 다시 묻지 않습니다.'}</p>
+          ${join ? '<button type="button" class="plainlink" data-sg="mode">이미 가입했습니다</button>'
+            : '<div class="sgjoin"><p>처음 오셨나요?</p><button type="button" class="ghost" data-sg="mode">회원가입</button></div>'}`);
+        box.querySelector('[data-sg="mode"]').onclick = () => draw(!join);
+        const slot = box.querySelector('.sggoogle');
+        ready.then(() => {
+          if (!slot.isConnected) return;     // 기다리는 사이 화면이 바뀌었다
+          window.google.accounts.id.renderButton(slot, { theme: 'outline', size: 'large',
+            text: join ? 'signup_with' : 'signin_with', locale: 'ko', width: Math.min(400, slot.clientWidth || 280) });
+        }).catch(e => { if (slot.isConnected) err(e.message); });
+      };
+      draw(false);
       return;
     }
 
