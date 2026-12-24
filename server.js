@@ -24,6 +24,7 @@ app.disable('x-powered-by');
 app.use(SEC.headers({ prod: IS_PROD }));
 app.use('/api', SEC.sameOrigin);
 app.use(express.json({ limit: '256kb' }));
+require('./bundle').mount(app, path.join(__dirname, 'public'), { prod: IS_PROD });
 app.use(express.static(path.join(__dirname, 'public'),
   { maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0,
     // 페이지(HTML)는 열 때마다 새 것이 있는지 묻는다. 그러지 않으면 배포한 뒤에도 한 시간 동안 예전 화면이 나온다.
