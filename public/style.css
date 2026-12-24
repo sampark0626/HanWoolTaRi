@@ -1050,3 +1050,69 @@ body.acct { background: var(--hw-gray-0); }
 .aact select { flex: 1 1 160px; min-width: 0; border: 1px solid var(--hw-gray-1); border-radius: 10px; padding: 10px; font-size: 15px; background: #fff; }
 .abtn { padding: 10px 16px; border-radius: 10px; font-size: 15px; font-weight: 800; border: 1px solid var(--hw-gray-1); background: #fff; color: var(--hw-black); }
 .abtn.pri { background: var(--hw-blue); border-color: var(--hw-blue); color: #fff; }
+
+/* ---------- 일정 · 참석 (2026-12-24) — 접두 ev ---------- */
+#evBox:empty { display: none; }
+.evnext { margin-top: 16px; padding: 18px 16px 6px; background: #fff; border: 1px solid var(--hw-gray-1); border-radius: 12px; box-shadow: var(--shadow); }
+.evnext.evwait { min-height: 212px; display: grid; place-items: center; color: var(--mute); font-size: 15px; padding: 18px 16px; }
+.evtop { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 16px; }
+.evleft { flex: none; padding: 4px 10px; border-radius: 999px; background: var(--hw-blue-2); color: var(--hw-blue); font-size: 13.5px; font-weight: 800; }
+.evleft:empty { display: none; }
+.evwhen { margin-top: 6px; font-size: 24px; font-weight: 900; letter-spacing: -.02em; line-height: 1.3; }
+.evplace { margin-top: 2px; font-size: 16px; color: #3b4250; }
+.evbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.evbtn { min-height: 56px; border-radius: 12px; border: 2px solid var(--hw-gray-1); background: #fff; font-size: 19px; font-weight: 800; }
+.evbtn:active { transform: scale(.98); }
+.evbtn.ev-yes.on { background: var(--hw-blue); border-color: var(--hw-blue); color: #fff; }
+.evbtn.ev-no.on { background: #475467; border-color: #475467; color: #fff; }
+.evbtn:disabled { opacity: .55; }
+.evcancel, .evclosed { margin-top: 12px; padding: 13px 14px; border-radius: 10px; background: var(--hw-gray-0); font-size: 16px; font-weight: 700; color: #3b4250; }
+.evcancel { background: #fef3f2; color: #b42318; }
+.evmore { width: 100%; min-height: 48px; margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; color: #475467; }
+.evmore span:last-child { font-weight: 700; color: var(--hw-blue); white-space: nowrap; }
+.everr { padding: 4px 0 10px; font-size: 15px; font-weight: 700; color: #b42318; }
+.everr[hidden] { display: none; }
+
+.evitem { padding: 16px; background: #fff; border: 1px solid var(--hw-gray-1); border-radius: 12px; box-shadow: var(--shadow); }
+.evitem.off h3, .evitem.off .evdate { opacity: .55; text-decoration: line-through; }
+.evitem > header { display: flex; align-items: center; gap: 14px; }
+.evdate { flex: none; min-width: 48px; text-align: center; }
+.evdate b { display: block; font-size: 26px; font-weight: 900; line-height: 1.1; }
+.evdate span { font-size: 13px; color: var(--mute); white-space: nowrap; }
+.evinfo { flex: 1; min-width: 0; }
+.evinfo h3 { font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
+.evinfo p { margin-top: 2px; font-size: 15px; line-height: 1.45; color: #475467; }
+.evnote { margin-top: 12px; font-size: 15.5px; line-height: 1.6; color: #3b4250; }
+.evcount { margin-top: 12px; font-size: 15px; color: #475467; }
+.evwho { margin-top: 8px; }
+.evwho summary { padding: 10px 0; font-size: 15px; color: #475467; cursor: pointer; }
+.evwho > p { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 4px; }
+.evwho > p span { padding: 6px 11px; border-radius: 999px; background: var(--hw-gray-0); border: 1px solid var(--hw-gray-1); font-size: 15px; }
+.evwho > p span.me { background: var(--hw-blue-2); border-color: #c9d7ff; color: var(--hw-blue); font-weight: 800; }
+
+/* 총무 탭 */
+#adCal[hidden] { display: none; }
+#adCal .evitem, .evform { margin-top: 14px; }
+.evform { padding: 4px 16px 10px; background: #fff; border: 1px solid var(--hw-gray-1); border-radius: 12px; }
+.evform .sub { margin: 14px 0 4px; }
+.evform label { display: block; margin-top: 12px; font-size: 15px; font-weight: 700; min-width: 0; }
+.evform label small { font-weight: 400; color: var(--mute); }
+.evform input, .evform select, .evform textarea {
+  width: 100%; min-width: 0; margin-top: 6px; padding: 12px; font: inherit; font-size: 17px; font-weight: 400;
+  border: 1px solid #cfd4dc; border-radius: 10px; background: #fff; color: inherit;
+}
+.evform input:focus, .evform select:focus, .evform textarea:focus { outline: 2px solid var(--hw-blue); outline-offset: 1px; }
+.evrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.evform .primary { margin-top: 14px; }
+.evacts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.evacts button { min-height: 44px; border: 1px solid var(--hw-gray-1); border-radius: 10px; font-size: 15px; font-weight: 700; }
+.evacts button:disabled { opacity: .4; }
+.evroster ul { list-style: none; }
+.evroster li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--hw-gray-1); }
+.evroster li > span { flex: 1; min-width: 0; font-size: 16px; font-weight: 700; }
+.evroster em { font-style: normal; font-size: 12px; color: var(--mute); }
+.evroster em.warn { color: #b42318; }
+.evroster li button { min-width: 58px; min-height: 44px; border: 1px solid var(--hw-gray-1); border-radius: 9px; font-size: 15px; font-weight: 700; color: #475467; }
+.evroster li button.on { color: #fff; background: #475467; border-color: #475467; }
+.evroster li button.on.ev-yes { background: var(--hw-blue); border-color: var(--hw-blue); }
+@media (max-width: 340px) { .evrow { grid-template-columns: 1fr; } }

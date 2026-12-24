@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=30">
+<link rel="stylesheet" href="/style.css?v=31">
 </head>
 <body>
 
@@ -160,6 +160,8 @@
         <h2 id="hmWho"></h2>
         <p class="lead" id="hmLead" hidden></p>
       </header>
+      <!-- 가장 가까운 일정과 참석·불참 (schedule.js) -->
+      <div id="evBox"></div>
       <div id="todo" class="todo" hidden></div>
       <nav id="tiles" class="tiles" aria-label="메뉴"></nav>
       <button id="hmBack" class="plainlink">⌂ 처음 화면으로</button>
@@ -218,8 +220,10 @@
         <button type="button" data-tab="pos">포지션 관리</button>
         <button type="button" data-tab="members">회원 페이지</button>
         <button type="button" data-tab="board">감독 보드</button>
+        <button type="button" data-tab="cal">일정·참석</button>
       </div>
       <div id="adKit"></div>
+      <div id="adCal" hidden></div>
       <div id="adTeams" hidden></div>
       <div id="adPos" hidden></div>
       <div id="adMembers" hidden></div>
@@ -299,6 +303,7 @@
 <script src="/core.js?v=3"></script>
 <script src="/kitnum.js?v=1"></script>
 <script src="/lineup.js?v=2"></script>
-<script src="/app.js?v=38"></script>
+<script src="/schedule.js?v=1"></script>
+<script src="/app.js?v=39"></script>
 </body>
 </html>

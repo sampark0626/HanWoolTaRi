@@ -490,6 +490,18 @@ try {
   console.error('[경기] 시작 실패 — 투표·보드·등번호는 그대로 동작합니다:', e);
 }
 
+// ---------- 일정 · 참석 ----------
+// 따로 돈다. 여기서 시작에 실패해도 투표·보드·등번호·경기 기록은 그대로 돈다.
+try {
+  require('./event-routes')(app, {
+    store: require('./event-store')(pgPool),
+    ROSTER, ROSTER_VIEW, LABELS, DORMANT, AUTH, NEED_CODE,
+    codeOk, guard, tooMany, noteFail, fails, login, accounts,
+  });
+} catch (e) {
+  console.error('[일정] 시작 실패 — 나머지는 그대로 동작합니다:', e);
+}
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log(
   `유니폼 투표 서버 :${PORT}  (저장소: ${store.kind} · 후보 ${BALLOT.length} · ${PICKS}개 선택)`));

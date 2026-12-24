@@ -9,6 +9,7 @@
 
   const C = window.BoardCore;
   const KN = window.KitNum;
+  const EV = window.Schedule;
   const POSBY = Object.fromEntries(C.POSITIONS.map(p => [p.id, p]));
   // 위(상대 골대)에서 아래(우리 골대)로. 좌우를 안 묻기 때문에 한 줄에 한 자리씩 놓인다.
   const PITCH_ROWS = ['ST', 'WG', 'AM', 'CM', 'DM', 'SB', 'CB', 'GK'];
@@ -552,12 +553,15 @@
   // 칸마다 한 줄 요약과 「할 일 있음」 점, 누르면 그 갈래의 카드들. 할 일은 맨 위 「할 일」 줄에 모은다.
   let hubSec = '';                        // '' = 네 칸 | me | form | video | event
   let MATCHES = null, MYSTATS = null;     // 경기영상·내 기록 (한 번 받아 둔다)
+  let EVENTS;                             // 일정·참석. undefined = 받는 중, null = 못 받음
+  let ADEV = null, evEdit = 0;            // 총무 화면의 일정 목록 · 고치는 중인 일정(-1 = 새 일정)
   let PENDING = 0;                        // 가입 관리자에게: 승인을 기다리는 가입 신청 수
   const SECS = {
     me: { title: '내 정보', tag: '등번호 · 포지션 · 내 기록' },
     form: { title: '포메이션', tag: '자체전 팀 · 자리' },
     video: { title: '경기영상', tag: '하이라이트 · 경기 기록' },
     event: { title: '이벤트', tag: '투표 · 신청' },
+    cal: { title: '일정', tag: '자체전 · 경기 · 행사', hidden: true },   // 네 칸에는 없고, 홈 맨 위 일정 카드로 연다
   };
   const ICON = {
     me: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>',
@@ -577,7 +581,7 @@
 
   // 갈래마다 카드와 요약을 한 번에 만든다. 화면 그리기는 아래 renderHub/renderSec.
   function homeModel() {
-    const G = { me: [], form: [], video: [], event: [] };
+    const G = { me: [], form: [], video: [], event: [], cal: EV.list(EVENTS, VIEW_AS) };
     const sum = { me: [], form: '', video: '', event: '' };
     const todo = [];                       // { sec, text, go }
     if (PENDING && !VIEW_AS) todo.push({ sec: 'me', text: `가입 신청 ${PENDING}명이 승인을 기다립니다`, go: 'approve' });
@@ -746,10 +750,112 @@
     $('hmLead').hidden = !VIEW_AS;
     if (homeTab === 'coach' && coachTeamOf(voter) < 0) homeTab = 'me';
     show('home');
+    if (evFor !== voter) { EVENTS = undefined; evFor = voter; }   // 다른 회원의 답이 잠깐이라도 보이지 않게
     renderHome();
     setHomeTab(homeTab, true);
     window.scrollTo(0, 0);
+    loadEvents();
     loadHomeExtras();
+  }
+
+  // ---------- 일정 · 참석 ----------
+  let evFor = '';                         // EVENTS 가 누구 것인지
+  async function loadEvents() {
+    const who = voter;
+    const j = await fetch('/api/events?member=' + encodeURIComponent(who), { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null)).catch(() => null);
+    if (voter !== who) return;
+    if (j || !EVENTS) EVENTS = j;         // 한 번 받았으면, 새로 못 받아도 보던 것을 지우지 않는다
+    if ($('home').classList.contains('on')) renderHome();
+  }
+  // 누른 것을 다시 누르면 답을 지운다.
+  async function replyEvent(btn) {
+    const box = btn.closest('section'), id = +btn.dataset.ev, who = voter;
+    const s = btn.classList.contains('on') ? null : btn.dataset.s;
+    const all = box.querySelectorAll('.evbtn'), err = box.querySelector('.everr');
+    all.forEach(b => { b.disabled = true; });
+    err.hidden = true;
+    try {
+      // 번호는 들어올 때 이미 확인했다. 여기서 또 되묻지 않는다 (등번호·포지션 저장과 같다).
+      const r = await fetch('/api/events/reply' + (VIEW_AS ? '?key=' + encodeURIComponent(AKEY) : ''), {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id, member: who, s, code: $('code').value.trim(), confirm: true }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || '저장하지 못했습니다.');
+      await loadEvents();
+    } catch (e) {
+      err.textContent = e instanceof TypeError ? '저장하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러주세요.' : e.message;
+      err.hidden = false;
+    } finally { all.forEach(b => { b.disabled = false; }); }
+  }
+
+  // 총무 탭
+  async function renderAdCal(fresh) {
+    const box = $('adCal');
+    if (fresh !== false) {
+      if (!ADEV) box.innerHTML = '<p class="note">불러오는 중…</p>';
+      try {
+        const r = await fetch('/api/events/admin/list?key=' + encodeURIComponent(AKEY), { cache: 'no-store' });
+        if (!r.ok) throw new Error();
+        ADEV = await r.json();
+      } catch (e) {
+        box.innerHTML = '<p class="note">일정을 불러오지 못했습니다. 잠시 뒤에 다시 열어주세요.</p>';
+        return;
+      }
+    }
+    const opened = new Set([...box.querySelectorAll('.evroster[open]')].map(d => +d.dataset.id));
+    const writing = $('evForm');          // 적던 일정은 목록을 다시 그려도 지우지 않는다
+    box.innerHTML = EV.admin(ADEV, evEdit, opened);
+    const form = $('evForm');
+    if (form && writing && writing.dataset.id === form.dataset.id) form.replaceWith(writing);
+    evTitleLabel();
+  }
+  function evTitleLabel() {
+    const f = $('evForm'); if (!f) return;
+    $('evTitleRow').querySelector('span').textContent = EV.TITLE_LABEL[f.elements.kind.value];
+  }
+  async function evPost(path, body) {
+    const r = await fetch('/api/events/' + path + '?key=' + encodeURIComponent(AKEY), {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || '저장하지 못했습니다.');
+    return j;
+  }
+  const evErr = (id, e) => { const el = $(id); if (el) { el.textContent = e.message; el.hidden = false; } };
+  async function saveEvent(f) {
+    const v = Object.fromEntries(new FormData(f)), btn = f.querySelector('.primary');
+    btn.disabled = true;
+    try {
+      await evPost('admin/save', { ...v, id: +f.dataset.id || undefined, status: f.dataset.status });
+      evEdit = 0;
+      await renderAdCal();
+    } catch (e) { evErr('evFormErr', e); btn.disabled = false; }
+  }
+  async function adEvent(b) {
+    const act = b.dataset.act, id = +b.dataset.id;
+    const e = [...ADEV.upcoming, ...ADEV.past].find(x => x.id === id);
+    if (act === 'new' || act === 'close' || act === 'edit') {
+      evEdit = act === 'new' ? -1 : act === 'edit' ? id : 0;
+      renderAdCal(false);
+      if (evEdit) $('evForm').scrollIntoView({ block: 'start' });
+      return;
+    }
+    if (act === 'copy') {
+      const t = EV.copyText(e, ADEV.members);
+      try { await navigator.clipboard.writeText(t); b.textContent = '복사했습니다'; }
+      catch (x) { window.prompt('아래 글을 복사하세요', t); }
+      return;
+    }
+    if (act === 'del' && !window.confirm(`「${e.title} ${EV.when(e)}」 일정과 받은 답 ${e.yes + e.no}건을 지웁니다. 되돌릴 수 없습니다.`)) return;
+    if (act === 'cancel' && e.status === 'open' && !window.confirm('이 일정을 취소로 바꿉니다. 회원 화면에 「취소되었습니다」로 보입니다.')) return;
+    b.disabled = true;
+    try {
+      if (act === 'del') { await evPost('admin/delete', { id }); if (evEdit === id) evEdit = 0; }
+      if (act === 'cancel') await evPost('admin/save', { ...e, title: e.rawTitle, status: e.status === 'open' ? 'cancelled' : 'open' });
+      if (act === 'reply') await evPost('reply', { id, member: b.dataset.v, s: b.classList.contains('on') ? null : b.dataset.s });
+      await renderAdCal();
+    } catch (x) { b.disabled = false; evErr('evAdErr', x); $('evAdErr').scrollIntoView({ block: 'center' }); }
   }
 
   // 경기영상·내 기록은 회원 화면이 뜬 뒤 받아 와서 채운다 (첫 화면을 붙잡지 않는다)
@@ -773,7 +879,8 @@
   function renderHome() {
     const { G, sum, todo } = homeModel();
     const has = new Set(todo.map(t => t.sec));
-    $('tiles').innerHTML = Object.entries(SECS).map(([k, v]) => `
+    $('evBox').innerHTML = EV.homeCard(EVENTS, VIEW_AS);
+    $('tiles').innerHTML = Object.entries(SECS).filter(([, v]) => !v.hidden).map(([k, v]) => `
       <button type="button" class="tile t-${k}" data-sec="${k}">
         <span class="ticon">${ICON[k]}</span>${has.has(k) ? '<span class="tdot" aria-label="할 일 있음"></span>' : ''}
         <b>${v.title}</b><small>${esc(sum[k])}</small></button>`).join('');
@@ -785,7 +892,9 @@
     if (hubSec) {
       $('secTag').textContent = SECS[hubSec].tag;
       $('secTitle').textContent = SECS[hubSec].title;
+      const open = [...$('cards').querySelectorAll('.evwho[open]')].map(d => d.dataset.id);   // 펼쳐 둔 참석자 명단은 그대로 둔다
       $('cards').innerHTML = G[hubSec].join('');
+      $('cards').querySelectorAll('.evwho').forEach(d => { d.open = open.includes(d.dataset.id); });
     }
   }
 
@@ -947,11 +1056,13 @@
   function renderAdmin() {
     document.querySelectorAll('#adTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === adTab));
     $('adKit').hidden = adTab !== 'kit';
+    $('adCal').hidden = adTab !== 'cal';
     $('adTeams').hidden = adTab !== 'teams';
     $('adPos').hidden = adTab !== 'pos';
     $('adMembers').hidden = adTab !== 'members';
     $('adBoard').hidden = adTab !== 'board';
     if (adTab === 'board') { ensureAdFrame(); return; }
+    if (adTab === 'cal') { renderAdCal(); return; }
     if (adTab === 'kit') { renderAdKit(); return; }        // 보드 정보가 없어도 열린다
     if (!BOARD) {
       $('adTeams').innerHTML = $('adPos').innerHTML = $('adMembers').innerHTML =
@@ -1464,7 +1575,17 @@
   });
   $('plSave').addEventListener('click', savePlayer);
   $('plSkip').addEventListener('click', () => { if (ADMIN_EDIT) backToAdmin(); else showHome(); });
+  $('evBox').addEventListener('click', e => {
+    const b = e.target.closest('.evbtn'); if (b) return replyEvent(b);
+    if (e.target.closest('[data-go="cal"]')) openSec('cal');
+  });
+  $('adCal').addEventListener('click', e => {
+    const b = e.target.closest('button[data-act]'); if (b) adEvent(b);
+  });
+  $('adCal').addEventListener('submit', e => { e.preventDefault(); saveEvent(e.target); });
+  $('adCal').addEventListener('change', e => { if (e.target.name === 'kind') evTitleLabel(); });
   $('cards').addEventListener('click', e => {
+    const ev = e.target.closest('.evbtn'); if (ev) return replyEvent(ev);
     const b = e.target.closest('[data-go]'); if (!b) return;
     if (b.dataset.go === 'vote') toChoose();
     if (b.dataset.go === 'kit') { ADMIN_EDIT = VIEW_AS; showNumbers(); }
