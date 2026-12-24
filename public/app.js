@@ -938,8 +938,30 @@
     catch (e) { err.textContent = e.message; err.hidden = false; return false; }
     finally { btn.disabled = false; }
   }
+  // 고른 사진을 서버가 받는 크기의 JPEG로 줄인다. 글자가 뭉개지지 않게 화질보다 크기를 먼저 지킨다.
+  async function shrinkPhoto(file) {
+    const url = URL.createObjectURL(file), im = new Image();
+    try {
+      im.src = url;
+      await im.decode().catch(() => { throw new Error('사진을 읽지 못했습니다. 다른 사진으로 해주세요.'); });
+      for (const side of [1600, 1280, 1000, 800]) {
+        const k = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+        for (const q of [0.9, 0.8, 0.7, 0.6]) {
+          const d = c.toDataURL('image/jpeg', q);
+          if (d.length < 228000) return d;
+        }
+      }
+      throw new Error('사진이 너무 큽니다. 다른 사진으로 해주세요.');
+    } finally { URL.revokeObjectURL(url); }
+  }
   async function savePost(f) {
     const ok = await sendForm(f, async v => {
+      if (v.photo && v.photo.size) v.image = await shrinkPhoto(v.photo);
+      else if (v.noimg) v.image = '';
+      delete v.photo; delete v.noimg;
       const j = await postJson('/api/posts/save' + keyQ(), { ...v, id: +f.dataset.id || undefined, ...whoBody() });
       openPost = j.id;
       await loadPosts();

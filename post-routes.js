@@ -4,6 +4,8 @@
 //   임원진              글 올리기, **자기 글** 고치기·지우기. 구글 로그인, 꺼져 있으면 이름 + 전화 뒷 4자리(틀리면 막는다)
 //   총무(열쇠, ?key=)   모든 글, 회비 규칙 고치기, 임원진 지정
 //
+//   사진은 글마다 한 장. 글과 따로 settings 의 post_img_<글 번호>에 둔다 — 목록을 부를 때마다 사진까지 읽지 않게.
+//   보기: GET /api/posts/:id/image
 //   임원진 명단은 총무가 화면에서 정하고 DB(settings 의 post_staff)에 둔다 — 코드에 이름을 적지 않는다.
 const R = require('./post-rules');
 
@@ -29,6 +31,8 @@ module.exports = function mountPosts(app, deps) {
     try { return raw ? JSON.parse(raw) : dflt; } catch (e) { return dflt; }
   };
   const staff = async () => { const s = await readJson('post_staff', []); return Array.isArray(s) ? s : []; };
+
+  const imgKey = id => 'post_img_' + id;
 
   // 글을 쓸 수 있는 사람인지. 성공하면 { admin, name }.
   async function writer(req, res) {
@@ -64,7 +68,7 @@ module.exports = function mountPosts(app, deps) {
       canWrite: !!me && st.includes(me),           // 화면에 「글쓰기」를 보일지만 정한다. 실제 확인은 저장할 때 한다
       rules: { lines: (rules && rules.lines) || R.RULES_DEFAULT, at: (rules && rules.at) || null },
       posts: R.order(posts).map(p => ({
-        id: p.id, kind: p.kind, title: p.title, body: p.body, pin: !!p.pin, at: p.at, edited: p.edited || null,
+        id: p.id, kind: p.kind, title: p.title, body: p.body, pin: !!p.pin, at: p.at, edited: p.edited || null, img: p.img || null,
         author: p.author ? labelOf(p.author) : '총무', mine: !!me && p.author === me,
       })),
     });
@@ -73,15 +77,21 @@ module.exports = function mountPosts(app, deps) {
   app.post('/api/posts/save', wrap(async (req, res) => {
     const a = await writer(req, res);
     if (!a) return;
-    const b = req.body || {}, doc = R.cleanPost(b), now = new Date().toISOString();
+    const b = req.body || {}, doc = R.cleanPost(b), image = R.cleanImage(b.image), now = new Date().toISOString();
     if (!b.id) {
       const p = await store.create({ ...doc, author: a.name, at: now, edited: null });
+      if (image) {
+        await settings.set(imgKey(p.id), image);
+        await store.update(p.id, { ...doc, author: a.name, at: now, edited: null, img: Date.now() });
+      }
       return res.json({ ok: true, id: p.id });
     }
     const cur = await store.get(Number(b.id) || 0);
     if (!cur) return bad(res, '그 글이 없습니다. 화면을 새로 열어주세요.', 404);
     if (!a.admin && cur.author !== a.name) return bad(res, '본인이 올린 글만 고칠 수 있습니다.', 403);
-    await store.update(cur.id, { ...doc, author: cur.author, at: cur.at, edited: now });
+    if (image !== undefined) await settings.set(imgKey(cur.id), image);
+    const img = image === undefined ? cur.img || null : image ? Date.now() : null;
+    await store.update(cur.id, { ...doc, author: cur.author, at: cur.at, edited: now, img });
     res.json({ ok: true, id: cur.id });
   }));
 
@@ -91,7 +101,17 @@ module.exports = function mountPosts(app, deps) {
     const cur = await store.get(Number((req.body || {}).id) || 0);
     if (!cur) return bad(res, '그 글이 없습니다. 화면을 새로 열어주세요.', 404);
     if (!a.admin && cur.author !== a.name) return bad(res, '본인이 올린 글만 지울 수 있습니다.', 403);
-    res.json({ ok: true, deleted: await store.del(cur.id) });
+    const deleted = await store.del(cur.id);
+    if (cur.img) await settings.set(imgKey(cur.id), '');
+    res.json({ ok: true, deleted });
+  }));
+
+  app.get('/api/posts/:id/image', wrap(async (req, res) => {
+    const cur = await store.get(Number(req.params.id) || 0);
+    const raw = cur && cur.img ? await settings.get(imgKey(cur.id)) : null;
+    if (!raw) return bad(res, '사진이 없습니다.', 404);
+    res.set({ 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' });
+    res.send(Buffer.from(raw, 'base64'));
   }));
 
   // ---------- 총무 ----------

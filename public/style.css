@@ -1298,6 +1298,8 @@ body.acct { background: var(--hw-gray-0); }
 .frpmeta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .frbody { padding: 4px 16px 16px; font-size: 16.5px; line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
 .frbody a { color: var(--hw-blue); }
+.frpimg { display: block; padding: 2px 16px 14px; }
+.frpimg img { display: block; width: 100%; max-width: 640px; height: auto; border-radius: 8px; border: 1px solid var(--hw-gray-1); }
 .frpost .evacts { margin: 0; padding: 0 16px 14px; }
 .evform .frcheck { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .evform .frcheck input { width: 22px; height: 22px; margin: 0; }

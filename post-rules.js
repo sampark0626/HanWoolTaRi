@@ -24,6 +24,17 @@ function cleanPost(b) {
   return { kind, title, body, pin: b.pin === true || b.pin === 'on' };
 }
 
+// 사진 한 장(JPEG). 화면이 올리기 전에 줄여 보낸다. undefined = 그대로 둔다, '' = 뗀다, 그 밖에는 base64만 돌려준다.
+const IMAGE_MAX = 230000;                  // 글자 수. 서버가 받는 한 번의 크기(256kb) 안에 들어야 한다
+function cleanImage(v) {
+  if (v === undefined) return undefined;
+  if (v === '' || v === null) return '';
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(v));
+  if (!m || !m[1].startsWith('/9j/')) fail('사진을 읽지 못했습니다. 다른 사진으로 해주세요.');
+  if (m[1].length > IMAGE_MAX) fail('사진이 너무 큽니다. 다른 사진으로 해주세요.');
+  return m[1];
+}
+
 // 고정한 글이 먼저, 그다음 최근 글.
 const order = list => list.slice().sort((a, b) => (b.pin - a.pin) || b.at.localeCompare(a.at) || b.id - a.id);
 
@@ -43,4 +54,4 @@ function cleanRules(v) {
   return out;
 }
 
-module.exports = { KINDS, TITLE_MAX, BODY_MAX, PostError, cleanPost, cleanRules, order, RULES_DEFAULT };
+module.exports = { KINDS, TITLE_MAX, BODY_MAX, PostError, cleanPost, cleanImage, IMAGE_MAX, cleanRules, order, RULES_DEFAULT };

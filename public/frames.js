@@ -120,7 +120,8 @@
         <button type="button" class="frphead" data-post="${p.id}" aria-expanded="${on}">
           <span class="frpmeta"><em class="k-${p.kind}">${esc(P.kinds[p.kind])}</em>${p.pin ? '<em class="k-pin">고정</em>' : ''}<time>${esc(p.author)} · ${day(p.at)}${p.edited ? ' · 고침' : ''}</time></span>
           <b>${esc(p.title)}</b></button>
-        ${on ? `<div class="frbody">${p.body ? link(esc(p.body)) : '<span class="frhelp">내용이 없는 글입니다.</span>'}</div>
+        ${on && p.img ? `<a class="frpimg" href="/api/posts/${p.id}/image?v=${p.img}" target="_blank" rel="noopener"><img src="/api/posts/${p.id}/image?v=${p.img}" alt="${esc(p.title)} 사진. 누르면 크게 봅니다"></a>` : ''}
+        ${on ? `<div class="frbody">${p.body ? link(esc(p.body)) : p.img ? '' : '<span class="frhelp">내용이 없는 글입니다.</span>'}</div>
           ${admin || (p.mine && P.canWrite) ? `<div class="evacts"><button type="button" data-pact="edit" data-id="${p.id}">고치기</button><button type="button" data-pact="del" data-id="${p.id}">지우기</button></div>` : ''}` : ''}
       </article>`;
     }).join('')}</div>`;
@@ -133,6 +134,8 @@
       <label>종류<select name="kind">${Object.entries(P.kinds).map(([k, t]) => `<option value="${k}"${k === v.kind ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>제목 <small>메인 화면에 보입니다</small><input name="title" maxlength="60" required autocomplete="off" value="${esc(v.title)}"></label>
       <label>내용<textarea name="body" rows="8" maxlength="3000">${esc(v.body)}</textarea></label>
+      <label>사진 <small>${v.img ? '새로 고르면 지금 사진이 바뀝니다' : '한 장까지 붙일 수 있습니다'}</small><input type="file" name="photo" accept="image/*"></label>
+      ${v.img ? '<label class="frcheck"><input type="checkbox" name="noimg"> 지금 사진 빼기</label>' : ''}
       <label class="frcheck"><input type="checkbox" name="pin"${v.pin ? ' checked' : ''}> 맨 위에 고정</label>
       <p class="err" role="alert" hidden></p>
       <button class="primary" type="submit">${p ? '고친 내용 저장' : '올리기'}</button>

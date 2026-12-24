@@ -71,6 +71,26 @@ test('게시판: 로그인이 켜져 있으면 몸통의 이름을 믿지 않는
   assert.equal((await call('/posts/save', b, '김철수')).status, 200);
 });
 
+test('게시판 사진: 붙이고, 고쳐도 남고, 빼거나 글을 지우면 사라진다. JPEG가 아니면 받지 않는다', async t => {
+  const call = await serve(t), jpg = 'data:image/jpeg;base64,/9j/' + 'A'.repeat(60000);
+  const img = async id => { try { return (await call('/posts/' + id + '/image')).status; } catch (e) { return 'jpeg'; } };   // 사진은 JSON이 아니다
+  for (const image of ['data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,PHN2Zz4=', 'x', 'data:image/jpeg;base64,/9j/' + 'A'.repeat(90000) + '"'])
+    assert.equal((await call('/posts/save?key=K', { title: '글', image })).status, 400);
+  assert.throws(() => require('../post-rules').cleanImage('data:image/jpeg;base64,/9j/' + 'A'.repeat(230000)), /너무 큽니다/);
+  assert.equal((await call('/posts/save', { title: '글', image: jpg })).status, 403);
+  const { id } = (await call('/posts/save?key=K', { kind: 'event', title: '임원진', image: jpg })).body;
+  const list = async () => (await call('/posts')).body.posts;
+  assert.ok((await list())[0].img && !JSON.stringify(await list()).includes('/9j/'));
+  assert.equal(await img(id), 'jpeg');
+  await call('/posts/save?key=K', { id, kind: 'event', title: '임원진 안내' });
+  assert.equal(await img(id), 'jpeg');
+  await call('/posts/save?key=K', { id, kind: 'event', title: '임원진 안내', image: '' });
+  assert.deepEqual([await img(id), (await list())[0].img], [404, null]);
+  await call('/posts/save?key=K', { id, title: '글', image: jpg });
+  await call('/posts/delete?key=K', { id });
+  assert.equal(await img(id), 404);
+});
+
 test('회비 안내: 기본 글이 있고 총무가 고치면 바뀐다', async t => {
   const call = await serve(t);
   assert.match((await call('/posts')).body.rules.lines[0], /360,000원/);
