@@ -173,6 +173,27 @@ test('API: 감독은 기록원, 아닌 회원은 막힌다. 보드에서 라인�
   assert.equal(r.body.deleted, 1);
 });
 
+test('API: 다음 경기는 앞 경기의 선발만 물려받고, 기록원은 빈 경기만 지운다', async t => {
+  const { srv, call } = await serve();
+  t.after(() => srv.close());
+  const who = { name: '가' };
+  const a = (await call('POST', '/api/matches', { who, date: '2026-12-14', label: 1, fromBoard: true })).body.match;
+  const rows = a.lineup.map(r => ({ member: r.member, team: r.team, pos: r.pos, in: 0, out: r.member === '나' ? 10 : null }));
+  rows.push({ member: '마', team: 0, pos: null, in: 10, out: null });
+  await call('POST', `/api/matches/${a.id}/lineup`, { who, rows });
+  await call('POST', `/api/matches/${a.id}/events`, { who, event: { team: 0, scorer: '나' } });
+  let r = await call('POST', '/api/matches', { who, date: '2026-12-14', label: 2, from: a.id });
+  const b = r.body.match;
+  assert.deepEqual([b.teams, b.score, b.events.length], [['청', '백'], [0, 0], 0]);
+  assert.deepEqual(b.lineup.map(x => [x.member, x.in, x.out]), a.lineup.map(x => [x.member, 0, null]));
+  assert.deepEqual((await call('GET', `/api/matches/${b.id}`)).body.day.map(d => d.label), [1, 2]);
+  assert.equal((await call('POST', '/api/matches', { who, date: '2026-12-14', label: 2, from: a.id })).status, 409);   // 둘이 동시에 눌러도 하나만
+  assert.equal((await call('POST', '/api/matches', { who, date: '2026-12-14', label: 3, from: 999 })).status, 404);
+  assert.equal((await call('POST', `/api/matches/${a.id}/delete`, { who })).status, 403);
+  assert.equal((await call('POST', `/api/matches/${b.id}/delete`, { who: { name: '나' } })).status, 403);
+  assert.equal((await call('POST', `/api/matches/${b.id}/delete`, { who })).body.deleted, 1);
+});
+
 test('API: 총무가 기록원을 지정하면 그 회원도 기록할 수 있다', async t => {
   const { srv, call } = await serve();
   t.after(() => srv.close());

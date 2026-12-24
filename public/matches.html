@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css?v=48">
 <link rel="stylesheet" href="/board.css?v=12">
-<link rel="stylesheet" href="/matches.css?v=1">
+<link rel="stylesheet" href="/matches.css?v=2">
 </head>
 <body class="board matches">
 
@@ -38,6 +38,11 @@
     <a class="b-link" href="/">마이페이지</a>
   </div>
 </main>
+
+<!-- 골 적기 -->
+<div id="goalSheet" class="m-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="goalTitle">
+  <div class="m-sheet-box" id="goalBox" tabindex="-1"></div>
+</div>
 
 <!-- 기록원 확인 -->
 <div id="recSheet" class="m-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="recTitle">
@@ -68,6 +73,6 @@
 <div id="toast" class="m-toast" hidden></div>
 
 <script src="/core.js?v=5"></script>
-<script src="/matches.js?v=6"></script>
+<script src="/matches.js?v=7"></script>
 </body>
 </html>

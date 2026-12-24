@@ -140,6 +140,13 @@ function setLineup(m, rows, roster) {
   return m;
 }
 
+// 같은 날 다음 경기: 앞 경기의 종류·상대·팀 이름·시간과 선발 명단만 물려받는다. 골·점수·영상은 비운다.
+function follow(m, prev) {
+  m.kind = prev.kind; m.opponent = prev.opponent; m.names = [...prev.names]; m.duration = prev.duration;
+  m.lineup = prev.lineup.filter(r => r.in === 0).map(r => ({ member: r.member, team: r.team, pos: r.pos, in: 0, out: null }));
+  return m;
+}
+
 // 골 하나를 검사해 정리한다. 새 골이면 id를 붙인다.
 function cleanEvent(m, e, roster, id) {
   const known = roster instanceof Set ? roster : new Set(roster);
@@ -324,7 +331,7 @@ function lineupFromBoard(board, roster, core) {
 
 module.exports = {
   KINDS, KIND_LABEL, POS_IDS, DURATION_DEFAULT, MatchError,
-  isDate, blank, setMeta, setLineup, addEvent, editEvent, delEvent, cleanVideo,
+  isDate, blank, setMeta, setLineup, follow, addEvent, editEvent, delEvent, cleanVideo,
   teamName, memberTeam, scoreOf, scoreFromEvents, stintMinutes, resultFor,
   filterMatches, playerStats, playerGames, matchTitle, lineupFromBoard,
 };

@@ -130,6 +130,12 @@ test('서버: 직책대로 열리고, 번호가 확인되지 않은 사람과 �
   for (const n of ['운영님', '회원님']) assert.equal(await st('/board/admin/move?key=me', n, { player: '임원님', to: 1 }), 403, n);
   assert.equal(await st('/board/admin/reset?key=me&confirm=yes', '감독님', {}), 403);
 
+  // 경기 기록: 회장·운영단은 따로 지정하지 않아도 되고, 임원·회원은 못 한다
+  for (const [n, code, can] of [['운영님', 200, true], ['임원님', 403, false], ['회원님', 200, true], ['휴면님', 403, false]]) {      // 회원님은 지금 감독이다
+    assert.equal((await call('/matches/meta', n)).body.can, can, n);
+    assert.equal(await st('/matches/auth', n, {}), code, n);
+  }
+
   // 직책: 회장과 총무만 정하고, 회장은 본인을 빼지 못한다
   assert.equal(await st('/roles?key=me', '운영님'), 403);
   assert.equal(await st('/roles?key=me', '회장님', { roles: { ops: ['운영님'] } }), 409);

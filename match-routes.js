@@ -3,7 +3,7 @@
 //   누가 무엇을 하나
 //     누구나(링크를 아는 사람)   경기 목록·경기 상세·개인 기록·순위 보기
 //     기록원                     경기 만들기, 경기 정보·라인업·골 기록 고치기
-//                                = 총무가 지정한 기록원 + 지금 자체전 보드의 감독·위임받은 분
+//                                = 총무가 지정한 기록원 + 지금 자체전 보드의 감독·위임받은 분 + 회장·운영단(직책)
 //                                구글로 로그인해 승인된 기록원은 그대로 통과, 아니면 이름 + 전화 뒷 4자리(틀리면 막는다)
 //     총무(열쇠, ?key=)          위 전부 + 경기 지우기 + 기록원 지정
 //     HLEditor(헤더 x-hl-key)    하이라이트 영상(YouTube)과 원본(Drive) 링크 붙이기: POST /api/matches/video
@@ -64,6 +64,9 @@ module.exports = function mountMatches(app, deps) {
     return (await coachesNow()).includes(name);
   }
 
+  // 직책으로 기록할 수 있는 분: 회장과, 일정을 맡는 운영단
+  const roleRecords = async req => !!roles && (await roles.can(req, 'all') || await roles.can(req, 'events'));
+
   // 기록원 확인. 총무 열쇠가 있으면 그것으로 통과. 성공하면 {admin, name}.
   async function recAuth(req, res) {
     if (req.query.key) {
@@ -76,7 +79,7 @@ module.exports = function mountMatches(app, deps) {
       const me = await login.need(req, res);
       if (!me) return null;
       if (await canRecord(me)) return { admin: false, name: me, viaLogin: true };
-      if (roles && await roles.can(req, 'all')) return { admin: false, name: me, viaLogin: true };      // 회장
+      if (await roleRecords(req)) return { admin: false, name: me, viaLogin: true };
       bad(res, '기록원이나 자체전 감독만 기록할 수 있습니다. 총무에게 기록원 지정을 요청해 주세요.', 403);
       return null;
     }
@@ -151,6 +154,7 @@ module.exports = function mountMatches(app, deps) {
   // ---------- 보기 (누구나) ----------
   app.get('/api/matches/meta', wrap(async (req, res) => {
     const [all, recs, coaches] = await Promise.all([store.all(), recorders(), coachesNow()]);
+    const me = accounts ? await accounts.memberOf(req) : null;
     res.json({
       members: await membersView(),
       positions: C.POSITIONS.map(p => ({ id: p.id, name: p.name, group: p.group })),
@@ -160,7 +164,8 @@ module.exports = function mountMatches(app, deps) {
       years: yearsOf(all),
       needCode: NEED_CODE && !login.on,
       login: !!(accounts && accounts.enabled),
-      me: accounts ? await accounts.memberOf(req) : null,
+      me,
+      can: !!(login.on && me && ((await canRecord(me)) || (await roleRecords(req)))),
     });
   }));
 
@@ -177,7 +182,8 @@ module.exports = function mountMatches(app, deps) {
   app.get('/api/matches/:id(\\d+)', wrap(async (req, res) => {
     const m = await store.get(idOf(req));
     if (!m) return bad(res, '그 경기가 없습니다.', 404);
-    res.json(await strip(req, detail(m)));
+    const day = (await store.all()).filter(x => x.date === m.date).sort((a, b) => a.label - b.label).map(x => ({ id: x.id, label: x.label }));
+    res.json({ ...(await strip(req, detail(m))), day });
   }));
 
   app.get('/api/match-stats', wrap(async (req, res) => {
@@ -217,7 +223,10 @@ module.exports = function mountMatches(app, deps) {
       ...(b.duration !== undefined ? { duration: b.duration } : {}),
     });
     let bench = [];
-    if (b.fromBoard && m.kind === 'scrimmage' && boardStore) {
+    const prev = b.from ? await store.get(Number(b.from) || 0) : null;
+    if (b.from && !prev) return bad(res, '앞 경기를 찾지 못했습니다.', 404);
+    if (prev) R.follow(m, prev);
+    else if (b.fromBoard && m.kind === 'scrimmage' && boardStore) {
       const st = await boardStore.state();
       const known = await rosterSet();
       const got = R.lineupFromBoard(st, known, C);
@@ -268,7 +277,12 @@ module.exports = function mountMatches(app, deps) {
 
   // 경기 지우기는 총무만.
   app.post('/api/matches/:id(\\d+)/delete', wrap(async (req, res) => {
-    if (!guard(req, res)) return;
+    const a = await recAuth(req, res);
+    if (!a) return;
+    if (!a.admin) {                                    // 기록원은 잘못 만든 빈 경기만 지운다
+      const m = await store.get(idOf(req));
+      if (m && (m.events.length || m.score || m.video)) return bad(res, '골이나 영상이 있는 경기는 총무만 지울 수 있습니다.', 403);
+    }
     const n = await store.del(idOf(req));
     res.json({ ok: true, deleted: n });
   }));

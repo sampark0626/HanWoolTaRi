@@ -716,6 +716,7 @@
 
     // --- 하이라이트 ---
     if (CANREC || VIEW_AS || ct >= 0 || myCaps().includes('all')) G.video.push(FR.videoForm((EVENTS || {}).today));
+    if (CANREC && !VIEW_AS) G.video.unshift('<section class="frcard"><header><h3>경기 기록</h3></header><p class="frhelp">경기마다 골과 도움을 적습니다.</p><a class="primary linkbtn" href="/matches.html">경기 기록하기</a></section>');
     G.video.push(FR.videos(MATCHES, CLIPS, vidWeeks), '<a class="ghost linkbtn" href="/matches.html">경기 기록과 순위 보기</a>');
 
     // --- 이벤트: 게시판, 그 아래 열려 있는 투표·신청 ---
@@ -894,7 +895,7 @@
       fetch('/api/matches/meta').then(r => (r.ok ? r.json() : null)).catch(() => null),
     ]);
     if (voter !== who) return;
-    CANREC = !!(meta && meta.recorders.some(x => x.v === who));
+    CANREC = !!(meta && ((meta.can && meta.me === who) || meta.recorders.some(x => x.v === who)));
     if (LOGIN && LOGIN.me && LOGIN.me.admin && !VIEW_AS) {
       try {
         const r = await fetch('/api/auth/admin/accounts', { cache: 'no-store' });
