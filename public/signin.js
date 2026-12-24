@@ -1,5 +1,5 @@
 // 로그인 · 가입 조각. 첫 화면(app.js)과 계정 화면(account.js)이 같이 쓴다.
-//   구글 버튼 한 번 → (처음이면) 이름과 전화번호 → 끝. 명부와 맞으면 그 자리에서 승인된다.
+//   구글 버튼 한 번 → (처음이면) 이름과 전화번호 → 끝. 이름이 명부에 있으면 그 자리에서 승인된다.
 // 화면은 상자 하나만 그린다. 승인된 뒤에 어디로 갈지는 부른 쪽이 onMe 에서 정한다.
 (() => {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
@@ -67,7 +67,7 @@
           ${join ? `<h3>처음 오셨군요. 이렇게 가입합니다</h3>
             <ol class="sgsteps"><li>아래에서 구글 계정을 고릅니다</li><li>이름과 전화번호를 적고 「가입하기」를 누릅니다</li><li>「입장하기」를 누르면 끝입니다</li></ol>` : ''}
           <div class="sggoogle"></div>
-          <p class="sghelp">${join ? '명부의 이름·전화번호와 맞으면 바로 가입되고, 다르면 총무가 확인한 뒤 승인합니다.' : '한 번 로그인하면 이 기기에서는 다시 묻지 않습니다.'}</p>
+          <p class="sghelp">${join ? '명부에 있는 이름이면 바로 가입되고, 없으면 신규 회원으로 보고 임원진이 확인한 뒤 승인합니다.' : '한 번 로그인하면 이 기기에서는 다시 묻지 않습니다.'}</p>
           ${join ? '<button type="button" class="plainlink" data-sg="mode">이미 가입했습니다</button>'
             : '<div class="sgjoin"><p>처음 오셨나요?</p><button type="button" class="ghost" data-sg="mode">회원가입</button></div>'}`);
         box.querySelector('[data-sg="mode"]').onclick = () => draw(!join);
@@ -101,7 +101,7 @@
         value="${esc(me.name || me.suggest || '')}"></label>
       <label>전화번호<input name="phone" type="tel" inputmode="numeric" maxlength="20" autocomplete="tel-national" placeholder="010-0000-0000"></label>
       <button type="submit" class="primary">가입하기</button></form>
-      <p class="sghelp">명부의 이름·번호와 맞으면 바로 가입됩니다. 번호가 바뀌었으면 새 번호를 적어주세요.</p>
+      <p class="sghelp">명부에 있는 이름이면 바로 가입됩니다. 전화번호는 지금 쓰는 번호를 적어주세요. 명부와 다르면 이 번호로 고칩니다.</p>
       <div class="sgwho" hidden></div>
       ${me.status === 'rejected' ? '<p class="sghelp">지난 신청은 승인되지 않았습니다. 이름을 확인하고 다시 신청해 주세요.</p>' : ''}`);
     const f = box.querySelector('form'), btn = f.querySelector('button');

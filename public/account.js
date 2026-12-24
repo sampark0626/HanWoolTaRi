@@ -1,4 +1,4 @@
-// 구글 로그인 → 회원가입 신청(실명) → 명부와 맞으면 바로 승인, 없으면 관리자 승인 (전화번호는 묻지 않는다).
+// 구글 로그인 → 이름·전화번호 → 이름이 명부에 있으면 바로 승인, 없으면 신규 회원으로 보고 임원진 승인.
 // 관리자 = 가입 관리자(ACCOUNT_ADMINS, 구글 로그인으로) 또는 총무 비밀번호.
 // ?next=/경로 로 들어오면 로그인·승인을 마친 뒤 그 화면으로 돌아간다(같은 사이트 경로만).
 // 로그인 상태는 서버가 주는 쿠키(HttpOnly)로 남는다 — 이 화면은 상태를 보여 주고 활동명을 받을 뿐이다.
@@ -45,15 +45,15 @@
       if (NEXT && S.justDone) { location.replace(NEXT); return; }
       v.innerHTML = `<div class="b-card"><h2>${esc(who)} 님</h2>
         <p>한울타리 회원으로 확인됐습니다.</p><p class="m-help">${esc(me.email || '')}</p>
-        ${me.phoneOk ? '' : `<div class="aphone"><p><b>전화번호 확인</b></p><p class="m-help">${me.phoneWait
-          ? '적으신 번호가 명부와 달라 총무가 확인하고 있습니다. 잘못 적으셨으면 다시 적어주세요.' : '한 번만 확인하면 내 회비를 볼 수 있습니다.'}</p><div id="phSlot"></div></div>`}
+        ${me.phoneOk ? '' : `<div class="aphone"><p><b>${me.phoneWait ? '전화번호 바뀜' : '전화번호 확인'}</b></p><p class="m-help">${me.phoneWait
+          ? '적으신 번호가 명부와 달라 새 번호로 고칠 예정입니다. 총무가 명부에 옮기면 내 회비가 보입니다. 잘못 적으셨으면 다시 적어주세요.' : '한 번만 확인하면 내 회비를 볼 수 있습니다.'}</p><div id="phSlot"></div></div>`}
         ${NEXT ? `<a class="primary linkbtn" href="${esc(NEXT)}">돌아가기</a>` : '<a class="primary linkbtn" href="/#enter">입장하기</a>'}
         <a class="ghost linkbtn" href="/matches.html#p/${encodeURIComponent(memberKey)}">내 기록 보기</a>
         <a class="ghost linkbtn" style="margin-top:8px" href="/matches.html">경기 기록</a>
         ${me.admin ? '<button type="button" class="ghost" id="openAdmin">가입 승인 관리</button>' : ''}
         <button type="button" class="ghost" id="logout">로그아웃</button></div>`;
       $('logout').onclick = logout;
-      if ($('phSlot')) window.SignIn.mountPhone($('phSlot'), { onMe: x => { S.me = x; render(); toast(x.phoneOk ? '전화번호를 확인했습니다.' : '총무에게 확인을 요청했습니다.'); } });
+      if ($('phSlot')) window.SignIn.mountPhone($('phSlot'), { onMe: x => { S.me = x; render(); toast(x.phoneOk ? '전화번호를 확인했습니다.' : '새 번호를 총무에게 보냈습니다.'); } });
       if ($('openAdmin')) $('openAdmin').onclick = () => { $('admin').hidden = false; loadAdmin(); $('admin').scrollIntoView(); };
       return;
     }
@@ -113,10 +113,8 @@
         <div class="ahead"><b>${esc(a.name || '(실명 전)')}</b><span class="chip c-${esc(a.status)}">${esc(STATUS_TXT[a.status] || a.status)}${a.decided_by === 'auto' ? ' · 명부 일치' : ''}${a.status === 'approved' && !a.phoneOk ? ' · 번호 확인 전' : ''}</span></div>
         <p class="asub">${esc(a.email || '')}${a.memberLabel && a.memberLabel !== a.name ? ' · 명부 ' + esc(a.memberLabel) : ''}</p>
         ${a.reason && a.status !== 'approved' ? `<p class="asub">${esc(a.reason)}</p>` : ''}
-        ${a.phone ? `<p class="aphone1">${a.phoneOk ? '새 번호' : '적어 낸 번호'} <a href="tel:${esc(a.phone)}">${esc(tel(a.phone))}</a></p>` : ''}
-        ${a.status === 'approved' && a.phone ? `<div class="aact">${a.phoneOk
-          ? `<button type="button" class="abtn" data-copy="${esc(phoneLine(a))}">명부용 줄 복사</button><button type="button" class="abtn" data-act="filed" data-s="${esc(a.sub)}">명부에 옮겼음</button>`
-          : `<button type="button" class="abtn pri" data-act="phone" data-s="${esc(a.sub)}">본인 번호 맞음</button>`}</div>` : ''}
+        ${a.phone ? `<p class="aphone1">${a.status === 'approved' ? '새 번호' : '적어 낸 번호'} <a href="tel:${esc(a.phone)}">${esc(tel(a.phone))}</a></p>` : ''}
+        ${a.status === 'approved' && a.phone ? `<div class="aact"><button type="button" class="abtn pri" data-copy="${esc(phoneLine(a))}">명부용 줄 복사</button><button type="button" class="abtn" data-act="filed" data-s="${esc(a.sub)}">명부에 옮겼음</button></div>` : ''}
         ${a.status === 'pending' || a.status === 'rejected' ? `<div class="aact">
           <select data-m="${esc(a.sub)}" aria-label="명부 이름">${opt(a.member)}</select>
           <button type="button" class="abtn pri" data-act="approve" data-s="${esc(a.sub)}">승인</button>
@@ -124,7 +122,7 @@
         ${a.status === 'approved' ? `<div class="aact"><button type="button" class="abtn" data-act="unlink" data-s="${esc(a.sub)}">연결 해제</button></div>` : ''}
       </div>`;
     $('admin').innerHTML = `<div class="b-card"><h2>가입 승인</h2>
-      <p class="m-help">이름과 전화번호가 명부와 다르면 여기로 옵니다. <b>본인에게 확인한 뒤</b> 승인해 주세요. 승인하면 새 번호로 바뀝니다.</p>
+      <p class="m-help">명부에 없는 이름은 신규 회원으로 여기서 기다립니다. 명부에 있는 이름은 바로 가입되고, 번호가 다르면 아래 「전화번호 바뀜」에 나옵니다.</p>
       <h3 class="agrp">승인 대기 <b>${pend.length}</b></h3>
       ${pend.length ? pend.map(row).join('') : '<p class="m-help">기다리는 신청이 없습니다.</p>'}
       ${wait.length ? `<h3 class="agrp">전화번호 바뀜 <b>${wait.length}</b></h3>${wait.map(row).join('')}` : ''}
@@ -136,14 +134,14 @@
     });
     $('admin').querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
       const act = b.dataset.act, sub = b.dataset.s;
-      const ask = { reject: '이 신청을 거절할까요?', filed: '명부에 새 번호를 옮기셨나요? 서버에서 이 번호를 지웁니다.', phone: '본인에게 확인한 번호가 맞나요?', unlink: '이 계정의 연결을 풀까요? 이름과 번호를 다시 적어야 합니다.' }[act];
+      const ask = { reject: '이 신청을 거절할까요?', filed: '본인 번호가 맞고, 명부에 옮기셨나요? 이 회원의 회비 화면이 열리고 서버에서 번호를 지웁니다.', unlink: '이 계정의 연결을 풀까요? 이름과 번호를 다시 적어야 합니다.' }[act];
       if (ask && !confirm(ask)) return;
       const body = { sub, action: act };
       const sel = [...$('admin').querySelectorAll('select[data-m]')].find(x => x.dataset.m === sub);
       if (act === 'approve' && sel) body.member = sel.value || null;
       try {
         await api('POST', '/api/auth/admin/decide' + aq(), body);
-        toast({ approve: '승인했습니다.', reject: '거절했습니다.', unlink: '연결을 풀었습니다.', phone: '번호를 확인했습니다.', filed: '서버에서 번호를 지웠습니다.' }[act]);
+        toast({ approve: '승인했습니다.', reject: '거절했습니다.', unlink: '연결을 풀었습니다.', filed: '명부에 옮긴 번호로 확인했습니다.' }[act]);
         loadAdmin();
       } catch (e) { toast(e.message); }
     });

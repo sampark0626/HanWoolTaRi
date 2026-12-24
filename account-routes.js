@@ -2,7 +2,7 @@
 //
 //   누가 무엇을 하나
 //     누구나                구글로 로그인: POST /api/auth/google  → 로그인 쿠키
-//     로그인한 사람         이름·전화번호 내기: POST /api/auth/name  → 명부와 둘 다 맞으면 바로 승인, 아니면 대기
+//     로그인한 사람         이름·전화번호 내기: POST /api/auth/name  → 이름이 명부에 있으면 바로 승인, 없으면 대기
 //                           번호를 묻기 전에 가입한 회원의 번호 확인: POST /api/auth/phone
 //                           (명단 한 이름엔 계정 하나만 — 이미 묶였으면 총무 확인)
 //                           내 상태 보기: GET /api/auth/me, 로그아웃: POST /api/auth/logout
@@ -99,7 +99,7 @@ module.exports = function mountAccounts(app, deps) {
     res.json({ ok: true });
   });
 
-  // 활동명(실명) 정하기. 명단에 있으면 바로 승인, 아니면(또는 이미 다른 계정과 묶인 이름이면) 총무 승인 대기.
+  // 활동명(실명) 정하기. 명단에 있으면 번호와 상관없이 바로 승인, 아니면(또는 이미 다른 계정과 묶인 이름이면) 총무 승인 대기.
   app.post('/api/auth/name', wrap(async (req, res) => {
     if (!enabled) return off(res);
     const a = await current(req);
@@ -114,7 +114,7 @@ module.exports = function mountAccounts(app, deps) {
       auto = r.auto;
       return r.account;
     });
-    if (out.reason === 'phone_differs') noteFail(bucket);
+    if (auto && !out.phone_ok && hasPhone(out.member)) noteFail(bucket);
     res.json({ ok: true, auto, me: viewMe(out) });
   }));
 

@@ -285,25 +285,26 @@ test('번호: 휴대전화 꼴만 받고 +82도 받는다', () => {
   for (const p of ['', '1234', '02-000-0000', '010-12']) assert.throws(() => A.cleanPhone(p), /휴대전화/);
 });
 
-test('번호가 다르거나 명부에 없으면 총무 대기, 승인하면 새 번호로 바뀌고 옮긴 뒤 지운다', () => {
+test('이름이 명부에 있으면 번호가 달라도 바로 승인, 새 번호는 명부에 옮길 때까지만 둔다', () => {
   const NEW = '010-0000-9999';
-  const a = A.submitName(fresh(), { name: '김철수', phone: NEW }, ctx()).account;
-  assert.deepEqual([a.status, a.reason, a.member, a.phone, a.phone_ok], ['pending', 'phone_differs', '김철수', '01000009999', false]);
-  assert.equal(A.memberOf(a), null);
-  A.decide(a, 'approve', {}, ctx());
-  assert.deepEqual([a.status, a.phone_ok, a.phone], ['approved', true, '01000009999']);
+  const r = A.submitName(fresh(), { name: '김철수', phone: NEW }, ctx()), a = r.account;
+  assert.equal(r.auto, true);
+  assert.deepEqual([a.status, a.reason, a.member, a.phone, a.phone_ok], ['approved', null, '김철수', '01000009999', false]);
+  assert.equal(A.memberOf(a), '김철수');
   A.decide(a, 'filed', {}, ctx());
   assert.ok(!('phone' in a) && a.phone_ok);
+  assert.throws(() => A.decide(a, 'filed', {}, ctx()), /옮길 전화번호가 없/);
   const none = A.submitName(fresh(), { name: '김철수', phone: NEW }, { ...ctx(), phoneOk: () => null }).account;
-  assert.equal(none.reason, 'phone_missing');
+  assert.deepEqual([none.status, none.phone, none.phone_ok], ['approved', '01000009999', false]);
   // 맞은 번호는 저장하지 않는다
   assert.ok(!('phone' in A.submitName(fresh(), { name: '김철수', phone: OKP }, ctx()).account));
 });
 
-test('5번 틀린 계정은 맞는 번호를 넣어도 총무가 확인한다', () => {
-  let a = fresh();
-  for (let i = 0; i < 5; i++) a = A.submitName(a, { name: '김철수', phone: '010-0000-000' + i }, ctx()).account;
-  assert.equal(A.submitName(a, { name: '김철수', phone: OKP }, ctx()).account.status, 'pending');
+test('번호를 5번 틀리면 맞는 번호를 넣어도 번호는 총무가 확인한다 (가입은 그대로)', () => {
+  const a = A.submitName(fresh(), { name: '김철수', phone: '010-0000-0000' }, ctx()).account;
+  for (let i = 1; i < 5; i++) A.submitPhone(a, { phone: '010-0000-000' + i }, ctx());
+  A.submitPhone(a, { phone: OKP }, ctx());
+  assert.deepEqual([a.status, a.phone_ok], ['approved', false]);
 });
 
 test('동명이인은 번호가 맞는 분으로, 연결을 풀면 번호 확인도 풀린다', () => {
@@ -313,28 +314,32 @@ test('동명이인은 번호가 맞는 분으로, 연결을 풀면 번호 확인
   assert.equal(a.phone_ok, false);
 });
 
-test('이름만으로 가입했던 회원: 번호를 확인해야 phone_ok', () => {
+test('번호 확인: 맞으면 바로, 다르면 총무가 명부에 옮긴 뒤 phone_ok', () => {
   const old = () => ({ sub: 'g-1', status: 'approved', name: '김철수', member: '김철수', decided_by: 'auto' });
   assert.equal(A.submitPhone(old(), { phone: OKP }, ctx()).phone_ok, true);
   const w = A.submitPhone(old(), { phone: '010-0000-9999' }, ctx());
   assert.deepEqual([!!w.phone_ok, w.phone, w.status], [false, '01000009999', 'approved']);
-  A.decide(w, 'phone', {}, ctx());
+  A.decide(w, 'filed', {}, ctx());
   assert.equal(w.phone_ok, true);
   assert.throws(() => A.submitPhone({ ...old(), phone_ok: true }, { phone: '010-0000-9999' }, ctx()), /이미/);
 });
 
-test('API: 계정을 바꿔 가며 번호를 넣어 봐도 다섯 번에서 막힌다. 답에 명부 번호가 새지 않는다', async t => {
+test('API: 남의 이름으로 먼저 가입해도 번호가 안 맞으면 관리 권한이 없고, 번호를 계속 넣어 볼 수 없다', async t => {
   const { srv, client } = await serve();
   t.after(() => srv.close());
-  let r;
-  for (let i = 0; i < 6; i++) {
-    const c = client();
-    await c('POST', '/api/auth/google', { credential: idToken({ sub: 'g-x' + i }) });
-    r = await c('POST', '/api/auth/name', { name: '김철수', phone: '010-0000-000' + i });
-    if (i < 5) assert.equal(r.body.me.status, 'pending');
-  }
+  const c = client();
+  await c('POST', '/api/auth/google', { credential: idToken({ sub: 'g-x0' }) });
+  let r = await c('POST', '/api/auth/name', { name: '이영희', phone: '010-0000-0000' });      // 이영희는 가입 관리자 이름
+  assert.deepEqual([r.body.me.status, r.body.me.phoneOk, r.body.me.phoneWait, r.body.me.admin], ['approved', false, true, false]);
+  assert.ok(!JSON.stringify(r.body).includes('0100000'));
+  assert.equal((await c('GET', '/api/auth/admin/accounts')).status, 403);
+  // 두 번째 계정은 같은 이름으로 바로 가입되지 않는다
+  const d = client();
+  await d('POST', '/api/auth/google', { credential: idToken({ sub: 'g-x1' }) });
+  assert.equal((await d('POST', '/api/auth/name', { name: '이영희', phone: OKP })).body.me.status, 'pending');
+  for (let i = 1; i < 6; i++) r = await c('POST', '/api/auth/phone', { phone: '010-0000-000' + i });
   assert.equal(r.status, 429);
   assert.equal((await client()('POST', '/api/auth/phone', { phone: OKP })).status, 401);
   const list = await client()('GET', '/api/auth/admin/accounts?key=K');
-  assert.equal(list.body.accounts.find(a => a.sub === 'g-x0').phone, '01000000000');
+  assert.equal(list.body.accounts.find(a => a.sub === 'g-x0').phone, '01000000004');
 });

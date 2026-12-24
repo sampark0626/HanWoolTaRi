@@ -4,10 +4,11 @@
 //     명단(ROSTER)에 있는 이름   → 자동 승인 (그 회원과 계정이 묶인다)
 //     명단에 없는 이름           → 관리자(총무) 승인 대기
 //
-//   자동 승인 조건 (총무 결정 2026-12-24 — 「이름/전화번호 대조해서 자동으로 가입승인」. 12-20의 번호 안 묻기를 대신한다):
-//     - 이름이 명단에 있고 **전화번호가 명부와 맞으면** 바로 승인. 서버에는 명부 번호가 없고 뒷 4자리 해시(AUTH)만 있어 그것으로 맞춘다
-//     - 번호가 다르거나 명부에 번호가 없으면 새 번호를 받아 두고 총무가 확인한다. 승인하면 그 번호로 바뀐다
-//       (다른 번호를 그 자리에서 받아 주면 남의 이름으로 아무 번호나 적고 들어올 수 있다)
+//   자동 승인 조건 (총무 결정 2026-12-24 — 「이름만 있으면 되며 전화번호는 명부와 다를 경우 명부를 업데이트」):
+//     - 이름과 전화번호를 함께 받지만 **승인은 이름만** 본다. 명단에 있으면 바로 승인, 없으면 신규 회원으로 보고 임원진이 승인한다
+//     - 번호가 명부와 다르거나 명부에 없으면 가입은 시키고, 적은 번호를 「명부에 옮길 번호」로 받아 둔다
+//       (서버에는 명부 번호가 없고 뒷 4자리 해시(AUTH)만 있어 그것으로 견준다)
+//     - 이름은 누구나 적을 수 있으므로 회비와 가입 관리 권한은 번호가 맞거나 총무가 명부에 옮긴 뒤(phone_ok)에 열린다
 //     - 사칭 대비: 명단 한 이름에는 구글 계정 **하나만** 묶인다. 이미 묶인 이름을 다른 계정이 고르면 총무 승인으로 넘어가고,
 //       총무가 「연결 해제」로 풀 수 있다
 //     - 동명이인은 **활동 회원이 한 명뿐이면 그분으로** 바로 승인한다 (총무 결정 2026-12-24). 휴면인 분은 보기에 내지 않는다.
@@ -21,9 +22,10 @@
 
 const STATUSES = ['new', 'pending', 'approved', 'rejected'];
 const REASONS = {
+  // 아래 둘은 번호까지 맞아야 했던 때(2026-12-24)의 신청에만 남아 있다
   phone_differs: '적으신 전화번호가 명부와 달라 총무가 확인합니다. 확인되면 새 번호로 바뀝니다.',
   phone_missing: '명부에 전화번호가 없어 총무가 확인합니다.',
-  not_in_roster: '명단에 없는 이름이라 관리자 확인이 필요합니다.',
+  not_in_roster: '명부에 없는 이름이라 신규 회원으로 신청됐습니다. 임원진이 승인하면 가입됩니다.',
   taken: '이 이름은 이미 다른 구글 계정과 연결돼 있어 관리자가 확인합니다.',
   homonym: '이름이 같은 회원이 있어 관리자가 확인합니다.',
   name_taken: '같은 활동명의 회원이 이미 있어 관리자가 확인합니다.',
@@ -48,7 +50,7 @@ function cleanPhone(raw) {
   if (!/^01\d{8,9}$/.test(d)) fail('휴대전화 번호를 010부터 모두 적어 주세요.');
   return d;
 }
-const MAX_TRIES = 5;                       // 이만큼 틀리면 맞는 번호를 적어도 총무가 확인한다
+const MAX_TRIES = 5;                       // 이만큼 틀리면 맞는 번호를 적어도 번호는 총무가 확인한다
 
 // 명부 표기에서 화면 이름의 괄호 구분자를 뗀 「사람 이름」. 최지훈S=최지훈 (동생) → 최지훈
 const baseName = (v, labels) => String((labels && labels[v]) || v).replace(/\s*\(.*\)\s*$/, '').trim();
@@ -99,18 +101,16 @@ function submitName(account, input, ctx) {
     return rest.length ? pend('homonym', rest.length === 1 ? rest[0] : null) : pend('taken', member);
   }
   const known = ctx.phoneOk(member, phone.slice(-4));
-  if (known !== true || (account.tries || 0) >= MAX_TRIES) {
-    if (known === false) account.tries = (account.tries || 0) + 1;
-    return pend(known === null ? 'phone_missing' : 'phone_differs', member);
-  }
-  delete account.phone;
+  const phoneOk = known === true && (account.tries || 0) < MAX_TRIES;
+  if (known === false) account.tries = (account.tries || 0) + 1;
+  if (phoneOk) delete account.phone; else account.phone = phone;      // 명부에 옮길 새 번호
   Object.assign(account, {
-    name, member, phone_ok: true, status: 'approved', reason: null, submitted_at: at, decided_at: at, decided_by: 'auto',
+    name, member, phone_ok: phoneOk, status: 'approved', reason: null, submitted_at: at, decided_at: at, decided_by: 'auto',
   });
   return { account, auto: true };
 }
 
-// 번호를 묻기 전에 가입한 회원이 나중에 번호만 확인한다. 다르면 새 번호를 받아 두고 총무가 확인한다(가입은 그대로).
+// 번호를 묻기 전에 가입한 회원이 나중에 번호만 확인한다. 다르면 명부에 옮길 새 번호로 받아 둔다(가입은 그대로).
 function submitPhone(account, input, ctx) {
   if (account.status !== 'approved') fail('가입을 먼저 마쳐 주세요.', 409);
   if (account.phone_ok) fail('이미 확인된 전화번호입니다.', 409);
@@ -126,7 +126,7 @@ function submitPhone(account, input, ctx) {
 }
 
 // 총무 결정. action: approve | reject | unlink(계정을 다시 활동명 전으로)
-//                    phone(적어 낸 번호를 본인 번호로 확인) | filed(새 번호를 명부에 옮겼다 → 서버에서 지운다)
+//                    filed(본인 번호를 명부에 옮겼다 → 번호 확인으로 치고 서버에서 지운다)
 //   approve에 member를 주면 그 명부 회원과 묶는다 (명부에 있는데 번호가 없는 분 등).
 function decide(account, action, opts, ctx) {
   const at = (ctx.now ? ctx.now() : new Date()).toISOString();
@@ -144,12 +144,9 @@ function decide(account, action, opts, ctx) {
   } else if (action === 'unlink') {
     delete account.phone; delete account.tries;
     Object.assign(account, { phone_ok: false, name: null, member: null, status: 'new', reason: null, decided_at: at, decided_by: opts.by || 'admin' });
-  } else if (action === 'phone') {
-    if (account.status !== 'approved' || !account.phone) fail('확인할 전화번호가 없습니다.', 409);
-    account.phone_ok = true; delete account.tries;
   } else if (action === 'filed') {
-    if (!account.phone_ok) fail('번호를 먼저 확인해 주세요.', 409);
-    delete account.phone;
+    if (account.status !== 'approved' || !account.phone) fail('명부에 옮길 전화번호가 없습니다.', 409);
+    account.phone_ok = true; delete account.phone; delete account.tries;
   } else fail('알 수 없는 처리입니다.');
   return account;
 }
