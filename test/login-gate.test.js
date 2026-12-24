@@ -66,6 +66,12 @@ test('로그인 켜짐: 포지션·등번호는 로그인한 본인 것으로 �
   r = await call('GET', '/api/board');
   assert.deepEqual(r.body.members.find(m => m.v === '김철수').pos, ['ST']);
   assert.equal(r.body.members.find(m => m.v === '이영희').pos, null);
+  // 주발만 고치면 포지션은 그대로다. 포지션을 안 적은 사람도 주발은 적을 수 있다
+  for (const n of ['김철수', '이영희']) assert.equal((await call('POST', '/api/board/positions', { footOnly: true, foot: 'L' }, n)).status, 200);
+  assert.equal((await call('POST', '/api/board/positions', { footOnly: true, foot: 'Z' }, '김철수')).status, 400);
+  assert.equal((await call('POST', '/api/board/positions', { footOnly: true, foot: 'L' })).status, 401);
+  r = await call('GET', '/api/board');
+  assert.deepEqual(['김철수', '이영희'].map(n => r.body.members.find(m => m.v === n)).map(m => [m.pos, m.foot]), [[['ST'], 'L'], [null, 'L']]);
   // 등번호: 승인된 새 회원(명단 밖 활동명)도 신청할 수 있다
   r = await call('POST', '/api/kit/save', { number: 7, size: 'L' });
   assert.equal(r.status, 401);

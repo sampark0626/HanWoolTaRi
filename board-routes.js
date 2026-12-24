@@ -169,7 +169,9 @@ module.exports = function mountBoard(app, deps) {
     else if (!ROSTER.includes(member)) return bad(res, '명부에 없는 이름입니다.');
     let pos, foot;
     try {
-      pos = C.cleanPositions(body.positions);
+      // 주발만 고칠 때는 적어 둔 포지션을 그대로 둔다. 포지션을 아직 안 적었어도 된다.
+      if (body.footOnly === true) pos = (((await store.posAll()).find(r => r.member === member) || {}).payload || {}).pos || [];
+      else pos = C.cleanPositions(body.positions);
       foot = C.cleanFoot(body.foot);          // 안 고를 수도 있다 (null)
     } catch (e) { return bad(res, e.message); }
 

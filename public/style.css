@@ -1586,3 +1586,24 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .zrow .zone { width: 100%; }
 .fp i.two { font-size: 11px !important; letter-spacing: -.03em; }
 #plSplit { color: var(--hw-blue); font-weight: 700; }
+
+/* 선수 정보 (2026-12-25) */
+button.fp { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+button.fp::before { content: ''; position: absolute; inset: -3px 8px; }          /* 손가락으로 누를 자리 */
+button.fp:focus-visible, .lklist li button:focus-visible { outline: 3px solid var(--hw-blue); outline-offset: 2px; border-radius: 6px; }
+.tmlist.lklist li { padding: 0; }
+.tmlist.lklist li button { width: 100%; min-height: 50px; padding: 12px 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.plcard header { display: flex; align-items: center; gap: 14px; }
+.plcard header i { flex: none; min-width: 54px; height: 54px; padding: 0 8px; display: grid; place-items: center; border-radius: 10px; background: var(--hw-black); color: #fff; font: 700 34px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; }
+.plcard header h3 { font-size: 22px; }
+.plcard header span { font-size: 16px; color: #475467; }
+.plcard dl { margin: 18px 0 0; border-top: 1px solid var(--hw-gray-1); }
+.plcard dl div { display: flex; justify-content: space-between; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--hw-gray-1); font-size: 16px; }
+.plcard dt { color: #475467; } .plcard dd { margin: 0; font-weight: 700; white-space: nowrap; }
+.plcard .frhelp { margin: 10px 0 0; font-size: 15px; color: #475467; }
+.plcard .linkbtn { margin-top: 14px; } .plcard #pcClose { margin-top: 14px; }
+.statrow.three { grid-template-columns: repeat(3, 1fr); margin-top: 16px; }
+.plcard .statrow b { font-size: 26px; } .plcard .statrow span { font-size: 14px; color: #475467; }
+.lkrows .feet { margin-top: 10px; } .lkrows .foot { min-height: 48px; padding: 10px 8px; box-shadow: none; }
+.lkrows .foot.on { background: var(--hw-black); border-color: var(--hw-black); }
+#plCard { z-index: 90; } #plCard .sheetbox { max-height: 92dvh; overflow-y: auto; }

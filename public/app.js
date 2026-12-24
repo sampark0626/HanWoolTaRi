@@ -658,8 +658,11 @@
     const pedit = !pclosed || VIEW_AS;
     G.me.push(`<section class="frcard"><header><h3>포지션</h3>${pedit && me.pos.length ? '<button type="button" class="frmore" data-go="player">고치기</button>' : ''}</header>
       ${me.pos.length ? `<ol class="lkpos">${me.pos.map(id => `<li>${codeOf(id)}</li>`).join('')}</ol>
-        <p class="frhelp">${me.pos.length > 1 ? '앞에 적은 자리가 먼저 · ' : ''}주발 ${foot || '안 고름'}</p>${pedit && me.pos.some(C.isEither) ? '<p class="frhelp">고치기에서 왼쪽·오른쪽을 골라주세요.</p>' : ''}` : '<p class="frhelp">뛸 수 있는 자리를 골라 두면 감독이 팀을 짤 때 봅니다.</p>'}
+        <p class="frhelp">${me.pos.length > 1 ? '앞에 적은 자리가 먼저입니다.' : '이 자리에서 뜁니다.'}</p>${pedit && me.pos.some(C.isEither) ? '<p class="frhelp">고치기에서 왼쪽·오른쪽을 골라주세요.</p>' : ''}` : '<p class="frhelp">뛸 수 있는 자리를 골라 두면 감독이 팀을 짤 때 봅니다.</p>'}
       ${!pedit ? '<p class="frhelp">입력 기간이 끝났습니다.</p>' : me.pos.length ? '' : '<button type="button" class="primary" data-go="player">포지션 고르기</button>'}</section>`);
+    // --- 내정보: 주발. 누르면 바로 저장된다 ---
+    G.me.push(`<section class="frcard"><header><h3>주발</h3>${pedit ? '' : `<b class="frside">${foot || '안 고름'}</b>`}</header>
+      ${pedit ? `<div class="feet" role="group" aria-label="주발 고르기">${C.FEET.map(f => `<button type="button" class="foot${me.foot === f.id ? ' on' : ''}" data-foot="${f.id}" aria-pressed="${me.foot === f.id}">${f.name}</button>`).join('')}</div><p class="err" id="footErr" role="alert" hidden></p>` : ''}</section>`);
     // --- 내정보: 자체전 팀 ---
     const mt = myTeam();
     if (mt >= 0) {
@@ -1138,18 +1141,62 @@
     const field = names.map(v => {
       const q = pieces[v];
       const first = board ? numOf(v) ?? '' : codeOf(posOfV(v)[0]) || '?';
-      return `<span class="fp${v === meV ? ' me' : ''}" style="left:${q.x * 100}%;top:${q.y * 100}%">
-        <i${String(first).includes('/') ? ' class="two"' : ''} style="--fc:${color};--ft:${ink}">${first}</i><b>${esc(labOf(v))}</b></span>`;
+      return `<button type="button" class="fp${v === meV ? ' me' : ''}" data-pl="${esc(v)}" aria-label="${esc(labOf(v))} 선수 정보" style="left:${q.x * 100}%;top:${q.y * 100}%">
+        <i${String(first).includes('/') ? ' class="two"' : ''} style="--fc:${color};--ft:${ink}">${first}</i><b>${esc(labOf(v))}</b></button>`;
     }).join('');
     const list = (BOARD.teams || [])[t] || [];
     // 스타팅은 이름 왼쪽에 초록불 — 포메이션을 짠 팀에서만. 나머지는 빈 동그라미이고 말로 가르지 않는다.
     const listHtml = list.map(v => {
       const ps = posOfV(v).map(codeOf).join(' · ');
       const dot = names.length ? `<i class="sdot${names.includes(v) ? ' on' : ''}"></i>` : '';
-      return `<li${v === meV ? ' class="me"' : ''}><b>${dot}${esc(labOf(v))}</b>
-        <span>${ps || '안 적음'}</span></li>`;
+      return `<li${v === meV ? ' class="me"' : ''}><button type="button" data-pl="${esc(v)}"><b>${dot}${esc(labOf(v))}</b>
+        <span>${ps || '안 적음'}</span></button></li>`;
     }).join('');
     return { color, f, hasField: names.length > 0, field, list, listHtml };
+  }
+  // ---------- 선수 정보: 포메이션의 말이나 명단의 이름을 누르면 ----------
+  let plFrom = null;
+  async function openPl(v, from) {
+    const m = (BOARD.members || []).find(x => x.v === v);
+    if (!m) return;
+    const t = (BOARD.teams || []).findIndex(l => (l || []).includes(v));
+    const spot = t >= 0 && hasForm(t) ? spotOf(t, v) || '후보' : '';
+    const foot = (C.FEET.find(f => f.id === m.foot) || {}).name;
+    const draw = st => {
+      $('pcBody').innerHTML = `<header>${m.num == null ? '' : `<i>${m.num}</i>`}<div><h3 id="pcName">${esc(m.label)}</h3>
+          <span>${[t >= 0 ? esc(teamName(t)) : '', spot].filter(Boolean).join(' · ')}</span></div></header>
+        <dl><div><dt>선호 포지션</dt><dd>${m.pos && m.pos.length ? m.pos.map(codeOf).join(' · ') : '안 적음'}</dd></div>
+          <div><dt>주발</dt><dd>${foot || '안 적음'}</dd></div></dl>
+        ${st === undefined ? '<p class="frhelp">기록을 불러오는 중입니다.</p>' : st === null ? '<p class="frhelp">기록을 불러오지 못했습니다. 잠시 뒤에 다시 눌러주세요.</p>'
+          : `<div class="statrow three"><div><b>${st.apps}</b><span>출전</span></div><div><b>${st.goals}</b><span>득점</span></div><div><b>${st.assists}</b><span>도움</span></div></div>
+            ${st.apps ? `<p class="frhelp">${st.w}승 ${st.d}무 ${st.l}패${st.mainPos ? ` · 주로 뛴 자리 ${codeOf(st.mainPos)}` : ''}</p>` : st.goals || st.assists ? '' : '<p class="frhelp">아직 기록된 경기가 없습니다.</p>'}
+            ${(st.games || []).length ? `<a class="ghost linkbtn" href="/matches.html#p/${encodeURIComponent(v)}">경기별 기록 보기</a>` : ''}`}`;
+    };
+    const id = openPl.id = (openPl.id || 0) + 1;
+    plFrom = from;
+    draw();
+    $('plCard').hidden = false; document.body.style.overflow = 'hidden';
+    $('pcClose').focus();
+    const st = await fetch('/api/match-stats/player?name=' + encodeURIComponent(v)).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    if (id === openPl.id && !$('plCard').hidden) draw(st);      // 그새 다른 선수를 눌렀으면 버린다
+  }
+  function closePl() {
+    $('plCard').hidden = true; document.body.style.overflow = '';
+    if (plFrom && plFrom.isConnected) plFrom.focus();
+    plFrom = null;
+  }
+  async function saveFoot(b) {
+    const was = me.foot, foot = was === b.dataset.foot ? '' : b.dataset.foot;     // 다시 누르면 해제
+    document.querySelectorAll('[data-foot]').forEach(x => { x.disabled = true; });
+    try {
+      await postJson('/api/board/positions' + keyQ(), { member: voter, footOnly: true, foot: foot || null, code: $('code').value.trim(), confirm: true });
+      me.foot = foot;
+      const m = (BOARD.members || []).find(x => x.v === voter); if (m) m.foot = foot || null;
+      renderHome();
+    } catch (e) {
+      document.querySelectorAll('[data-foot]').forEach(x => { x.disabled = false; });
+      $('footErr').textContent = e.message; $('footErr').hidden = false;
+    }
   }
   const coachName = t => {
     const co = (BOARD.coaches || [])[t];
@@ -1805,6 +1852,9 @@
     buildFeet();
   });
   $('plSave').addEventListener('click', savePlayer);
+  document.addEventListener('click', e => { const b = e.target.closest('[data-pl]'); if (b && BOARD) openPl(b.dataset.pl, b); });
+  $('plCard').addEventListener('click', e => { if (e.target.id === 'plCard' || e.target.id === 'pcClose') closePl(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('plCard').hidden) closePl(); });
   $('plSkip').addEventListener('click', () => { if (ADMIN_EDIT) backToAdmin(); else { readMe(); showHome(); } });
   $('evBox').addEventListener('click', e => {
     const b = e.target.closest('.evbtn'); if (b) return replyEvent(b);
@@ -1834,6 +1884,7 @@
   });
   $('adCal').addEventListener('change', e => { if (e.target.name === 'kind') evTitleLabel(); });
   $('cards').addEventListener('click', e => {
+    const ft = e.target.closest('[data-foot]'); if (ft) return saveFoot(ft);
     const x = e.target.closest('[data-pact],[data-post],[data-team],[data-share],[data-tab],[data-weeks],.frthumb,[data-go]'); if (!x) return;
     const d = x.dataset;
     if (d.pact) return postAct(x);

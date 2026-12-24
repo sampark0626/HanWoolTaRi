@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=47">
+<link rel="stylesheet" href="/style.css?v=48">
 </head>
 <body>
 
@@ -254,6 +254,14 @@
   </div>
 </div>
 
+<!-- 7-2. 선수 정보 — 포메이션이나 명단에서 선수를 누르면 -->
+<div id="plCard" class="sheet" role="dialog" aria-modal="true" aria-labelledby="pcName" hidden>
+  <div class="sheetbox plcard">
+    <div id="pcBody"></div>
+    <button type="button" id="pcClose" class="primary">닫기</button>
+  </div>
+</div>
+
 <!-- 3-1. 확정 유니폼 크게 보기 — 번호 화면의 시안을 누르면 열린다.
      투표용 「크게 보기」(#zoom)와 따로 둔다. 여기엔 이전·다음도, 고르기도 없다. -->
 <div id="kzoom" class="kzoom" hidden>
@@ -297,6 +305,6 @@
 <script src="/frames.js?v=9"></script>
 <script src="/signin.js?v=6"></script>
 <script src="/manage.js?v=4"></script>
-<script src="/app.js?v=58"></script>
+<script src="/app.js?v=59"></script>
 </body>
 </html>
