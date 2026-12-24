@@ -102,7 +102,7 @@
           : '유니폼 투표는 끝났습니다. 이름을 누르시면 등번호와 사이즈를 고르실 수 있습니다.';
       }
     } catch (e) { /* 상태 조회 실패가 투표를 막지는 않는다 */ }
-    if (CFG.login) { $('statusNote').textContent = ''; startByLogin(true); return; }
+    if (CFG.login) { $('statusNote').textContent = ''; startByLogin(); return; }
     await resume();
   }
 
@@ -116,12 +116,10 @@
       LOGIN = { me: a || null, member: a && a.status === 'approved' ? (a.member || a.name) : null };
     } catch (e) { LOGIN = { me: null, member: null }; }
   }
-  // auto: 막 들어온 참이면 승인된 회원은 첫 화면을 거치지 않고 바로 홈으로 간다.
-  // 「처음 화면으로」를 눌러 온 때는 여기 머문다.
-  function startByLogin(auto) {
+  // 이미 로그인한 회원도 첫 화면에서 「입장하기」를 눌러야 들어간다 (총무 요청 2026-12-24).
+  function startByLogin() {
     const m = LOGIN && LOGIN.member;
     const a = LOGIN && LOGIN.me;
-    if (m && auto) return enterByLogin();
     let box = $('loginBox');
     if (!box) {
       box = document.createElement('div');
@@ -131,9 +129,9 @@
     const h1 = document.querySelector('#start h1');
     if (m) {
       const lab = (CFG.roster.find(x => x.v === m) || {}).label || m;
-      h1.innerHTML = `${esc(lab)} 님<br>반갑습니다`;
-      $('intro').textContent = '구글 로그인으로 확인했습니다.';
-      box.innerHTML = `<button type="button" class="primary" id="loginGo">들어가기</button>
+      h1.innerHTML = '한울타리 FC';
+      $('intro').textContent = `${lab} 님, 반갑습니다.`;
+      box.innerHTML = `<button type="button" class="primary" id="loginGo">입장하기</button>
         <p class="note"><a href="/account.html">계정 · 로그아웃</a></p>`;
       $('loginGo').onclick = enterByLogin;
       return;
@@ -145,10 +143,12 @@
     $('intro').textContent = lead;
     window.SignIn.mount(box, { me: a, onMe: x => {
       LOGIN = { me: x || null, member: x && x.status === 'approved' ? (x.member || x.name) : null };
-      startByLogin(true);
+      startByLogin();
     } });
   }
   async function enterByLogin() {
+    const go = $('loginGo');
+    if (go) { go.disabled = true; go.textContent = '들어가는 중…'; }   // 응답이 늦을 때 두 번 누르지 않게
     voter = LOGIN.member;
     $('code').value = '';
     try {
