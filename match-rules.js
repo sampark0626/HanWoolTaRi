@@ -188,7 +188,10 @@ function sortEvents(m) {
 function cleanVideo(v) {
   const url = String((v && v.url) || '').trim();
   if (!/^https:\/\/(youtu\.be\/|(www\.|m\.)?youtube\.com\/)[\w\-?=&/.%]+$/.test(url)) fail('YouTube 주소가 아닙니다.');
-  return { url, title: clean(v.title, 80) || null, at: new Date().toISOString() };
+  // 원본 영상(구글 드라이브). 없어도 된다.
+  const drive = String((v && v.drive) || '').trim();
+  if (drive && !/^https:\/\/(drive|docs)\.google\.com\/[\w\-?=&/.%]+$/.test(drive)) fail('구글 드라이브 주소가 아닙니다.');
+  return { url, title: clean(v.title, 80) || null, drive: drive || null, at: new Date().toISOString() };
 }
 
 // ---------- 계산 ----------

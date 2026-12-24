@@ -6,7 +6,8 @@
 //                                = 총무가 지정한 기록원 + 지금 자체전 보드의 감독·위임받은 분
 //                                구글로 로그인해 승인된 기록원은 그대로 통과, 아니면 이름 + 전화 뒷 4자리(틀리면 막는다)
 //     총무(열쇠, ?key=)          위 전부 + 경기 지우기 + 기록원 지정
-//     HLEditor(헤더 x-hl-key)    하이라이트 영상 링크 붙이기: POST /api/matches/video
+//     HLEditor(헤더 x-hl-key)    하이라이트 영상(YouTube)과 원본(Drive) 링크 붙이기: POST /api/matches/video
+//                                기록원·총무도 같은 주소로 손으로 붙일 수 있다 (열쇠 헤더가 없을 때)
 //
 //   공개 응답에는 이름(화면 라벨)과 기록만 싣는다. 연락처·연령대는 여기서 다루지 않는다.
 const crypto = require('crypto');
@@ -115,6 +116,8 @@ module.exports = function mountMatches(app, deps) {
       players: new Set(m.lineup.map(r => r.member)).size,
       goals: m.events.length,
       video: m.video ? m.video.url : null,
+      videoTitle: m.video ? m.video.title : null,
+      drive: (m.video && m.video.drive) || null,
     };
   }
   function detail(m) {
@@ -131,6 +134,12 @@ module.exports = function mountMatches(app, deps) {
       videoInfo: m.video,
     };
   }
+  // 구글 로그인이 켜져 있으면 원본(드라이브) 링크는 로그인한 회원에게만 준다. 원본에는 편집 안 한 영상이 그대로 있다.
+  const strip = async (req, x) => {
+    if (!login.on || (await login.member(req))) return x;
+    const one = m => ({ ...m, drive: null, ...(m.videoInfo ? { videoInfo: { ...m.videoInfo, drive: null } } : {}) });
+    return Array.isArray(x) ? x.map(one) : one(x);
+  };
   const filt = q => ({
     year: /^\d{4}$/.test(q.year || '') ? q.year : null,
     month: /^\d{4}-\d{2}$/.test(q.month || '') ? q.month : null,
@@ -158,13 +167,13 @@ module.exports = function mountMatches(app, deps) {
     const all = await store.all();
     const list = R.filterMatches(all, filt(req.query))
       .sort((a, b) => b.date.localeCompare(a.date) || b.label - a.label);
-    res.json({ matches: list.map(summary), years: yearsOf(all) });
+    res.json({ matches: await strip(req, list.map(summary)), years: yearsOf(all) });
   }));
 
   app.get('/api/matches/:id(\\d+)', wrap(async (req, res) => {
     const m = await store.get(idOf(req));
     if (!m) return bad(res, '그 경기가 없습니다.', 404);
-    res.json(detail(m));
+    res.json(await strip(req, detail(m)));
   }));
 
   app.get('/api/match-stats', wrap(async (req, res) => {
@@ -278,7 +287,7 @@ module.exports = function mountMatches(app, deps) {
   // ---------- HLEditor 연동 ----------
   // HLEditor가 YouTube에 올린 뒤 부른다. 날짜+경기 번호로 경기를 찾아 영상을 붙이고, 없으면 빈 경기를 만든다.
   //   헤더 x-hl-key: HL_KEY (Render 환경변수). 없으면 이 기능은 꺼져 있다.
-  //   body: {date:'YYYY-MM-DD', label:1, url, title?, kind?:'scrimmage'|'opponent', opponent?}
+  //   body: {date:'YYYY-MM-DD', label:1, url, drive?, title?, kind?:'scrimmage'|'opponent', opponent?}
   // 이미 적힌 경기 종류·상대 이름은 덮지 않는다 — 사람이 적은 값이 이긴다. 비어 있을 때만 채운다.
   const keyOk = k => {
     if (!HL_KEY) return false;
@@ -286,15 +295,21 @@ module.exports = function mountMatches(app, deps) {
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   };
   app.post('/api/matches/video', wrap(async (req, res) => {
-    if (!HL_KEY) return bad(res, '영상 연동이 설정되지 않았습니다 (HL_KEY).', 503);
-    if (!keyOk(req.get('x-hl-key'))) return bad(res, '연동 키가 맞지 않습니다.', 403);
     const b = req.body || {};
+    if (req.get('x-hl-key') === undefined && (req.query.key || b.who)) {
+      if (!(await recAuth(req, res))) return;              // 사람이 화면에서 직접 붙인다
+    } else {
+      if (!HL_KEY) return bad(res, '영상 연동이 설정되지 않았습니다 (HL_KEY).', 503);
+      if (!keyOk(req.get('x-hl-key'))) return bad(res, '연동 키가 맞지 않습니다.', 403);
+    }
     if (!R.isDate(b.date)) return bad(res, '날짜를 YYYY-MM-DD로 보내 주세요.');
     const label = Number(b.label);
     if (!Number.isInteger(label) || label < 1 || label > 20) return bad(res, '경기 번호가 맞지 않습니다.');
-    const video = R.cleanVideo({ url: b.url, title: b.title });
+    const video = R.cleanVideo({ url: b.url, title: b.title, drive: b.drive });
     const fill = d => {
-      d.video = video;
+      // 같은 영상을 원본 링크 없이 다시 보내면, 전에 적어 둔 원본 링크는 지우지 않는다
+      const keep = !video.drive && d.video && d.video.url === video.url ? d.video.drive : video.drive;
+      d.video = { ...video, drive: keep || null };
       const untouched = !d.lineup.length && !d.events.length && !d.opponent;
       if (R.KINDS.includes(b.kind) && untouched) d.kind = b.kind;
       if (d.kind === 'opponent' && !d.opponent && b.opponent) R.setMeta(d, { opponent: b.opponent });

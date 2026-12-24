@@ -41,8 +41,8 @@ test('로그인 쿠키: 서버만 만들 수 있고, 고치거나 만료되면 �
 });
 
 // ---------- 활동명 규칙 ----------
-const ROSTER = ['김철수', '최지훈S', '최지훈B', '이영희', '박민수'];
-const LABELS = { 최지훈S: '최지훈 (동생)', 최지훈B: '최지훈 (형님)' };
+const ROSTER = ['김철수', '임꺽정S', '임꺽정B', '이영희', '박민수'];
+const LABELS = { 임꺽정S: '임꺽정 (동생)', 임꺽정B: '임꺽정 (형님)' };
 const ctx = (others = []) => ({
   roster: ROSTER, labels: LABELS,
   linkedSub: (m, sub) => (others.find(o => o.sub !== sub && o.status === 'approved' && o.member === m) || {}).sub || null,
@@ -78,11 +78,52 @@ test('명단에 없거나 이미 다른 계정과 묶인 이름이면 총무 승
 });
 
 test('동명이인: 본인을 골라야 승인', () => {
-  assert.throws(() => A.submitName(fresh(), { name: '최지훈' }, ctx()),
-    e => e.status === 409 && e.extra.needChoice.map(c => c.label).join() === '최지훈 (동생),최지훈 (형님)');
-  assert.throws(() => A.submitName(fresh(), { name: '최지훈', member: '김철수' }, ctx()), e => e.status === 409);
-  const r = A.submitName(fresh(), { name: '최지훈', member: '최지훈B' }, ctx());
-  assert.deepEqual([r.account.status, r.account.member, r.account.name], ['approved', '최지훈B', '최지훈']);
+  assert.throws(() => A.submitName(fresh(), { name: '임꺽정' }, ctx()),
+    e => e.status === 409 && e.extra.needChoice.map(c => c.label).join() === '임꺽정 (동생),임꺽정 (형님)');
+  assert.throws(() => A.submitName(fresh(), { name: '임꺽정', member: '김철수' }, ctx()), e => e.status === 409);
+  const r = A.submitName(fresh(), { name: '임꺽정', member: '임꺽정B' }, ctx());
+  assert.deepEqual([r.account.status, r.account.member, r.account.name], ['approved', '임꺽정B', '임꺽정']);
+});
+
+test('동명이인: 활동 회원이 한 명이면 그분으로 바로 승인, 다음 분은 총무 확인', () => {
+  const c = o => ({ ...ctx(o), dormant: new Set(['임꺽정B']) });
+  const a = A.submitName(fresh(), { name: '임꺽정' }, c()).account;
+  assert.deepEqual([a.status, a.member], ['approved', '임꺽정S']);
+  // 휴면인 쪽을 골라 보내도 바로 승인되지 않는다
+  assert.equal(A.submitName(fresh(), { name: '임꺽정', member: '임꺽정B' }, c()).account.member, '임꺽정S');
+  const b = A.submitName(fresh('g-2'), { name: '임꺽정' }, c([a])).account;
+  assert.deepEqual([b.status, b.reason, b.member], ['pending', 'homonym', '임꺽정B']);
+  const d = A.submitName(fresh('g-3'), { name: '임꺽정' }, c([a, { sub: 'g-2', status: 'approved', member: '임꺽정B' }])).account;
+  assert.deepEqual([d.status, d.reason], ['pending', 'taken']);
+});
+
+test('이름: 띄어 적어도 명부와 맞고, 휴면 회원도 본인 이름이면 승인된다', () => {
+  assert.equal(A.submitName(fresh(), { name: '김 철수' }, ctx()).account.member, '김철수');
+  assert.equal(A.submitName(fresh(), { name: '이영희' }, { ...ctx(), dormant: new Set(['이영희']) }).auto, true);
+});
+
+test('이름 미리 채우기: 한글 실명 꼴일 때만', () => {
+  assert.equal(A.nameHint({ family_name: '김', given_name: '철수', name: '철수 김' }), '김철수');
+  assert.equal(A.nameHint({ name: '김 철수' }), '김철수');
+  for (const name of ['Chulsoo Kim', '축구왕123', '', undefined]) assert.equal(A.nameHint({ name }), '');
+});
+
+test('카톡·다른 앱 안 브라우저를 알아본다', () => {
+  const S = require('../public/signin');
+  assert.equal(S.inApp('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 KAKAOTALK 11.0.0'), 'kakao');
+  assert.equal(S.inApp('Mozilla/5.0 (Linux; Android 15; SM-S921N; wv) AppleWebKit/537.36 Chrome/130 Mobile'), 'other');
+  assert.equal(S.inApp('Mozilla/5.0 (Linux; Android 15; SM-S921N) AppleWebKit/537.36 SamsungBrowser/27.0 Chrome/125 Mobile Safari/537.36'), '');
+  assert.equal(S.outUrl('https://a.b/?x=1&y=2'), 'kakaotalk://web/openExternal?url=https%3A%2F%2Fa.b%2F%3Fx%3D1%26y%3D2');
+});
+
+test('API: 구글 이름은 채워 주기만 하고 저장하거나 승인에 쓰지 않는다', async t => {
+  const { srv, client } = await serve();
+  t.after(() => srv.close());
+  const c = client();
+  let r = await c('POST', '/api/auth/google', { credential: idToken({ sub: 'g-h', name: '김철수' }) });
+  assert.deepEqual([r.body.suggest, r.body.me.status, r.body.me.name], ['김철수', 'new', null]);
+  r = await c('GET', '/api/auth/me');
+  assert.ok(!JSON.stringify(r.body).includes('김철수'));
 });
 
 test('승인된 계정은 스스로 활동명을 바꿀 수 없다', () => {

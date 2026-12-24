@@ -428,7 +428,7 @@ let accounts = null;
 try {
   accounts = require('./account-routes')(app, {
     store: require('./account-store')(pgPool),
-    ROSTER, LABELS, guard,
+    ROSTER, LABELS, DORMANT, guard,
     ADMINS: process.env.ACCOUNT_ADMINS || '',
     CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
     SECRET: require('./account-routes').secretFrom(process.env),
@@ -495,11 +495,31 @@ try {
 try {
   require('./event-routes')(app, {
     store: require('./event-store')(pgPool),
+    settings: { get: k => store.get(k), set: (k, v) => store.set(k, v) },
     ROSTER, ROSTER_VIEW, LABELS, DORMANT, AUTH, NEED_CODE,
     codeOk, guard, tooMany, noteFail, fails, login, accounts,
   });
 } catch (e) {
   console.error('[일정] 시작 실패 — 나머지는 그대로 동작합니다:', e);
+}
+
+// ---------- 게시판 (공지·행사·회비 규칙) ----------
+const settings = { get: k => store.get(k), set: (k, v) => store.set(k, v) };
+try {
+  require('./post-routes')(app, {
+    store: require('./post-store')(pgPool), settings,
+    ROSTER, LABELS, AUTH, NEED_CODE, codeOk, guard, tooMany, noteFail, fails, login, accounts,
+    IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
+  });
+} catch (e) {
+  console.error('[게시판] 시작 실패 — 나머지는 그대로 동작합니다:', e);
+}
+
+// ---------- 내 회비 (구글 로그인한 본인만) ----------
+try {
+  require('./dues-routes')(app, { settings, ROSTER, guard, login });
+} catch (e) {
+  console.error('[회비] 시작 실패 — 나머지는 그대로 동작합니다:', e);
 }
 
 const PORT = process.env.PORT || 3000;

@@ -8,3 +8,4 @@ ADMIN_KEY.txt
 *.bak*
 NUMBERS.txt
 SIZES.txt
+dues_upload_*.json

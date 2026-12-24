@@ -73,7 +73,38 @@ function split(events, now = Date.now(), pastMax = 5) {
   };
 }
 
+// ---------- 매주 일요일 자동 ----------
+// 총무가 매주 올리지 않아도 앞으로 4주치 일요일 자체전이 올라가 있게 한다 (총무 요청 2026-12-24).
+//   설정: { on, time, place, until }   until = 여기까지는 이미 만들었다. 총무가 지운 일요일이 되살아나지 않는다.
+const WEEKLY_DAYS = 27;
+const WEEKLY_DEFAULT = { on: true, time: '', place: '', until: '' };
+function cleanWeekly(b) {
+  return { on: b.on === true || b.on === 'on', time: cleanTime(b.time), place: text(b.place, PLACE_MAX, '장소') };
+}
+function sundaysToMake(w, events, now = Date.now()) {
+  if (!w.on) return [];
+  const today = todayKst(now), t0 = Date.parse(today + 'T00:00:00Z'), out = [];
+  for (let i = 0; i <= WEEKLY_DAYS; i++) {
+    const d = new Date(t0 + i * DAY);
+    const s = d.toISOString().slice(0, 10);
+    if (d.getUTCDay() === 0 && s > (w.until || '')) out.push(s);
+  }
+  // 그날 자체전이나 경기를 이미 올려 두었으면 하나 더 만들지 않는다
+  const have = new Set(events.filter(e => e.kind !== 'event').map(e => e.date));
+  return out.map(date => ({ date, make: !have.has(date) }));
+}
+
+// ---------- 출석 현황 ----------
+// 시작한 자체전·경기 가운데 「참석」으로 남은 횟수. 행사와 취소된 일정은 세지 않는다.
+function attendance(events, replies, member, now = Date.now()) {
+  const today = todayKst(now), yes = new Set(replies.filter(r => r.member === member && r.s === 'yes').map(r => r.id));
+  const held = events.filter(e => e.kind !== 'event' && e.status === 'open' && now >= closesAt(e));
+  const cnt = pre => { const l = held.filter(e => e.date.startsWith(pre)); return { yes: l.filter(e => yes.has(e.id)).length, held: l.length }; };
+  return { month: cnt(today.slice(0, 7)), year: cnt(today.slice(0, 4)) };
+}
+
 module.exports = {
+  cleanWeekly, sundaysToMake, WEEKLY_DEFAULT, attendance,
   KINDS, PLACE_MAX, TITLE_MAX, NOTE_MAX, EventError,
   cleanEvent, cleanReply, titleOf, closesAt, isOpen, todayKst, split,
 };

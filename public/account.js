@@ -7,7 +7,7 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const S = { cfg: null, me: null, step: null, adminKey: null, justDone: false };
+  const S = { cfg: null, me: null, adminKey: null, justDone: false };
   // 돌아갈 곳: 이 사이트 안의 경로만 받는다(//다른곳, http: 같은 건 버린다).
   const NEXT = (() => {
     const n = new URLSearchParams(location.search).get('next') || '';
@@ -38,14 +38,7 @@
       v.innerHTML = '<div class="b-card"><h2>구글 로그인 준비 중</h2><p>총무가 설정을 마치면 열립니다.</p></div>';
       return;
     }
-    if (!me) {
-      v.innerHTML = `<div class="b-card"><h2>구글로 로그인</h2>
-        <p>한 번 로그인하면 이 폰에서는 계속 로그인 상태로 남습니다.</p>
-        <div id="gbtn" style="margin-top:14px"></div></div>`;
-      drawGoogleButton();
-      return;
-    }
-    if (me.status === 'approved') {
+    if (me && me.status === 'approved') {
       const who = me.memberLabel || me.name;
       const memberKey = me.member || me.name;
       // 방금 이 화면에서 로그인·신청을 마쳤으면 원래 화면으로 바로 돌아간다
@@ -61,72 +54,22 @@
       if ($('openAdmin')) $('openAdmin').onclick = () => { $('admin').hidden = false; loadAdmin(); $('admin').scrollIntoView(); };
       return;
     }
-    if (me.status === 'pending' && S.step !== 'edit') {
-      v.innerHTML = `<div class="b-card"><h2>관리자 승인을 기다리는 중</h2>
-        <p>활동명: <b>${esc(me.name)}</b></p><p class="m-help">${esc(me.reason || '')}</p>
-        <p class="m-help">승인되면 이 화면이 바로 바뀝니다. 다시 열어 확인해 주세요.</p>
-        <button type="button" class="ghost" id="editName">활동명 다시 적기</button>
-        <button type="button" class="ghost" id="logout">로그아웃</button></div>`;
-      $('editName').onclick = () => { S.step = 'edit'; render(); };
-      $('logout').onclick = logout;
-      return;
-    }
-    nameForm();
+    mountSignIn();
   }
 
-  // 활동명 입력. 명단에 같은 이름이 여럿이면 서버가 본인 고르기를 되묻는다.
-  function nameForm(extra = {}) {
+  // 로그인·이름 적기·승인 대기는 첫 화면과 같은 조각을 쓴다 (signin.js)
+  function mountSignIn() {
     const me = S.me;
-    $('view').innerHTML = `<div class="b-card"><h2>회원가입 신청</h2>
-      <p><b>실명</b>을 적어 주세요. 회원 명부와 맞으면 바로 승인되고, 명부에 없으면 관리자가 확인한 뒤 승인합니다.</p>
-      ${me.status === 'rejected' ? '<p class="err">이전 신청은 승인되지 않았습니다. 관리자에게 문의하거나 다시 신청해 주세요.</p>' : ''}
-      <label class="m-field">실명<input id="nm" maxlength="20" autocomplete="name" value="${esc(extra.name || me.name || '')}"></label>
-      ${extra.choices ? `<div class="m-field">같은 이름의 회원이 여럿입니다. 본인을 골라 주세요.
-        ${extra.choices.map((c, i) => `<label class="m-check"><input type="radio" name="who" value="${esc(c.v)}"${i === 0 ? ' checked' : ''}> ${esc(c.label)}</label>`).join('')}</div>` : ''}
-      <p id="fErr" class="err" hidden></p>
-      <div class="m-row"><button type="button" class="primary" id="go">가입 신청</button></div>
-      <button type="button" class="ghost" id="logout">로그아웃</button></div>`;
-    const send = async () => {
-      const body = { name: $('nm').value };
-      const picked = document.querySelector('input[name="who"]:checked');
-      if (picked) body.member = picked.value;
-      try {
-        const r = await api('POST', '/api/auth/name', body);
-        S.me = r.me; S.step = null; S.justDone = true; render();
-        toast(r.auto ? '명부에서 확인돼 바로 승인됐습니다.' : '신청했습니다. 관리자가 확인하면 승인됩니다.');
-      } catch (e) {
-        const d = e.data || {};
-        if (d.needChoice) return nameForm({ name: body.name, choices: d.needChoice });
-        $('fErr').textContent = e.message; $('fErr').hidden = false;
-      }
-    };
-    $('go').onclick = send;
-    $('logout').onclick = logout;
+    $('view').innerHTML = `<div class="b-card"><h2>${!me ? '구글로 로그인' : me.status === 'pending' ? '승인을 기다리는 중' : '이름만 적으면 끝입니다'}</h2>
+      <div id="sgSlot"></div>${me ? '<button type="button" class="ghost" id="logout">로그아웃</button>' : ''}</div>`;
+    window.SignIn.mount($('sgSlot'), { me, onMe: x => { S.me = x; S.justDone = true; render(); } });
+    if (me) $('logout').onclick = logout;
   }
 
   async function logout() {
     await api('POST', '/api/auth/logout').catch(() => {});
     if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
-    S.me = null; S.step = null; render();
-  }
-
-  // 구글 로그인 버튼 (Google Identity Services)
-  function drawGoogleButton() {
-    const go = () => {
-      google.accounts.id.initialize({ client_id: S.cfg.clientId, callback: onCredential, ux_mode: 'popup' });
-      google.accounts.id.renderButton($('gbtn'), { theme: 'outline', size: 'large', text: 'signin_with', locale: 'ko', width: 280 });
-    };
-    if (window.google && google.accounts) return go();
-    const s = document.createElement('script');
-    s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = go;
-    s.onerror = () => showErr('구글 로그인 화면을 불러오지 못했습니다. 잠시 뒤에 다시 열어 주세요.');
-    document.head.appendChild(s);
-  }
-  async function onCredential(resp) {
-    try {
-      const r = await api('POST', '/api/auth/google', { credential: resp.credential });
-      S.me = r.me; S.justDone = true; render();
-    } catch (e) { showErr(e.message); }
+    S.me = null; render();
   }
 
   // ---------- 관리자 (가입 관리자 로그인 또는 총무 비밀번호) ----------

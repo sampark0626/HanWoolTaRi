@@ -21,6 +21,9 @@ module.exports = function createEventStore(pool) {
         events.set(e.id, e); replies.set(e.id, new Map());
         return { ...e };
       },
+      async createAuto(doc) {
+        return [...events.values()].some(e => e.auto === doc.auto) ? null : this.create(doc);
+      },
       async update(id, doc) {
         if (!events.has(id)) throw nf();
         events.set(id, { ...doc, id });
@@ -46,7 +49,8 @@ module.exports = function createEventStore(pool) {
       payload    jsonb       not null,
       updated_at timestamptz not null default now(),
       primary key (event_id, member)
-    )`).then(
+    );
+    create unique index if not exists events_auto on events ((doc->>'auto'))`).then(
       () => console.log('[일정] 테이블 준비 완료'),
       e => { console.error('[일정] 테이블 준비 실패:', e.message); throw e; });
   ready.catch(() => {});            // 처리되지 않은 거부로 서버가 죽지 않게 한다
@@ -66,6 +70,11 @@ module.exports = function createEventStore(pool) {
     },
     async create(doc) {
       return row((await q('insert into events (doc) values ($1) returning id, doc', [doc])).rows[0]);
+    },
+    // 자동으로 만드는 일요일. 배포 중 서버가 잠깐 둘이어도 하루에 하나만 생긴다.
+    async createAuto(doc) {
+      const r = await q('insert into events (doc) values ($1) on conflict do nothing returning id, doc', [doc]);
+      return r.rows[0] ? row(r.rows[0]) : null;
     },
     async update(id, doc) {
       const r = await q('update events set doc = $2, updated_at = now() where id = $1 returning id, doc', [id, doc]);

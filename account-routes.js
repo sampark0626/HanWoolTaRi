@@ -18,7 +18,7 @@ const A = require('./account-rules');
 
 module.exports = function mountAccounts(app, deps) {
   const {
-    store, ROSTER, LABELS, guard,
+    store, ROSTER, LABELS, DORMANT, guard,
     CLIENT_ID, SECRET, IS_PROD, getKey = G.keyCache(),
     ADMINS = '',
   } = deps;
@@ -59,7 +59,7 @@ module.exports = function mountAccounts(app, deps) {
 
   // 판정에 쓰는 문맥. others = 다른 계정들(같은 트랜잭션 안에서 읽은 것)
   const ctxFor = others => ({
-    roster: ROSTER, labels: LABELS,
+    roster: ROSTER, labels: LABELS, dormant: DORMANT,
     linkedSub: (member, sub) => (others.find(o => o.sub !== sub && o.status === 'approved' && o.member === member) || {}).sub || null,
     nameTaken: (name, sub) => others.some(o => o.sub !== sub && o.status === 'approved'
       && (o.member ? false : o.name === name)),
@@ -80,7 +80,8 @@ module.exports = function mountAccounts(app, deps) {
       last_login: now,
     }));
     res.set('Set-Cookie', G.cookieHeader(sess.make(claims.sub), { secure: IS_PROD }));
-    res.json({ ok: true, me: view(acc) });
+    // 저장하지 않고 이번 화면에만 돌려준다
+    res.json({ ok: true, me: view(acc), suggest: acc.name ? '' : A.nameHint(claims) });
   }));
 
   app.get('/api/auth/me', wrap(async (req, res) => {

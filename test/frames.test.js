@@ -1,0 +1,230 @@
+// 실행: npm test
+// 다섯 화면이 쓰는 것: 게시판 권한, 회비가 본인에게만 가는지, 팀 게시, 매주 일요일, 출석, 영상 원본 링크.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const makeGate = require('../login-gate');
+const F = require('../public/frames');
+const E = require('../event-rules');
+const D = require('../draft');
+const { cleanDoc } = require('../dues-routes');
+
+const ROSTER = ['김철수', '이영희', '박민수'];
+const kst = s => Date.parse(s + '+09:00');
+const memSettings = () => { const m = new Map(); return { get: async k => m.get(k) ?? null, set: async (k, v) => { m.set(k, v); } }; };
+
+async function serve(t, { loginOn = false } = {}) {
+  const app = express();
+  app.use(express.json());
+  const accounts = { enabled: loginOn, extraMembers: async () => [],
+    memberOf: async req => (req.headers['x-me'] ? decodeURIComponent(req.headers['x-me']) : null) };
+  const settings = memSettings(), fails = new Map();
+  const deps = {
+    settings, ROSTER, ROSTER_VIEW: ROSTER.map(v => ({ v, label: v })), LABELS: {}, DORMANT: new Set(), AGE: {},
+    AUTH: { 김철수: 'h', 이영희: 'h' }, NEED_CODE: true, IS_PROD: true, accounts, login: makeGate(accounts), HL_KEY: 'HL',
+    codeOk: (n, c) => c === '1234', tooMany: () => false, noteFail: () => {}, fails,
+    guard: (req, res) => (req.query.key === 'K' ? true : (res.status(403).json({ error: 'no' }), false)),
+  };
+  const boardStore = require('../board-store')(null);
+  require('../post-routes')(app, { ...deps, store: require('../post-store')(null) });
+  require('../dues-routes')(app, deps);
+  require('../board-routes')(app, { ...deps, store: boardStore });
+  require('../match-routes')(app, { ...deps, store: require('../match-store')(null), boardStore });
+  require('../event-routes')(app, { ...deps, store: require('../event-store')(null) });
+  const srv = app.listen(0);
+  await new Promise(r => srv.once('listening', r));
+  t.after(() => srv.close());
+  return async (path, body, me, headers = {}) => {
+    const r = await fetch(`http://127.0.0.1:${srv.address().port}/api${path}`, {
+      method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...headers, ...(me ? { 'x-me': encodeURIComponent(me) } : {}) },
+      body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, body: await r.json() };
+  };
+}
+
+test('게시판: 임원진과 총무만 쓰고, 임원진은 자기 글만 고친다', async t => {
+  const call = await serve(t), who = (name, code = '1234') => ({ who: { name, code } }), post = { kind: 'event', title: '신년회', body: '6시' };
+  assert.equal((await call('/posts/save', { ...post, ...who('김철수') })).status, 403);
+  assert.equal((await call('/posts/admin/staff', { names: ['김철수'] })).status, 403);
+  await call('/posts/admin/staff?key=K', { names: ['김철수', '이영희', '없는사람'] });
+  assert.deepEqual((await call('/posts/admin/staff?key=K')).body.staff, ['김철수', '이영희']);
+  assert.equal((await call('/posts/save', { ...post, ...who('김철수', '0000') })).status, 403);
+  assert.equal((await call('/posts/save', { ...post, title: ' ', ...who('김철수') })).status, 400);
+  const { id } = (await call('/posts/save', { ...post, ...who('김철수') })).body;
+  assert.equal((await call('/posts/save', { ...post, id, ...who('이영희') })).status, 403);
+  assert.equal((await call('/posts/delete', { id, ...who('이영희') })).status, 403);
+  await call('/posts/save?key=K', { kind: 'notice', title: '공지', pin: true });
+  const j = (await call('/posts?member=' + encodeURIComponent('김철수'))).body;
+  assert.deepEqual(j.posts.map(p => [p.title, p.author, p.mine]), [['공지', '총무', false], ['신년회', '김철수', true]]);
+  assert.equal(j.canWrite, true);
+  assert.equal((await call('/posts?member=' + encodeURIComponent('박민수'))).body.canWrite, false);
+  assert.equal((await call('/posts/delete', { id, ...who('김철수') })).body.deleted, 1);
+});
+
+test('게시판: 로그인이 켜져 있으면 몸통의 이름을 믿지 않는다', async t => {
+  const call = await serve(t, { loginOn: true });
+  await call('/posts/admin/staff?key=K', { names: ['김철수'] });
+  const b = { title: '글', who: { name: '김철수', code: '1234' } };
+  assert.equal((await call('/posts/save', b)).status, 401);
+  assert.equal((await call('/posts/save', b, '이영희')).status, 403);
+  assert.equal((await call('/posts/save', b, '김철수')).status, 200);
+});
+
+test('회비 안내: 기본 글이 있고 총무가 고치면 바뀐다', async t => {
+  const call = await serve(t);
+  assert.match((await call('/posts')).body.rules.lines[0], /360,000원/);
+  assert.equal((await call('/posts/admin/rules', { text: '바꿈' })).status, 403);
+  await call('/posts/admin/rules?key=K', { text: '한 줄\n\n두 줄 ' });
+  assert.deepEqual((await call('/posts')).body.rules.lines, ['한 줄', '두 줄']);
+});
+
+const DUES = { year: '2026', asOf: '2026-12-06', members: {
+  김철수: { target: 360000, paid: 90000, unpaid: 270000, state: '부분납', rows: [{ date: '2026-02-01', amount: 90000, desc: '통장 메모' }] },
+  이영희: { target: 320000, paid: 320000, unpaid: 0, state: '완납', rows: [{ date: null, amount: 320000 }] } } };
+
+test('회비: 로그인한 본인 것만, 정해진 칸만 내려간다', async t => {
+  const call = await serve(t, { loginOn: true });
+  assert.equal((await call('/dues/admin/upload', DUES)).status, 403);
+  assert.equal((await call('/dues', null, '김철수')).body.state, 'empty');
+  assert.equal((await call('/dues/admin/upload?key=K', DUES)).body.count, 2);
+  assert.equal((await call('/dues')).status, 401);
+  const r = await call('/dues?member=' + encodeURIComponent('이영희'), null, '김철수');      // 남의 이름을 붙여도 내 것
+  assert.equal(r.body.me.paid, 90000);
+  assert.deepEqual(r.body.me.rows, [{ date: '2026-02-01', amount: 90000 }]);
+  assert.ok(!JSON.stringify(r.body).includes('320000'));
+  assert.equal((await call('/dues', null, '박민수')).body.state, 'none');
+  assert.equal((await call('/dues?key=X&member=' + encodeURIComponent('김철수'))).status, 403);
+});
+
+test('회비: 구글 로그인이 꺼져 있으면 이름만으로는 열리지 않는다', async t => {
+  const call = await serve(t);
+  await call('/dues/admin/upload?key=K', DUES);
+  assert.deepEqual((await call('/dues?member=' + encodeURIComponent('김철수'))).body, { state: 'login-off' });
+});
+
+test('회비 파일: 합계가 안 맞거나 모르는 이름이 있으면 통째로 받지 않는다', () => {
+  const edit = f => { const d = structuredClone(DUES); f(d); return () => cleanDoc(d, ROSTER); };
+  assert.throws(edit(d => { d.members.김철수.paid = 100000; }), /합계/);
+  assert.throws(edit(d => { d.members.모르는이 = d.members.김철수; }), /명부에 없는/);
+  assert.throws(edit(d => { d.members.김철수.rows[0].amount = -1; }), /값이 맞지/);
+  assert.throws(edit(d => { delete d.asOf; }), /회비 파일이 아닙니다/);
+});
+
+test('회비 화면: 남은 돈과 내역을 말로 보여준다', () => {
+  const show = n => F.dues({ state: 'ok', year: '2026', asOf: '2026-12-06', me: cleanDoc(DUES, ROSTER).members[n] });
+  assert.match(show('김철수'), /270,000원 남았습니다/);
+  assert.match(show('김철수'), /2월 1일/);
+  assert.match(show('이영희'), /다 내셨습니다/);
+  assert.match(show('이영희'), /작년에 미리 냄/);
+  assert.match(F.dues({ state: 'ok', year: '2026', asOf: '2026-12-06', me: { target: 0, paid: 0, unpaid: 0, state: '면제', rows: [] } }), /내지 않으셔도/);
+  assert.equal(F.duesLine({ state: 'login-off' }), '');
+});
+
+const ctx = { roster: ROSTER, isActive: () => true, label: n => n, ageOn: false };
+const drafted = () => { const s = D.initial(); D.setup(s, { coaches: ['김철수', '이영희'] }, ctx); D.start(s, ctx, 0); D.pick(s, 0, '박민수', ctx); return s; };
+const at = (x, y) => ({ 박민수: { x, y } });
+
+test('팀 게시: 게시한 모습만 보이고, 고친 것은 다시 게시해야 보인다', () => {
+  const s = drafted();
+  assert.throws(() => D.publish(s, 0, ctx), /한 명 이상/);
+  D.setFormation(s, 0, { pieces: at(.5, .2) }, ctx);
+  assert.equal(D.publishedOf(s)[0], null);
+  D.publish(s, 0, ctx);
+  assert.equal(D.publishState(s, 0).changed, false);
+  D.setFormation(s, 0, { pieces: at(.1, .2) }, ctx);
+  assert.equal(D.publishedOf(s)[0].pieces.박민수.x, .5);
+  assert.equal(D.publishState(s, 0).changed, true);
+  D.release(s, '박민수', ctx);                                    // 팀에서 빠지면 게시된 것에서도 빠진다
+  assert.deepEqual(D.publishedOf(s)[0].pieces, {});
+});
+
+test('팀 게시: 이 기능 전에 짜 둔 포메이션은 계속 보인다', () => {
+  const s = drafted();
+  D.setFormation(s, 0, { pieces: at(.5, .2) }, ctx);
+  delete s.published;
+  assert.equal(D.publishedOf(s)[0].pieces.박민수.x, .5);
+  assert.equal(D.publishedOf(s)[1], null);
+  D.setFormation(s, 0, { pieces: at(.9, .2) }, ctx);
+  assert.equal(D.publishedOf(s)[0].pieces.박민수.x, .5);
+});
+
+test('팀 게시 API: 짜는 중인 포메이션은 그 팀 감독과 총무에게만', async t => {
+  const call = await serve(t), who = n => ({ name: n, code: '1234' });
+  await call('/board/admin/setup?key=K', { coaches: ['김철수', '이영희'] });
+  await call('/board/admin/start?key=K', { first: 0 });
+  await call('/board/pick', { ...who('김철수'), player: '박민수' });
+  await call('/board/formation', { ...who('김철수'), pieces: at(.5, .2) });
+  assert.deepEqual((await call('/board')).body.formation[0].pieces, {});
+  const mine = async n => (await call('/board/mine', who(n))).body.drafts;
+  assert.equal((await mine('김철수'))[0].pieces.박민수.x, .5);
+  assert.equal((await mine('이영희'))[0], null);
+  assert.ok((await call('/board/mine?key=K', {})).body.drafts.every(Boolean));
+  assert.equal((await call('/board/publish', who('박민수'))).status, 403);
+  assert.ok((await call('/board/publish', who('김철수'))).body.pub.at);
+  assert.equal((await call('/board')).body.formation[0].pieces.박민수.x, .5);
+});
+
+test('매주 일요일: 4주치를 만들고, 이미 있는 날과 지운 날은 다시 만들지 않는다', async t => {
+  const now = kst('2026-12-24T10:00:00');
+  const list = E.sundaysToMake(E.WEEKLY_DEFAULT, [{ date: '2027-01-03', kind: 'match' }, { date: '2027-01-10', kind: 'event' }], now);
+  assert.deepEqual(list.map(x => [x.date, x.make]), [['2026-12-27', true], ['2027-01-03', false], ['2027-01-10', true], ['2027-01-17', true]]);
+  assert.deepEqual(E.sundaysToMake({ on: true, until: '2027-01-17' }, [], now), []);
+  assert.deepEqual(E.sundaysToMake({ on: false }, [], now), []);
+
+  const call = await serve(t);
+  const got = await Promise.all([1, 2, 3].map(() => call('/events')));            // 여럿이 한꺼번에 열어도 한 번만
+  const up = got[2].body.upcoming;
+  assert.equal(up.length, 4);
+  assert.equal(new Set(up.map(e => e.date)).size, 4);
+  await call('/events/admin/delete?key=K', { id: up[1].id });
+  assert.equal((await call('/events')).body.upcoming.length, 3);
+  await call('/events/admin/save?key=K', { id: up[2].id, date: up[2].date, time: '09:00', kind: 'practice' });
+  assert.equal((await call('/events/admin/weekly', { on: true })).status, 403);
+  await call('/events/admin/weekly?key=K', { on: true, time: '07:00', place: '운동장' });
+  const after = (await call('/events')).body.upcoming.filter(e => e.date > up[0].date);
+  assert.deepEqual(after.map(e => e.time), ['09:00', '07:00']);                    // 손댄 일정은 그대로
+});
+
+test('출석: 시작한 자체전·경기의 참석만 센다', () => {
+  const now = kst('2026-12-24T10:00:00');
+  const ev = (id, date, x = {}) => ({ id, date, time: '07:00', kind: 'practice', status: 'open', ...x });
+  const events = [ev(1, '2026-12-20'), ev(2, '2026-12-13'), ev(3, '2026-11-29'), ev(4, '2026-12-27'),
+    ev(5, '2026-12-06', { status: 'cancelled' }), ev(6, '2026-12-19', { kind: 'event' }), ev(7, '2025-12-28')];
+  const yes = events.filter(e => e.id !== 2).map(e => ({ id: e.id, member: '김철수', s: 'yes' }));
+  assert.deepEqual(E.attendance(events, yes, '김철수', now), { month: { yes: 1, held: 2 }, year: { yes: 2, held: 3 } });
+  assert.deepEqual(E.attendance(events, yes, '이영희', now).year, { yes: 0, held: 3 });
+});
+
+test('하이라이트: 원본 링크를 같이 붙이고, 로그인이 켜지면 회원에게만 준다', async t => {
+  const call = await serve(t, { loginOn: true }), hl = { 'x-hl-key': 'HL' };
+  const v = { date: '2026-12-20', label: 1, url: 'https://youtu.be/abcdefghijk', drive: 'https://drive.google.com/file/d/x1/view?usp=sharing' };
+  assert.equal((await call('/matches/video', { ...v, drive: 'https://evil.example/x' }, null, hl)).status, 400);
+  assert.equal((await call('/matches/video', v, null, hl)).status, 200);
+  assert.equal((await call('/matches/video', { ...v, drive: undefined }, null, hl)).status, 200);        // 빠뜨려도 지우지 않는다
+  assert.equal((await call('/matches')).body.matches[0].drive, null);
+  const seen = (await call('/matches', null, '김철수')).body.matches[0];
+  assert.equal(seen.drive, v.drive);
+  const one = (await call('/matches/' + seen.id)).body;
+  assert.ok(!JSON.stringify(one).includes('drive.google'));
+  assert.equal((await call('/matches/video', { ...v, who: {} }, '박민수')).status, 403);
+  assert.equal((await call('/matches/video?key=K', { ...v, label: 2 })).status, 200);
+  assert.equal((await call('/matches/video', v)).status, 403);
+});
+
+test('화면: 글과 이름에 든 태그는 그대로 글자로 나온다', () => {
+  const P = { kinds: { notice: '공지' }, canWrite: false, rules: { lines: ['<b>x'] },
+    posts: [{ id: 1, kind: 'notice', title: '<img src=x>', body: '<script>1</script> https://a.example/?q="x', author: '<i>', at: '2026-12-23T16:00:00Z', mine: false }] };
+  const html = F.titles(P) + F.rules(P) + F.posts(P, 1, false);
+  assert.ok(!/<img|<script|<i>|<b>x/.test(html));
+  assert.match(html, /12월 24일/);                                  // 한국 날짜
+  assert.match(html, /href="https:\/\/a\.example\/\?q=&quot;x"/);
+});
+
+test('달력: 답한 날과 투표할 날이 다르게 보인다', () => {
+  const j = { today: '2026-12-24', past: [], upcoming: [{ id: 1, date: '2026-12-27', title: '자체전', status: 'open', mine: 'yes' }, { id: 2, date: '2027-01-03', title: '자체전', status: 'open', mine: null }] };
+  const dec = F.calendar(j, { ym: '2026-12', sel: '' });
+  assert.match(dec, /data-date="2026-12-27"[^>]*참석/);
+  assert.match(dec, /data-ym="2027-01"/);
+  assert.equal((dec.match(/<i><\/i>/g) || []).length, 2);             // 12월 1일은 화요일
+  assert.match(F.calendar(j, { ym: '2027-01', sel: '' }), /s-ask/);
+});

@@ -3,7 +3,7 @@
 //   누가 무엇을 하나
 //     누구나(링크를 아는 사람)   보기: GET /api/board
 //     회원 본인                  자기 포지션 입력: POST /positions   (전화 뒷 4자리, 입력 기간 안에서만)
-//     감독 두 명 (감독 모드)     지명·되돌리기·최종 확정·포메이션: POST /pick /undo /confirm /formation
+//     감독 두 명 (감독 모드)     지명·되돌리기·최종 확정·포메이션·게시: POST /pick /undo /confirm /formation /publish
 //                                (본인 확인 필수 — 틀리면 막는다)
 //     총무(열쇠, ?key=)          모든 것: 감독 지정, 시작·마감, 입력 기간, 어느 팀이든 대신 조작, 연령대 정보 보기
 //
@@ -59,7 +59,8 @@ module.exports = function mountBoard(app, deps) {
       coaches: st.coaches.map(n => (n ? { v: n, label: labelOf(n) } : null)),
       delegates: (st.delegates || [[], []]).map(l => l.map(n => ({ v: n, label: labelOf(n) }))),
       teams: st.teams,
-      formation: st.formation,
+      // 게시한 것만. 아직 게시하지 않은 팀은 빈 포메이션으로 보인다. 짜는 중인 것은 /mine 으로 그 팀 감독에게만 간다.
+      formation: D.publishedOf(st).map((p, t) => p || { id: st.formation[t].id, pieces: {}, note: '', at: null }),
       pool: D.poolOf(st, CTX),
       members: ROSTER_VIEW.map(({ v, label }) => {
         const p = posMap.get(v);
@@ -126,6 +127,8 @@ module.exports = function mountBoard(app, deps) {
       confirmed: st.confirmed,
       canUndo: (st.phase === 'draft' || st.phase === 'review') && !!last && (admin || last.t === team),
       ageOn: D.balanceOn(st, CTX),
+      // 짜는 중인 포메이션. 감독은 자기 팀 것만, 총무는 두 팀 다.
+      drafts: st.formation.map((f, t) => (admin || t === team ? { ...f, pub: D.publishState(st, t) } : null)),
     };
     if (CTX.ageOn) {
       const info = D.balanceInfo(st, CTX);
@@ -225,7 +228,15 @@ module.exports = function mountBoard(app, deps) {
     const a = await coachAuth(req, res);
     if (!a) return;
     const st = await store.update(s => D.setFormation(s, a.team, req.body || {}, CTX));
-    res.json({ ok: true, team: a.team, formation: st.formation[a.team] });
+    res.json({ ok: true, team: a.team, formation: st.formation[a.team], pub: D.publishState(st, a.team) });
+  }));
+
+  // 짜 둔 포메이션을 회원에게 보이게 한다.
+  app.post('/api/board/publish', wrap(async (req, res) => {
+    const a = await coachAuth(req, res);
+    if (!a) return;
+    const st = await store.update(s => D.publish(s, a.team, CTX));
+    res.json({ ok: true, team: a.team, pub: D.publishState(st, a.team) });
   }));
 
   // 감독 위임 — 그 팀 감독과 총무만 한다. 위임받은 사람은 다시 위임하지 못한다.

@@ -1,0 +1,168 @@
+// 다섯 화면(메인 · 내정보 · 팀정보 · 하이라이트 · 이벤트)의 조각. HTML 문자열만 만든다.
+// 서버에 보내고 다시 그리는 일은 app.js 가 한다. 클래스는 전부 fr 로 시작한다.
+(() => {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const won = n => Number(n).toLocaleString('ko-KR') + '원';
+  const pad = n => String(n).padStart(2, '0');
+  const md = d => { const [, m, day] = d.split('-').map(Number); return `${m}월 ${day}일`; };
+  // 글 올린 시각(ISO)은 한국 날짜로 보여준다
+  const day = iso => md(new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10));
+  const card = (title, body, side = '') =>
+    `<section class="frcard"><header><h3>${title}</h3>${side}</header>${body}</section>`;
+
+  const TABS = [
+    ['', '메인', '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/>'],
+    ['me', '내정보', '<path d="m8 3-5 3 2 5 2-1v11h10V10l2 1 2-5-5-3c-.6 1.6-2 2.5-4 2.5S8.6 4.6 8 3Z"/>'],
+    ['team', '팀정보', '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 12h16"/><circle cx="12" cy="12" r="2.6"/>'],
+    ['video', '하이라이트', '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>'],
+    ['event', '이벤트', '<path d="M4 10v4h3l8 4V6l-8 4H4Z"/><path d="M18.5 9.5a4 4 0 0 1 0 5"/>'],
+  ];
+  const tabs = (on, dots) => TABS.map(([k, t, p]) =>
+    `<button type="button" data-tab="${k}"${k === on ? ' class="on" aria-current="page"' : ''}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg><span>${t}</span>${dots.has(k) ? '<i aria-label="할 일 있음"></i>' : ''}</button>`).join('');
+
+  // 투표로 정해진 유니폼(남색 바탕에 검은 사선, 검은 깃, 붉은 번호)의 뒷모습
+  function jersey(n) {
+    const s = n == null ? '?' : String(n), fs = s.length > 2 ? 58 : 82;
+    return `<svg class="frjersey" viewBox="0 0 240 236" role="img" aria-label="${n == null ? '등번호 없음' : '등번호 ' + s + '번 유니폼'}">
+      <defs><pattern id="frStripe" width="60" height="44" patternUnits="userSpaceOnUse">
+        <rect width="60" height="44" fill="#1b3f9e"/>
+        <g stroke="#0a1024" stroke-width="2.6"><path d="M4 22 26 0M12 22 34 0M20 22 42 0M28 22 50 0M-26 44-4 22M-18 44 4 22M34 44 56 22M42 44 64 22"/></g></pattern></defs>
+      <path d="M84 14 38 32 8 92l36 18 14-20v132q62 12 124 0V90l14 20 36-18-30-60-46-18q-36 18-72 0Z" fill="url(#frStripe)" stroke="#0a1024" stroke-width="3" stroke-linejoin="round"/>
+      <path d="m8 92 36 18 5-8-37-18ZM232 92l-36 18-5-8 37-18Z" fill="#0a1024"/>
+      <path d="M84 14q36 18 72 0l-6-8q-30 9-60 0Z" fill="#0a1024"/>
+      <text x="120" y="66" class="frjn">HANULTARI</text>
+      <text x="120" y="${s.length > 2 ? 146 : 154}" font-size="${fs}" class="frjb">${esc(s)}</text></svg>`;
+  }
+
+  // ---------- 달력 ----------
+  // j: /api/events 응답, st: { ym:'2026-12', sel:'2026-12-27'|'' }
+  const addMonth = (ym, d) => { const [y, m] = ym.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 + d, 1)); return t.toISOString().slice(0, 7); };
+  function calendar(j, st) {
+    if (!j) return '';
+    const [y, m] = st.ym.split('-').map(Number);
+    const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const by = {};
+    for (const e of [...j.upcoming, ...j.past]) (by[e.date] = by[e.date] || []).push(e);
+    let cells = '<i></i>'.repeat(first);
+    for (let d = 1; d <= last; d++) {
+      const date = `${st.ym}-${pad(d)}`, es = by[date] || [];
+      const cls = [(first + d - 1) % 7 === 0 ? 'sun' : '', date === j.today ? 'today' : '', date === st.sel ? 'sel' : ''];
+      if (!es.length) { cells += `<span class="${cls.join(' ')}"><b>${d}</b></span>`; continue; }
+      const e = es.find(x => x.status !== 'cancelled') || es[0];
+      const s = e.status === 'cancelled' ? 'off' : e.mine || (e.date < j.today ? 'past' : 'ask');
+      const say = { off: '취소', yes: '참석', no: '불참', past: '지남', ask: '투표' }[s];
+      cells += `<button type="button" class="${cls.join(' ')} has s-${s}" data-date="${date}" aria-label="${m}월 ${d}일 ${esc(e.title)} ${say}"><b>${d}</b><small>${say}</small></button>`;
+    }
+    return `<div class="frcalhead"><button type="button" data-ym="${addMonth(st.ym, -1)}" aria-label="지난달">‹</button>
+        <h3>${y}년 ${m}월</h3><button type="button" data-ym="${addMonth(st.ym, 1)}" aria-label="다음 달">›</button></div>
+      <div class="frcal"><em class="sun">일</em>${'월화수목금토'.split('').map(w => `<em>${w}</em>`).join('')}${cells}</div>`;
+  }
+  const onDate = (j, d) => (j && d ? [...j.upcoming, ...j.past].filter(e => e.date === d) : []);
+
+  // ---------- 출석 ----------
+  function attendance(j) {
+    const s = j && j.stat;
+    if (!s) return '';
+    const box = (t, x) => `<div><span>${t}</span><b>${x.yes}<small>회</small></b><em>${x.held ? `${x.held}번 중` : '아직 경기 전'}</em></div>`;
+    return card('출석 현황', `<div class="frtwo">${box('이번 달', s.month)}${box('올해', s.year)}</div>
+      <p class="frhelp">참석으로 답한 자체전과 경기를 셉니다. 실제와 다르면 총무에게 말씀해 주세요.</p>`);
+  }
+
+  // ---------- 내 회비 ----------
+  // 연중 미납은 정상이다(회비는 연말까지 받는다). 재촉하는 말을 쓰지 않는다.
+  const NOTDUE = { 면제: '올해 회비를 내지 않으셔도 됩니다', 휴면: '올해 회비 대상이 아닙니다', 객원: '객원회원은 회비가 없습니다', 가족: '회비 대상이 아닙니다' };
+  const left = m => (NOTDUE[m.state] && !m.target ? NOTDUE[m.state] : m.unpaid ? `${won(m.unpaid)} 남았습니다` : '다 내셨습니다');
+  function dues(d) {
+    if (d === undefined) return card('내 회비', '<p class="frhelp">불러오는 중…</p>');
+    const say = !d ? '회비를 불러오지 못했습니다. 잠시 뒤에 다시 열어주세요.'
+      : { 'login-off': '구글 로그인이 열리면 본인 회비를 여기서 볼 수 있습니다.', empty: '아직 회비 내역이 올라오지 않았습니다.',
+        none: '장부에서 회원님을 찾지 못했습니다. 총무에게 말씀해 주세요.' }[d.state];
+    if (say) return card('내 회비', `<p class="frhelp">${say}</p>`);
+    return card(`${d.year}년 내 회비`, `<p class="frbig">${left(d.me)}</p>` + duesBody(d));
+  }
+  // 얼마 중 얼마를, 언제 냈는지
+  function duesBody(d) {
+    const m = d.me, pct = m.target ? Math.min(100, Math.round(m.paid / m.target * 100)) : 0;
+    return `${m.target ? `<div class="frbar" role="img" aria-label="${pct}퍼센트 냄"><i style="width:${pct}%"></i></div>
+        <p class="frsum"><span>낸 돈 <b>${won(m.paid)}</b></span><span>${m.state === '직책' ? '상조비' : '올해 회비'} <b>${won(m.target)}</b></span></p>` : ''}
+      ${m.rows.length ? `<ul class="frrows">${m.rows.map(r => `<li><span>${r.date ? md(r.date) : '작년에 미리 냄'}</span><b>${won(r.amount)}</b></li>`).join('')}</ul>`
+        : m.target ? '<p class="frhelp">올해 낸 내역이 없습니다.</p>' : ''}
+      <p class="frhelp">${md(d.asOf)}까지 통장에 들어온 돈입니다.${m.unpaid ? ' 회비는 연말까지 내시면 됩니다.' : ''}</p>`;
+  }
+  // 메인에는 한 줄로 두고, 누르면 그 자리에서 내역이 펼쳐진다. 볼 수 있을 때만 나온다.
+  const duesLine = d => (d && d.state === 'ok'
+    ? `<details class="frline"><summary><span>내 회비</span><b>${left(d.me)}</b><i>›</i></summary>${duesBody(d)}</details>` : '');
+
+  // ---------- 게시판 ----------
+  const titles = (P, n = 5) => {
+    if (P === undefined) return '';
+    const list = P ? P.posts.slice(0, n) : [];
+    return card('새 소식', !P ? '<p class="frhelp">소식을 불러오지 못했습니다.</p>'
+      : list.length ? `<ul class="frtitles">${list.map(p => `<li><button type="button" data-post="${p.id}">
+          <em class="k-${p.kind}">${esc(P.kinds[p.kind])}</em><span>${esc(p.title)}</span><time>${day(p.at)}</time></button></li>`).join('')}</ul>`
+        : '<p class="frhelp">올라온 소식이 없습니다.</p>',
+    P && P.posts.length > n ? '<button type="button" class="frmore" data-tab="event">전체 보기</button>' : '');
+  };
+  const rules = P => (P ? card('회비 안내', `<ul class="frrules">${P.rules.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`) : '');
+
+  // admin: 총무 열쇠로 보는 중 — 모든 글을 고칠 수 있다
+  function posts(P, open, admin) {
+    if (P === undefined) return '<p class="frhelp">불러오는 중…</p>';
+    if (!P) return '<p class="frhelp">게시판을 불러오지 못했습니다. 잠시 뒤에 다시 열어주세요.</p>';
+    const write = admin || P.canWrite ? '<button type="button" class="primary" data-pact="new">글쓰기</button>' : '';
+    if (!P.posts.length) return write + '<p class="frhelp frempty">아직 올라온 글이 없습니다.</p>';
+    return write + `<div class="frposts">${P.posts.map(p => {
+      const on = p.id === open;
+      return `<article class="frpost${on ? ' on' : ''}" id="post${p.id}">
+        <button type="button" class="frphead" data-post="${p.id}" aria-expanded="${on}">
+          <span class="frpmeta"><em class="k-${p.kind}">${esc(P.kinds[p.kind])}</em>${p.pin ? '<em class="k-pin">고정</em>' : ''}<time>${esc(p.author)} · ${day(p.at)}${p.edited ? ' · 고침' : ''}</time></span>
+          <b>${esc(p.title)}</b></button>
+        ${on ? `<div class="frbody">${p.body ? link(esc(p.body)) : '<span class="frhelp">내용이 없는 글입니다.</span>'}</div>
+          ${admin || (p.mine && P.canWrite) ? `<div class="evacts"><button type="button" data-pact="edit" data-id="${p.id}">고치기</button><button type="button" data-pact="del" data-id="${p.id}">지우기</button></div>` : ''}` : ''}
+      </article>`;
+    }).join('')}</div>`;
+  }
+  // 이스케이프한 글에서 http 주소만 눌리게 한다
+  const link = s => s.replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+  function postForm(P, p) {
+    const v = p || { kind: 'notice', title: '', body: '', pin: false };
+    return `<form class="evform" id="postForm" data-id="${p ? p.id : ''}"><h3 class="sub">${p ? '글 고치기' : '새 글'}</h3>
+      <label>종류<select name="kind">${Object.entries(P.kinds).map(([k, t]) => `<option value="${k}"${k === v.kind ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label>제목 <small>메인 화면에 보입니다</small><input name="title" maxlength="60" required autocomplete="off" value="${esc(v.title)}"></label>
+      <label>내용<textarea name="body" rows="8" maxlength="3000">${esc(v.body)}</textarea></label>
+      <label class="frcheck"><input type="checkbox" name="pin"${v.pin ? ' checked' : ''}> 맨 위에 고정</label>
+      <p class="err" role="alert" hidden></p>
+      <button class="primary" type="submit">${p ? '고친 내용 저장' : '올리기'}</button>
+      <button class="plainlink" type="button" data-pact="close">닫기</button></form>`;
+  }
+
+  // ---------- 하이라이트 ----------
+  const ytId = u => { const m = String(u || '').match(/(?:youtu\.be\/|v=|shorts\/|embed\/|live\/)([\w-]{11})/); return m ? m[1] : null; };
+  function videos(ms) {
+    if (!ms) return '<p class="frhelp">불러오는 중…</p>';
+    const vs = ms.filter(x => x.video);
+    if (!vs.length) return '<p class="frhelp frempty">아직 올라온 하이라이트가 없습니다.</p>';
+    return `<div class="frvids">${vs.map(x => {
+      const id = ytId(x.video), sc = x.goals || x.manualScore ? ` · ${x.score[0]} : ${x.score[1]}` : '';
+      return `<section class="frvid"><button type="button" class="frthumb" ${id ? `data-yt="${id}"` : ''} aria-label="${esc(x.title)} 재생">
+          ${id ? `<img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="" loading="lazy" onerror="this.remove()">` : ''}<i>▶</i></button>
+        <div class="frvmeta"><h3>${esc(x.videoTitle || x.title)}</h3><p>${esc(x.videoTitle ? x.title : x.teams.join(' vs '))}${sc}</p></div>
+        <div class="frvlinks"><a href="${esc(x.video)}" target="_blank" rel="noopener noreferrer">유튜브에서 보기</a>
+          ${x.drive ? `<a href="${esc(x.drive)}" target="_blank" rel="noopener noreferrer">원본 영상 (구글 드라이브)</a>` : ''}</div></section>`;
+    }).join('')}</div>`;
+  }
+  const videoForm = today => `<details class="frvform"><summary>영상 올리기</summary><form class="evform" id="vidForm">
+      <div class="evrow"><label>경기 날짜<input type="date" name="date" required value="${today || ''}"></label>
+        <label>몇 번째 경기<input type="number" name="label" min="1" max="20" required value="1"></label></div>
+      <label>유튜브 주소<input name="url" type="url" required autocomplete="off" placeholder="https://youtu.be/…"></label>
+      <label>원본 구글 드라이브 주소 <small>없으면 비워 두세요</small><input name="drive" type="url" autocomplete="off" placeholder="https://drive.google.com/…"></label>
+      <label>제목 <small>비우면 날짜와 경기 번호로 보입니다</small><input name="title" maxlength="80" autocomplete="off"></label>
+      <p class="hintline">같은 날짜, 같은 번호의 영상이 이미 있으면 새 영상으로 바뀝니다.</p>
+      <p class="err" role="alert" hidden></p><button class="primary" type="submit">올리기</button></form></details>`;
+
+  const api = { TABS, tabs, jersey, calendar, onDate, attendance, dues, duesLine, titles, rules, posts, postForm, videos, videoForm, won, esc, ytId };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else window.Frames = api;
+})();

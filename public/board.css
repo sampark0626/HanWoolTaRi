@@ -448,3 +448,10 @@ body.embed .b-main { padding-top: 12px; }
 .b-dlist li.none { font-size: 13px; color: var(--mute); }
 .b-dadd { display: flex; gap: 8px; padding-bottom: 12px; }
 .b-dadd select { flex: 1; min-width: 0; padding: 10px 12px; font: inherit; font-size: 15px; font-weight: 700; border: 2px solid var(--line); border-radius: 11px; background: #fff; color: var(--ink); }
+
+/* 게시 상태 (2026-12-24) */
+.b-pub { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 12px 14px; background: #fff; border: 1px solid #d5dbe5; border-radius: 12px; }
+.b-pub p { flex: 1; min-width: 0; margin: 0; }
+.b-pub b { display: block; font-size: 16px; }
+.b-pub span { font-size: 14px; color: #475467; }
+.b-pub .b-mini { flex: none; min-height: 44px; padding: 0 18px; font-size: 16px; }

@@ -114,12 +114,6 @@
       const d = await api('/api/board');
       S.data = d;
       S.byV = Object.fromEntries(d.members.map(m => [m.v, m]));
-      for (let t = 0; t < 2; t++) {
-        if (!S.dirty[t]) {
-          const f = d.formation[t];
-          S.fm[t] = { id: f.id, pieces: JSON.parse(JSON.stringify(f.pieces)), note: f.note || '', at: f.at };
-        }
-      }
       if (d.login) {
         if (S.loginMe === null && !S.loginRead) { S.loginRead = true; await readLogin(); }
         S.me = S.loginMe ? { name: S.loginMe } : null;       // 감독인지는 coachTeam()이 이름으로 본다
@@ -128,6 +122,12 @@
       if (!d.login && S.me && coachTeam() < 0 && d.phase !== 'setup') logoutCoach(true);
       $('loadErr').hidden = true;
       await refreshMine();
+      // 내가 짜는 팀은 저장해 둔 것을, 나머지는 게시된 것을 보여준다
+      for (let t = 0; t < 2; t++) {
+        if (S.dirty[t]) continue;
+        const f = (S.mine && S.mine.drafts && S.mine.drafts[t]) || d.formation[t];
+        S.fm[t] = { id: f.id, pieces: JSON.parse(JSON.stringify(f.pieces)), note: f.note || '', at: f.at };
+      }
       // 바뀐 게 없으면 다시 그리지 않는다 — 눌렀다 떼는 사이에 버튼이 새로 만들어져 클릭이 사라지는 걸 막는다.
       const sig = JSON.stringify([d, S.mine, isAdmin(), S.actTeam, S.me && S.me.name, S.dirty]);
       if (sig === S.sig) return;
@@ -142,7 +142,7 @@
 
   async function refreshMine() {
     S.mine = null;
-    if (!S.data || (S.data.phase !== 'draft' && S.data.phase !== 'review')) return;
+    if (!S.data || S.data.phase === 'setup') return;
     const t = actTeam();
     if (t < 0) return;
     try { S.mine = await coachCall('/api/board/mine', {}, t); }
@@ -346,7 +346,7 @@
   // 연령대별 두 팀 인원 — 감독·총무에게만 보인다(서버가 감독 요청에만 내려준다).
   function balanceCard(d) {
     const m = S.mine;
-    if (!m || !m.balance) return '';
+    if (!m || !m.balance || d.phase === 'done') return '';
     const on = m.ageOn;
     const rows = m.balance.map(r => {
       const full = [0, 1].map(t => r.counts[t] >= r.cap);
@@ -579,7 +579,7 @@
       deleg = `<details class="b-deleg"${dl.length ? ' open' : ''}>
         <summary>감독 위임 <em>${dl.length ? dl.length + '명' : '없음'}</em></summary>
         <p>감독이 오지 못하거나 도움이 필요할 때 <b>팀원에게 감독 기능</b>(선수 선택·확정·포메이션·팀 이름)을 넘깁니다.
-           위임받은 분은 자기 페이지에 <b>「감독」 탭</b>이 생깁니다. 언제든 해제할 수 있어요.</p>
+           위임받은 분은 「팀정보」에 <b>「팀 구성」</b>이 생깁니다. 언제든 해제할 수 있어요.</p>
         <ul class="b-dlist">${dl.map(x => `<li><b>${esc(x.label)}</b>
           <button type="button" class="b-mini" data-act="undeleg" data-v="${esc(x.v)}">해제</button></li>`).join('') ||
           '<li class="none">아직 위임한 분이 없습니다.</li>'}</ul>
@@ -588,10 +588,37 @@
           <button type="button" class="b-mini pri" data-act="deleg">위임</button></div></details>`;
     }
 
-    pane.innerHTML = seg + nameRow + deleg + head + shareRow + chips + pitch + sel + benchHtml + note + saved;
+    const pub = edit ? `<div class="b-pub" id="pubBar">${pubHtml(t)}</div>` : '';
+    pane.innerHTML = seg + pub + nameRow + deleg + head + shareRow + chips + pitch + sel + benchHtml + note + saved;
     // 읽기만 하는 화면에서는 후보 이름을 희망 포지션 자리에 작게 보여준다. 편집 화면에서는 눌러야 하는
     // 자리와 겹치지 않도록 후보 목록으로만 보인다.
     if (!edit && window.LU) requestAnimationFrame(() => LU.decoratePitch($('pitch'), S.data, t, f.pieces, 'board'));
+  }
+
+  // ----- 게시 -----
+  // 저장은 자동이고, 회원에게 보이는 것은 「게시하기」를 누른 때의 모습이다.
+  function pubHtml(t) {
+    const p = ((S.mine && S.mine.drafts && S.mine.drafts[t]) || {}).pub || { at: null, changed: false };
+    const changed = p.changed || (p.at && S.dirty[t]);
+    if (p.at && !changed) return `<p><b>게시했습니다</b><span>${hm(p.at)} · 회원에게 이 모습이 보입니다</span></p>`;
+    return `<p><b>${p.at ? '고친 내용을 아직 게시하지 않았습니다' : '아직 게시하지 않았습니다'}</b>
+      <span>${p.at ? '회원에게는 전에 게시한 모습이 보입니다' : '회원에게는 보이지 않습니다'}</span></p>
+      <button type="button" class="b-mini pri" data-act="publish">${p.at ? '다시 게시' : '게시하기'}</button>`;
+  }
+  const paintPub = t => { const el = $('pubBar'); if (el && S.team === t) el.innerHTML = pubHtml(t); };
+  const setPub = (t, pub) => { if (S.mine && S.mine.drafts && S.mine.drafts[t]) S.mine.drafts[t].pub = pub; paintPub(t); };
+  async function publishTeam() {
+    const t = S.team;
+    if (!canEdit(t)) return;
+    if (S.dirty[t]) { clearTimeout(S.timers[t]); flush(t); }
+    await S.chain[t];                              // 방금 옮긴 말까지 저장된 뒤에 게시한다
+    if (S.dirty[t]) return toast('저장이 끝나지 않았습니다. 잠시 뒤에 다시 눌러주세요.');
+    try {
+      const j = await coachCall('/api/board/publish', {}, t);
+      setPub(t, j.pub);
+      toast('게시했습니다. 회원에게 보입니다.');
+      S.sig = null; load();
+    } catch (e) { toast(e.message); }
   }
 
   // ----- 편집 -----
@@ -599,6 +626,7 @@
 
   function touch(t) {
     S.dirty[t] = true; S.ver[t]++;
+    paintPub(t);
     setSave('저장 중…');
     clearTimeout(S.timers[t]);
     S.timers[t] = setTimeout(() => flush(t), 350);
@@ -611,6 +639,7 @@
           { formation: f.id, pieces: f.pieces, note: f.note }, t);
         f.at = j.formation.at;
         if (S.ver[t] === v) S.dirty[t] = false;
+        setPub(t, j.pub);
         if (S.team === t) setSave('저장됨 ' + hm(f.at));
       } catch (e) {
         S.dirty[t] = false; toast(e.message);
@@ -993,6 +1022,7 @@
     else if (a === 'auto') { if (canEdit(S.team)) { autoAll(S.team); renderForm(); toast('포지션을 보고 자동으로 앉혔습니다. 끌어서 고쳐 주세요.'); } }
     else if (a === 'rename') renameTeam();
     else if (a === 'clear') clearLineup();
+    else if (a === 'publish') publishTeam();
     else if (a === 'share') {
       const f = S.fm[S.team];
       if (window.LU && f) LU.openShare(LU.fromBoard(S.data, S.team, f.pieces, f.id));

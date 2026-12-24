@@ -30,17 +30,18 @@
     if (!j) return '<section class="evnext evwait"><p>일정을 불러오지 못했습니다. 잠시 뒤에 다시 열어주세요.</p></section>';
     if (!j.upcoming.length) return '';
     // 취소된 것은 그다음 일정이 있으면 건너뛰지 않는다 — 취소 소식이 제일 먼저 보여야 한다
-    const e = j.upcoming[0], more = j.upcoming.length - 1;
+    const e = j.upcoming[0];
     return `<section class="evnext">
       <p class="evtop"><b>${esc(e.title)}</b><span class="evleft">${left(e, j.today)}</span></p>
       <p class="evwhen">${when(e)}</p>
       ${e.place ? `<p class="evplace">${esc(e.place)}</p>` : ''}
       ${buttons(e, e.open || admin)}
-      <button type="button" class="evmore" data-go="cal"><span>${counts(e)}</span><span>${more ? `일정 ${more}개 더 보기` : '자세히 보기'} ›</span></button>
+      <button type="button" class="evmore" data-go="cal"><span>${counts(e)}</span><span>누가 나오나요 ›</span></button>
       <p class="everr" role="alert" hidden></p></section>`;
   }
 
-  function item(e, j, admin) {
+  // open: 참석자 명단을 펼쳐 둔다 (달력에서 날짜를 눌러 연 경우)
+  function item(e, j, admin, open) {
     const p = parts(e.date);
     const past = e.date < j.today;
     return `<section class="evitem${e.status === 'cancelled' ? ' off' : ''}">
@@ -50,7 +51,7 @@
         ${past ? '' : `<span class="evleft">${left(e, j.today)}</span>`}</header>
       ${e.note ? `<p class="evnote">${esc(e.note)}</p>` : ''}
       ${past ? '' : buttons(e, e.open || admin)}
-      ${e.going.length ? `<details class="evwho" data-id="${e.id}"><summary>${counts(e)}</summary>
+      ${e.going.length ? `<details class="evwho" data-id="${e.id}"${open ? ' open' : ''}><summary>${counts(e)}</summary>
         <p>${e.going.map(g => `<span${g.me ? ' class="me"' : ''}>${esc(g.label)}</span>`).join('')}</p></details>`
         : `<p class="evcount">${counts(e)}</p>`}
       <p class="everr" role="alert" hidden></p></section>`;
@@ -116,13 +117,23 @@
         ${past ? '' : `<button type="button" data-act="cancel" data-id="${e.id}">${e.status === 'cancelled' ? '취소 되돌리기' : '일정 취소'}</button>`}
         <button type="button" data-act="del" data-id="${e.id}">지우기</button></div></section>`;
   }
+  // 매주 일요일 자동 일정 설정
+  function weeklyForm(w) {
+    if (!w) return '';
+    return `<details class="frvform"><summary>매주 일요일 자동 올리기 · ${w.on ? '켜짐' : '꺼짐'}</summary><form id="evWeekly" class="evform">
+      <label class="frcheck"><input type="checkbox" name="on"${w.on ? ' checked' : ''}> 4주 앞까지 일요일 자체전을 미리 올립니다</label>
+      <div class="evrow"><label>시작 시간<input name="time" type="time" value="${esc(w.time)}"></label>
+        <label>장소<input name="place" maxlength="40" autocomplete="off" value="${esc(w.place)}"></label></div>
+      <p class="hintline">쉬는 주는 그 일정만 취소하거나 지우시면 됩니다. 다시 생기지 않습니다.</p>
+      <p class="err" role="alert" hidden></p><button class="primary" type="submit">저장</button></form></details>`;
+  }
   // opened: 펼쳐 둔 명단의 일정 번호들. 대신 답할 때마다 접히지 않게.
   function admin(j, editing, opened) {
     const all = [...j.upcoming, ...j.past];
     const e = all.find(x => x.id === editing);
     const it = x => adminItem(x, j, opened.has(x.id));
     return (editing ? form(j, e) : '<button type="button" class="primary evnew" data-act="new">새 일정 올리기</button>')
-      + '<p class="err" id="evAdErr" role="alert" hidden></p>'
+      + weeklyForm(j.weekly) + '<p class="err" id="evAdErr" role="alert" hidden></p>'
       + (j.upcoming.length ? j.upcoming.map(it).join('') : '<p class="note">다가오는 일정이 없습니다.</p>')
       + (j.past.length ? '<h3 class="sub">지난 일정</h3>' + j.past.map(it).join('') : '');
   }
@@ -134,7 +145,7 @@
   // 종류에 따라 제목 칸의 뜻이 달라진다
   const TITLE_LABEL = { practice: '제목 (비우면 「자체전」)', match: '상대팀 이름', event: '행사 이름' };
 
-  const api = { when, left, homeCard, list, admin, copyText, nextSunday, TITLE_LABEL };
+  const api = { when, left, homeCard, item, list, admin, copyText, nextSunday, TITLE_LABEL };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.Schedule = api;
 })();

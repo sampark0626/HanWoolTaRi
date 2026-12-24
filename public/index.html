@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=31">
+<link rel="stylesheet" href="/style.css?v=33">
 </head>
 <body>
 
@@ -139,37 +139,36 @@
   </div>
 </section>
 
-<!-- 5. 대시보드 -->
+<!-- 5. 다섯 화면 -->
 <section id="home" class="screen">
   <div class="mtop">
     <div id="asBanner" class="asbanner" hidden>
       <span id="asText"></span>
       <button id="asExit" type="button">관리자 화면으로</button>
     </div>
-    <!-- 자체전 감독이면 「감독」 탭이 생긴다 -->
+    <!-- 감독이 팀정보에서 「팀 구성」을 열었을 때 -->
     <nav id="mTabs" class="mtabs" hidden aria-label="감독 화면 메뉴">
-      <button type="button" data-m="me">‹ 홈</button>
-      <button type="button" data-m="coach" class="on">감독</button>
+      <button type="button" data-m="me">‹ 팀정보</button>
+      <button type="button" data-m="coach" class="on">팀 구성</button>
     </nav>
   </div>
   <div class="wrap" id="mMe">
-    <!-- 홈: 네 칸 (내 정보 · 포메이션 · 경기영상 · 이벤트) -->
+    <!-- 메인: 일요일 투표 · 달력 · 할 일 · 소식 · 회비 안내 -->
     <div id="hub">
       <header class="hero">
         <p class="crest"><span class="badge">HW</span>한울타리 FC</p>
         <h2 id="hmWho"></h2>
         <p class="lead" id="hmLead" hidden></p>
       </header>
-      <!-- 가장 가까운 일정과 참석·불참 (schedule.js) -->
       <div id="evBox"></div>
+      <div id="calBox"></div>
       <div id="todo" class="todo" hidden></div>
-      <nav id="tiles" class="tiles" aria-label="메뉴"></nav>
-      <button id="hmBack" class="plainlink">⌂ 처음 화면으로</button>
+      <div id="newsBox"></div>
+      <button id="hmBack" class="plainlink">처음 화면으로</button>
     </div>
-    <!-- 한 갈래 -->
+    <!-- 내정보 · 팀정보 · 하이라이트 · 이벤트 -->
     <div id="sec" hidden>
       <header class="hero sm">
-        <button id="secBack" class="backlink">‹ 홈</button>
         <h2 id="secTitle"></h2>
         <p class="tag" id="secTag"></p>
       </header>
@@ -180,23 +179,7 @@
     <p id="coachNote" class="note coachnote" hidden>번호가 확인되지 않아 보기만 할 수 있습니다. 이름을 다시 골라 번호를 눌러 주세요.</p>
     <iframe id="coachFrame" title="감독 화면"></iframe>
   </div>
-</section>
-
-<!-- 6. 내 팀 — 감독이 짠 결과를 회원이 본다 -->
-<section id="team" class="screen">
-  <div class="wrap">
-    <button id="tmBack" class="backlink">‹ 돌아가기</button>
-    <p class="eyebrow" id="tmTag">내 팀</p>
-    <h2 id="tmName"></h2>
-    <p class="lead" id="tmLead"></p>
-
-    <button id="tmShare" class="ghost" type="button" hidden>라인업 이미지 저장 · 공유</button>
-    <div id="tmField" class="fpitch" hidden></div>
-    <p id="tmNote" class="note" hidden></p>
-
-    <h3 class="sub" id="tmListTitle" hidden>팀원</h3>
-    <ul id="tmList" class="tmlist"></ul>
-  </div>
+  <nav id="frTabs" class="frtabs" aria-label="메뉴"></nav>
 </section>
 
 <!-- 6-1. 관리자 — 두 팀의 구성·포메이션 조회, 전 회원 자리 수정 -->
@@ -221,9 +204,13 @@
         <button type="button" data-tab="members">회원 페이지</button>
         <button type="button" data-tab="board">감독 보드</button>
         <button type="button" data-tab="cal">일정·참석</button>
+        <button type="button" data-tab="posts">게시판·영상</button>
+        <button type="button" data-tab="dues">회비</button>
       </div>
       <div id="adKit"></div>
       <div id="adCal" hidden></div>
+      <div id="adPosts" hidden></div>
+      <div id="adDues" hidden></div>
       <div id="adTeams" hidden></div>
       <div id="adPos" hidden></div>
       <div id="adMembers" hidden></div>
@@ -303,7 +290,9 @@
 <script src="/core.js?v=3"></script>
 <script src="/kitnum.js?v=1"></script>
 <script src="/lineup.js?v=2"></script>
-<script src="/schedule.js?v=1"></script>
-<script src="/app.js?v=39"></script>
+<script src="/schedule.js?v=2"></script>
+<script src="/frames.js?v=1"></script>
+<script src="/signin.js?v=1"></script>
+<script src="/app.js?v=41"></script>
 </body>
 </html>

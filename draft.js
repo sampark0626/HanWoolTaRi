@@ -38,7 +38,8 @@ function initial() {
     confirmed: [false, false],            // 최종 확정
     balance: true,                        // 연령대 비율 맞춤 (연령대 정보가 있을 때만 작동)
     window: { from: null, to: null },     // 회원 포지션 입력 기간 (ISO). 둘 다 null이면 항상 열림
-    formation: [blankForm(), blankForm()],
+    formation: [blankForm(), blankForm()],   // 감독이 짜는 중인 것 (그 팀 감독·총무만 본다)
+    published: [null, null],              // 감독이 게시한 것 — 회원에게는 이것만 보인다
     active: {},                           // 총무가 바꾼 활동/휴면 {이름: true|false}
     delegates: [[], []],                  // 감독이 위임한 사람들 — 팀마다 이름 배열 (감독과 같은 권한)
     log: [],
@@ -165,6 +166,7 @@ function start(st, ctx, first) {
   st.picks = [];
   st.confirmed = [false, false];
   st.formation = [blankForm(), blankForm()];
+  st.published = [null, null];
   const drawn = first == null;
   st.first = drawn ? (ctx.rng ? ctx.rng() : crypto.randomInt(2)) : first;
   st.turn = st.first;
@@ -223,7 +225,7 @@ function undo(st, team, ctx) {
     fail('방금 지명은 상대 감독이 한 것입니다. 본인이 마지막으로 고른 경우에만 되돌릴 수 있습니다.', 409);
   st.picks.pop();
   st.teams[last.t] = st.teams[last.t].filter(n => n !== last.p);
-  delete st.formation[last.t].pieces[last.p];
+  dropPiece(st, last.t, last.p);
   st.phase = 'draft';
   st.confirmed = [false, false];
   st.turn = last.t;
@@ -276,7 +278,7 @@ function release(st, player, ctx) {
     if (st.coaches[t] === player) fail('감독은 팀에서 뺄 수 없습니다.');
     st.teams[t].splice(i, 1);
     st.picks = st.picks.filter(p => p.p !== player);
-    delete st.formation[t].pieces[player];
+    dropPiece(st, t, player);
     note(st, 'release', `${st.names[t]}에서 ${lab(ctx, player)} 제외 (풀로 돌아감)`, ctx);
     if (st.phase === 'review' || st.phase === 'done') {
       st.phase = 'draft';
@@ -298,6 +300,7 @@ function reset(st, ctx) {
   st.picks = [];
   st.confirmed = [false, false];
   st.formation = [blankForm(), blankForm()];
+  st.published = [null, null];
   note(st, 'reset', '팀 구성을 처음으로 되돌렸습니다.', ctx);
   return st;
 }
@@ -364,6 +367,36 @@ function rename(st, team, name, ctx) {
   return st;
 }
 
+// ---------- 게시 ----------
+// 감독이 짜는 동안은 회원에게 보이지 않고, 「게시」를 눌러야 그때 모습이 보인다 (총무 요청 2026-12-24).
+// 게시한 뒤에 고치면 회원은 전에 게시한 것을 계속 보고, 다시 게시하면 바뀐다.
+//
+// published 가 아예 없는 상태는 이 기능이 생기기 전에 저장된 것이다. 그때는 저장이 곧 공개였으니
+// 이미 짜 둔 포메이션은 게시된 것으로 본다 — 안 그러면 회원이 보던 팀이 갑자기 사라진다.
+const copyForm = f => ({ id: f.id, pieces: { ...f.pieces }, note: f.note || '', at: f.at || null });
+const publishedOf = st => st.published
+  || st.formation.map(f => (Object.keys(f.pieces || {}).length ? copyForm(f) : null));
+function dropPiece(st, t, name) {
+  st.published = publishedOf(st);
+  delete st.formation[t].pieces[name];
+  if (st.published[t]) delete st.published[t].pieces[name];
+}
+function publish(st, team, ctx) {
+  const f = st.formation[team];
+  if (st.phase === 'setup') fail('팀이 정해진 뒤에 게시할 수 있습니다.', 409);
+  if (!Object.keys(f.pieces).length) fail('선수를 한 명 이상 필드에 올린 뒤 게시해 주세요.');
+  st.published = publishedOf(st);
+  st.published[team] = { ...copyForm(f), at: (ctx.now ? ctx.now() : new Date()).toISOString() };
+  note(st, 'publish', `${st.names[team]}: 포메이션을 게시했습니다.`, ctx);
+  return st;
+}
+// 게시한 뒤에 바뀐 것이 있는지. 말 순서는 따지지 않는다.
+const shape = f => JSON.stringify([f.id, f.note || '', Object.entries(f.pieces).map(([n, p]) => [n, p.x, p.y]).sort()]);
+function publishState(st, team) {
+  const p = publishedOf(st)[team];
+  return { at: p ? p.at : null, changed: !!p && shape(p) !== shape(st.formation[team]) };
+}
+
 // 포메이션·말 위치·작전 메모 저장. 팀 구성 중에도 미리 짜 둘 수 있다.
 function setFormation(st, team, body, ctx) {
   if (st.phase === 'setup') fail('팀이 정해진 뒤에 포메이션을 짤 수 있습니다.', 409);
@@ -375,6 +408,7 @@ function setFormation(st, team, body, ctx) {
     pieces = cleanPieces(body.pieces == null ? cur.pieces : body.pieces, st.teams[team]);
   } catch (e) { fail(e.message); }
   const memo = body.note == null ? cur.note : String(body.note).slice(0, 300);
+  st.published = publishedOf(st);              // 게시 전 시절의 상태면, 덮기 전에 보이던 것을 붙잡아 둔다
   st.formation[team] = { id, pieces, note: memo, at: (ctx.now ? ctx.now() : new Date()).toISOString() };
   return st;
 }
@@ -382,5 +416,5 @@ function setFormation(st, team, body, ctx) {
 module.exports = {
   RuleError, UNKNOWN_BAND, initial, poolOf, balanceInfo, balanceTable, balanceOn, whyNot, canTake, bandOf,
   windowState, setWindow, setBalance, setup, start, pick, undo, confirm, finish, reopen,
-  release, reset, setActive, setFormation, rename, coachTeam, delegate, DELEGATE_MAX,
+  release, reset, setActive, setFormation, publish, publishedOf, publishState, rename, coachTeam, delegate, DELEGATE_MAX,
 };
