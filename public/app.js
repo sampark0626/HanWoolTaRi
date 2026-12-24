@@ -134,7 +134,7 @@
     } catch (e) { LOGIN = { me: null, member: null }; }
   }
   // 이미 로그인한 회원도 첫 화면에서 「입장하기」를 눌러야 들어간다 (총무 요청 2026-12-24).
-  function startByLogin() {
+  function startByLogin(joined) {
     const m = LOGIN && LOGIN.member;
     const a = LOGIN && LOGIN.me;
     let box = $('loginBox');
@@ -146,14 +146,20 @@
     const h1 = document.querySelector('#start h1');
     if (m) {
       const lab = (CFG.roster.find(x => x.v === m) || {}).label || m;
-      h1.innerHTML = '한울타리 FC';
-      $('intro').textContent = `${lab} 님, 반갑습니다.`;
-      box.innerHTML = `<button type="button" class="primary" id="loginGo">입장하기</button>
+      // 방금 가입했거나 번호 확인이 남은 분에게는 승인 여부와 직책을 알려준다. 다른 분은 바로 「입장하기」만 본다.
+      const tell = joined || !a.phoneOk;
+      $('start').classList.toggle('told', !!tell);
+      h1.innerHTML = joined ? '가입이 끝났습니다' : '한울타리 FC';
+      $('intro').textContent = `${lab} 님, ${joined ? '환영합니다' : '반갑습니다'}.`;
+      box.innerHTML = `${tell ? `<div class="sgbox">${window.SignIn.result(a, joined)}${a.phoneOk ? '' : '<div id="stPhone"></div>'}</div>` : ''}
+        <button type="button" class="primary" id="loginGo">입장하기</button>
         <p class="note"><a href="/account.html">계정 · 로그아웃</a></p>`;
       $('loginGo').onclick = enterByLogin;
+      if ($('stPhone')) window.SignIn.mountPhone($('stPhone'), { onMe: x => { LOGIN.me = x; startByLogin(joined); } });
       return;
     }
-    const [head, lead] = !a ? ['한울타리 FC', '회원이면 구글 계정으로 로그인해 주세요.']
+    $('start').classList.toggle('told', !!a);
+    const [head, lead] = !a ? ['한울타리 FC', '일정, 우리 팀, 내 회비를 한곳에서 봅니다.']
       : a.status === 'pending' ? ['가입 승인을<br>기다리는 중입니다', '임원진이 승인하면 들어올 수 있습니다.']
         : ['이름과 전화번호를<br>적어주세요', '명부에 있는 이름이면 바로 가입됩니다.'];
     h1.innerHTML = head;
@@ -161,7 +167,8 @@
     window.SignIn.mount(box, { me: a, onMe: async x => {
       LOGIN = { me: x || null, member: x && x.status === 'approved' ? (x.member || x.name) : null };
       if (LOGIN.member) await Promise.all([readConfig(), readLogin()]).catch(() => {});
-      startByLogin();
+      startByLogin(x && x.joined);
+      window.scrollTo(0, 0);
     } });
   }
   async function enterByLogin() {
@@ -746,6 +753,18 @@
     loadHomeExtras();
   }
 
+  // 메인 맨 위의 「관리」. 번호를 적는 중에 화면이 다시 그려져도 지워지지 않게, 달라졌을 때만 바꾼다.
+  let mgHtml = null;
+  function drawManage() {
+    const h = VIEW_AS ? '' : MG.card(LOGIN && LOGIN.me);
+    if (h === mgHtml) return;
+    mgHtml = h; $('mgBox').innerHTML = h;
+    if ($('mgPhone')) window.SignIn.mountPhone($('mgPhone'), { onMe: async x => {
+      LOGIN.me = x; mgHtml = null; DUES = undefined;
+      renderHome(); loadHomeExtras();
+    } });
+  }
+
   // ---------- 일정 · 참석 ----------
   let evFor = '';                         // EVENTS 가 누구 것인지
   async function loadEvents() {
@@ -896,7 +915,7 @@
       $('todo').hidden = !todo.length || VIEW_AS;
       $('todo').innerHTML = `<h3>할 일 ${todo.length}</h3>` + todo.map(t =>
         `<button type="button" class="todoit" data-go="${t.go}"><span>${esc(t.text)}</span><i>›</i></button>`).join('');
-      $('mgBox').innerHTML = VIEW_AS ? '' : MG.card(LOGIN && LOGIN.me);
+      drawManage();
       // 자주 보는 순서: 할 일 → 내 자리 · 회비 → 소식 → 달력 → 회비 안내
       const mt = myTeam();
       const spot = mt < 0 ? '' : `<button type="button" class="frline" data-tab="team"><span>내 자리</span><b>${esc(teamName(mt))}${hasForm(mt) ? ' ' + esc(mySpot(mt)) : ''}</b><i>›</i></button>`;
@@ -1703,9 +1722,7 @@
   $('adOut').addEventListener('click', adminLeave);
   $('mgBox').addEventListener('click', e => {
     const b = e.target.closest('[data-mg]'); if (!b) return;
-    const k = b.dataset.mg;
-    if (k === 'phone') location.href = '/account.html';
-    else roleOpen(k);
+    roleOpen(b.dataset.mg);
   });
   for (const id of ['adTabs', 'adSub', 'adSide']) $(id).addEventListener('click', e => {
     const b = e.target.closest('button[data-tab]'); if (!b) return;

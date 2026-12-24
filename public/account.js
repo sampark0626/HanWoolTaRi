@@ -42,18 +42,18 @@
       const who = me.memberLabel || me.name;
       const memberKey = me.member || me.name;
       // 방금 이 화면에서 로그인·신청을 마쳤으면 원래 화면으로 바로 돌아간다
-      if (NEXT && S.justDone) { location.replace(NEXT); return; }
-      v.innerHTML = `<div class="b-card"><h2>${esc(who)} 님</h2>
-        <p>한울타리 회원으로 확인됐습니다.</p><p class="m-help">${esc(me.email || '')}</p>
-        ${me.phoneOk ? '' : `<div class="aphone"><p><b>${me.phoneWait ? '전화번호 바뀜' : '전화번호 확인'}</b></p><p class="m-help">${me.phoneWait
-          ? '적으신 번호가 명부와 달라 새 번호로 고칠 예정입니다. 총무가 명부에 옮기면 내 회비가 보입니다. 잘못 적으셨으면 다시 적어주세요.' : '한 번만 확인하면 내 회비를 볼 수 있습니다.'}</p><div id="phSlot"></div></div>`}
+      if (NEXT && S.justDone && !S.joined) { location.replace(NEXT); return; }
+      v.innerHTML = `<div class="b-card"><h2>${S.joined ? '가입이 끝났습니다' : `${esc(who)} 님`}</h2>
+        <p class="m-help">${esc(S.joined ? who + ' 님, 환영합니다.' : me.email || '')}</p>
+        ${window.SignIn.result(me, S.joined)}
+        ${me.phoneOk ? '' : '<div id="phSlot"></div>'}
         ${NEXT ? `<a class="primary linkbtn" href="${esc(NEXT)}">돌아가기</a>` : '<a class="primary linkbtn" href="/#enter">입장하기</a>'}
         <a class="ghost linkbtn" href="/matches.html#p/${encodeURIComponent(memberKey)}">내 기록 보기</a>
         <a class="ghost linkbtn" style="margin-top:8px" href="/matches.html">경기 기록</a>
         ${me.admin ? '<a class="ghost linkbtn" style="margin-top:8px" href="/#manage">관리 화면</a>' : ''}
         <button type="button" class="ghost" id="logout">로그아웃</button></div>`;
       $('logout').onclick = logout;
-      if ($('phSlot')) window.SignIn.mountPhone($('phSlot'), { onMe: x => { S.me = x; render(); toast(x.phoneOk ? '전화번호를 확인했습니다.' : '새 번호를 총무에게 보냈습니다.'); } });
+      if ($('phSlot')) window.SignIn.mountPhone($('phSlot'), { onMe: x => { S.me = x; render(); toast('전화번호를 확인했습니다.'); } });
       return;
     }
     mountSignIn();
@@ -64,7 +64,7 @@
     const me = S.me;
     $('view').innerHTML = `<div class="b-card">${!me ? '' : `<h2>${me.status === 'pending' ? '승인을 기다리는 중' : '이름과 전화번호를 적어주세요'}</h2>`}
       <div id="sgSlot"></div>${me ? '<button type="button" class="ghost" id="logout">로그아웃</button>' : ''}</div>`;
-    window.SignIn.mount($('sgSlot'), { me, onMe: x => { S.me = x; S.justDone = true; render(); } });
+    window.SignIn.mount($('sgSlot'), { me, onMe: x => { S.me = x; S.joined = x && x.status === 'approved' ? x.joined : ''; S.justDone = true; render(); } });
     if (me) $('logout').onclick = logout;
   }
 

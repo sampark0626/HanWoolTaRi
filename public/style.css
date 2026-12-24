@@ -1542,3 +1542,32 @@ button.frline b { margin-left: auto; font-weight: 800; text-align: right; } butt
   #admin .wrap { max-width: 1120px; margin: 0; padding: 4px 32px 48px; }
   #admin .adboard { margin: 14px 0 0; height: calc(100vh - 210px); min-height: 520px; border: 1px solid var(--hw-gray-1); border-radius: 12px; overflow: hidden; }
 }
+
+/* 메인 맨 위의 「관리」: 직책이 있는 분에게만 (2026-12-25) */
+.mgcard { margin: 14px 0; padding: 16px; border-radius: 14px; background: var(--hw-black); color: #fff; }
+.mgcard header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.mgcard h3 { margin: 0; font-size: 18px; color: #fff; }
+.mgcard header span { font-size: 14px; color: #c3c9d4; }
+.mgcard p { margin: 8px 0 0; font-size: 15px; line-height: 1.55; color: #e3e6ec; }
+.mgcard .mgbtns { margin-top: 12px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.mgcard .mgbtns button { min-height: 48px; border: 1px solid #3a4356; border-radius: 10px; background: #1a2130; color: #fff; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.mgcard .mgbtns button:hover { background: #252e40; }
+.mgcard .mgbtns button:focus-visible { outline: 3px solid #8fb0ff; outline-offset: 2px; }
+.mgcard label { display: block; margin-top: 14px; color: #fff; }
+.mgcard .sgerr { color: #ffb4a8; }
+
+/* 가입 결과: 승인 여부 · 직책 · 번호 (2026-12-25) */
+.sgres { margin: 0 0 4px; }
+.sgres > div { display: grid; grid-template-columns: 84px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--hw-gray-1); }
+.sgres > div:last-child { border-bottom: 0; }
+.sgres dt { font-size: 15px; color: #475467; }
+.sgres dd { margin: 0; font-size: 17px; font-weight: 800; color: var(--hw-black); word-break: keep-all; }
+.sgres dd.ok { color: #17693a; }
+.sgres dd.wait { color: #a84a00; }
+.sgres small { display: block; margin-top: 3px; font-size: 14.5px; font-weight: 400; line-height: 1.5; color: #475467; }
+#start #stPhone .sgbox { padding: 0; }
+#start .sgbox + .primary { margin-top: 16px; }
+.sgjoin .sggoogle { margin-top: 10px; }
+/* 알려드릴 내용이 있으면 그림을 줄여 「입장하기」까지 한 화면에 보이게 */
+@media (max-width: 899px) { #start.told { --cover: clamp(180px, 26svh, 240px); } #start.told h1 { font-size: clamp(32px, 9vw, 42px); } #start.told .wrap { padding-bottom: 24px; } }
+#start #stPhone .primary { background: #fff; color: var(--hw-blue); border: 1.5px solid var(--hw-blue); }

@@ -328,18 +328,19 @@
     catch (e) { box.innerHTML = `<p class="note">${esc(e.message)}</p>`; }
   }
 
-  // ---------- 메인의 「관리」 카드 ----------
+  // ---------- 메인 맨 위의 「관리」 ----------
+  // 자주 쓰는 메뉴를 바로 연다. 볼 수 없는 메뉴는 넣지 않는다.
+  const QUICK = [['todo', '할 일', 'approve'], ['roster', '회원 명부', 'members'], ['dues', '회비', 'dues'], ['cal', '일정·참석', 'events'], ['board', '팀·포메이션', 'teams']];
   function card(me) {
-    if (!me || !(me.roles || []).length) {
-      return me && me.admin ? `<section class="frcard mgcard"><header><h3>관리</h3></header>
-        <button type="button" class="ghost" data-mg="todo">관리 화면 열기</button></section>` : '';
-    }
+    if (!me || (!(me.roles || []).length && !me.admin)) return '';
     const caps = me.caps || [];
-    const head = `<section class="frcard mgcard"><header><h3>관리</h3><span>${me.roles.map(esc).join(' · ')}</span></header>`;
-    if (!caps.length) return head + `<p class="frhelp">${me.phoneWait ? '전화번호가 명부와 달라 확인을 기다립니다. 총무나 회장이 번호를 확인하면 열립니다.'
-      : '전화번호를 확인하면 관리 기능이 열립니다.'}</p>${me.phoneWait ? '' : '<button type="button" class="primary" data-mg="phone">전화번호 확인하기</button>'}</section>`;
-    return head + `<div class="mgbtns"><button type="button" class="ghost" data-mg="todo">관리 화면 열기</button>${
-      caps.includes('teams') ? '<button type="button" class="ghost" data-mg="board">팀·포메이션</button>' : ''}</div></section>`;
+    const head = `<section class="mgcard"><header><h3>관리</h3><span>${(me.roles || []).map(esc).join(' · ')}</span></header>`;
+    // 직책은 있는데 번호 확인이 안 끝난 분: 왜 안 열리는지 말하고 그 자리에서 적게 한다
+    if (!caps.length && !me.admin) return head + `<p>${me.phoneWait
+      ? '적으신 전화번호가 명부와 달라 관리 메뉴가 닫혀 있습니다. 지금 쓰는 번호를 다시 적어주세요. 번호가 바뀌었으면 회장이 확인한 뒤 열립니다.'
+      : '전화번호를 한 번 확인하면 관리 메뉴가 열립니다.'}</p><div id="mgPhone"></div></section>`;
+    const list = QUICK.filter(([, , c]) => caps.includes('all') || caps.includes(c) || (c === 'approve' && me.admin));
+    return head + `<div class="mgbtns">${list.map(([k, t]) => `<button type="button" data-mg="${k}">${t}</button>`).join('')}</div></section>`;
   }
 
   window.MG = { todo, roster, roles, card };

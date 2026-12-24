@@ -343,3 +343,18 @@ test('API: 남의 이름으로 먼저 가입해도 번호가 안 맞으면 관�
   const list = await client()('GET', '/api/auth/admin/accounts?key=K');
   assert.equal(list.body.accounts.find(a => a.sub === 'g-x0').phone, '010****0004');       // 볼 수 있는 분에게만 다 보인다 (security.test.js)
 });
+
+test('가입 결과: 자동 승인 여부와 직책, 번호 상태를 알려준다', () => {
+  const { result } = require('../public/signin');
+  const base = { status: 'approved', name: '김철수', roles: [], phoneOk: true };
+  const t = (o, j) => result({ ...base, ...o }, j);
+  assert.match(t({ roles: ['운영단'] }, 'auto'), /자동 승인됐습니다[^]*운영단[^]*관리[^]*확인됐습니다/);
+  assert.match(t({}, 'auto'), /일반 회원/);
+  assert.match(t({}, 'approved'), /임원진이 승인했습니다/);
+  assert.doesNotMatch(t({}), /자동/);
+  // 번호가 안 맞으면 관리 메뉴가 열렸다고 말하지 않는다
+  assert.match(t({ roles: ['감독'], phoneOk: false, phoneWait: true }, 'auto'), /번호가 확인되면 관리 메뉴가 열립니다[^]*명부와 다릅니다/);
+  // 기다리는 분에게는 직책을 미리 말하지 않는다
+  const w = t({ status: 'pending', roles: ['회장'], reason: '<b>' });
+  assert.match(w, /승인을 기다리는 중/); assert.doesNotMatch(w, /회장|<b>/);
+});
