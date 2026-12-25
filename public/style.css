@@ -1616,8 +1616,13 @@ button.fp:focus-visible, .lklist li button:focus-visible { outline: 3px solid va
 .paybox .payamt input:focus { outline: 2px solid var(--hw-blue); outline-offset: 1px; }
 .sheetbox .payto { margin: 14px 0 0; padding: 14px; border-radius: 10px; background: var(--hw-gray-0); }
 .payto b { display: block; font-size: 17px; color: #11151d; white-space: nowrap; user-select: all; -webkit-user-select: all; } .payto span { font-size: 15px; color: #475467; }
-.paybtns { display: grid; gap: 10px; margin-top: 14px; } .paybtns .primary { margin: 0; }
-.paybtns .paytoss { background: var(--hw-black); }
+/* 로고와 색은 두 회사 것을 그대로 쓴다: 카카오페이 계좌송금 앱링크 가이드의 로고와 홈페이지 노랑, 토스 브랜드 리소스 센터의 앱 아이콘(흰 바탕)과 Toss Blue */
+.paybtns { display: grid; gap: 10px; margin-top: 14px; }
+.paybtn { display: grid; grid-template-columns: 60px 1fr 60px; align-items: center; gap: 8px; width: 100%; min-height: 58px; padding: 0 16px; border-radius: 12px; font-size: 17px; font-weight: 700; white-space: nowrap; }
+.paybtn img { display: block; justify-self: start; } .paybtn span { text-align: center; }
+.paybtn.kakao { background: #ffeb00; color: #000; } .paybtn.toss { background: #0064ff; color: #fff; }
+.paybtn.toss img { background: #fff; border-radius: 9px; }
+.paybtn:active { transform: scale(.985); } .paybtn:focus-visible { outline: 3px solid var(--hw-black); outline-offset: 2px; }
 .paybox .ghost { margin-top: 10px; }
 .sheetbox .paymsg { margin: 10px 0 0; font-size: 15px; font-weight: 700; color: #11151d; } .sheetbox .paymsg:empty { display: none; }
 .sheetbox .frhelp { margin: 10px 0 0; font-size: 15px; }

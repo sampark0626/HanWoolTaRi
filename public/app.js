@@ -44,7 +44,8 @@
     const el = $('timer'), v = $('tval');
     // 투표가 끝난 뒤에도 「마감되었습니다」를 첫 화면 맨 위에 띄우면, 지금 받고 있는
     // 등번호 신청까지 닫힌 줄 안다. 끝난 투표의 시계는 치운다 (총무 요청 2026-10-28).
-    if (voteClosed) { el.hidden = true; return; }
+    // 서버가 「열려 있다」고 답하기 전에도 내지 않는다. 안 그러면 첫 화면이 뜰 때 옛 마감 문구가 스친다.
+    if (voteClosed || !voteOn) { el.hidden = true; return; }
     el.hidden = false;
     // 「오전 12:00」은 자정인지 정오인지 헷갈린다. 24시간제로 적는다.
     const t = new Date(end), p0 = n => String(n).padStart(2, '0');
@@ -72,6 +73,7 @@
   // 로그인 전에는 회원 이름이 비어 온다. 로그인한 뒤에 다시 읽는다.
   async function readConfig() { CFG = await (await fetch('/api/config', { cache: 'no-store' })).json(); }
 
+  let voteOn = false;                      // 서버가 투표를 받고 있다고 답했는가
   async function boot() {
     await readConfig();
     BY = Object.fromEntries(CFG.kits.map(k => [k.id, k]));
@@ -95,6 +97,7 @@
         $('statusNote').textContent =
           `지금까지 ${s.voters}명이 투표했습니다.`;
       }
+      voteOn = s.open === true;
       if (s.deadline) { CFG.deadline = s.deadline; tick(); }
       if (!s.open) {
         // 투표만 닫힌 것이다. 등번호 신청과 자리 입력은 그대로 되니 그쪽을 가리킨다.
@@ -1208,7 +1211,7 @@
     $('payBody').innerHTML = `<h3 id="payTitle">회비 이체</h3>
       <label class="payamt"><span>보낼 금액</span><input id="payAmt" inputmode="numeric" autocomplete="off" value="${d.me.unpaid.toLocaleString('ko-KR')}"><em>원</em></label>
       <p class="payto"><b>${esc(p.bank)} ${esc(p.show)}</b><span>받는 분 ${esc(p.holder)}</span></p>
-      ${phone ? '<div class="paybtns"><button type="button" class="primary" data-app="kakao">카카오페이로 보내기</button><button type="button" class="primary paytoss" data-app="toss">토스로 보내기</button></div>' : ''}
+      ${phone ? '<div class="paybtns"><button type="button" class="paybtn kakao" data-app="kakao"><img src="/pay/kakaopay.png" width="60" height="22" alt=""><span>카카오페이로 보내기</span></button><button type="button" class="paybtn toss" data-app="toss"><img src="/pay/toss.png" width="36" height="36" alt=""><span>토스로 보내기</span></button></div>' : ''}
       <button type="button" class="ghost" id="payCopy">계좌번호 복사</button>
       <p class="paymsg" id="payMsg" role="status">${phone ? '' : '카카오페이와 토스 버튼은 휴대폰에서 보입니다.'}</p>
       <p class="frhelp">${FR.md(d.asOf)}까지 들어온 돈으로 계산했습니다. 그 뒤에 보내셨다면 빼고 보내주세요. 보내신 돈은 총무가 통장에서 확인한 뒤 여기에 반영합니다.</p>`;
