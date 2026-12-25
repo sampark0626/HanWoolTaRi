@@ -132,7 +132,7 @@
     const all = [...j.upcoming, ...j.past];
     const e = all.find(x => x.id === editing);
     const it = x => adminItem(x, j, opened.has(x.id));
-    return (editing ? form(j, e) : '<button type="button" class="primary evnew" data-act="new">새 일정 올리기</button>')
+    return (editing ? form(j, e) : '<header class="adtop"><h3 class="sub">일정</h3><button type="button" class="primary evnew" data-act="new">새 일정</button></header>')
       + weeklyForm(j.weekly) + '<p class="err" id="evAdErr" role="alert" hidden></p>'
       + (j.upcoming.length ? j.upcoming.map(it).join('') : '<p class="note">다가오는 일정이 없습니다.</p>')
       + (j.past.length ? '<h3 class="sub">지난 일정</h3>' + j.past.map(it).join('') : '');

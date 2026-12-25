@@ -175,7 +175,9 @@ test('회비 파일: 합계가 안 맞거나 모르는 이름이 있으면 통�
 test('회비 화면: 남은 돈과 내역을 말로 보여준다', () => {
   const show = n => F.dues({ state: 'ok', year: '2026', asOf: '2026-12-06', me: cleanDoc(DUES, ROSTER).members[n] });
   assert.match(show('김철수'), /270,000원 남았습니다/);
-  assert.match(show('김철수'), /2월 1일/);
+  assert.match(show('김철수'), /납부 내역<span>12월 6일 기준[\s\S]*2월 1일/);
+  assert.match(show('이영희'), /납부 내역/);
+  assert.doesNotMatch(show('이영희'), /연말까지/);
   assert.match(show('이영희'), /다 내셨습니다/);
   assert.match(show('이영희'), /작년에 미리 냄/);
   assert.match(F.dues({ state: 'ok', year: '2026', asOf: '2026-12-06', me: { target: 0, paid: 0, unpaid: 0, state: '면제', rows: [] } }), /내지 않으셔도/);

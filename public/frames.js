@@ -74,10 +74,11 @@
     const m = d.me, pct = m.target ? Math.min(100, Math.round(m.paid / m.target * 100)) : 0;
     return `${m.target ? `<div class="frbar" role="img" aria-label="${pct}퍼센트 냄"><i style="width:${pct}%"></i></div>
         <p class="frsum"><span>낸 돈 <b>${won(m.paid)}</b></span><span>${m.state === '직책' ? '상조비' : '올해 회비'} <b>${won(m.target)}</b></span></p>` : ''}
+      ${m.rows.length || m.target ? `<h4 class="frsub">납부 내역<span>${md(d.asOf)} 기준</span></h4>` : ''}
       ${m.rows.length ? `<ul class="frrows">${m.rows.map(r => `<li><span>${r.date ? md(r.date) : '작년에 미리 냄'}</span><b>${won(r.amount)}</b></li>`).join('')}</ul>`
         : m.target ? '<p class="frhelp">올해 낸 내역이 없습니다.</p>' : ''}
       ${d.pay && m.unpaid ? '<button type="button" class="primary" data-pay>이체하기</button>' : ''}
-      <p class="frhelp">${md(d.asOf)}까지 입금${m.unpaid ? ' · 연말까지 내시면 됩니다' : '된 내역입니다'}</p>`;
+      ${m.unpaid ? '<p class="frhelp">연말까지 내시면 됩니다</p>' : ''}`;
   }
   // 송금 앱을 받는 계좌와 금액이 채워진 채로 연다. 보내는 것은 회원이 앱에서 한다.
   //   카카오페이: 공식 「계좌송금 앱링크 가이드」의 money/to/bank 를 카카오톡 안에서 연다
@@ -107,7 +108,8 @@
   function posts(P, open, admin) {
     if (P === undefined) return '<p class="frhelp">불러오는 중…</p>';
     if (!P) return '<p class="frhelp">게시판을 불러오지 못했습니다. 잠시 뒤에 다시 열어주세요.</p>';
-    const write = admin || P.canWrite ? '<button type="button" class="primary" data-pact="new">글쓰기</button>' : '';
+    const btn = '<button type="button" class="primary" data-pact="new">글쓰기</button>';
+    const write = admin ? `<header class="adtop"><h3 class="sub">소식</h3>${btn}</header>` : P.canWrite ? btn : '';
     if (!P.posts.length) return write + '<p class="frhelp frempty">아직 올라온 글이 없습니다.</p>';
     return write + `<div class="frposts">${P.posts.map(p => {
       const on = p.id === open;

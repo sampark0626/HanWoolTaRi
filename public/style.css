@@ -1262,6 +1262,10 @@ body.acct { background: var(--hw-gray-0); }
 .frsum { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; margin-top: 8px; font-size: 15px; color: #475467; }
 .frsum b { color: var(--hw-black); }
 .frrows { margin-top: 12px; }
+/* 회비 카드: 아래 날짜와 금액이 무엇인지 알려주는 제목 */
+.frsub { display: flex; align-items: baseline; justify-content: space-between; margin: 20px 0 0; font-size: 16.5px; font-weight: 700; color: #11151d; white-space: nowrap; }
+.frsub span { font-size: 14px; font-weight: 400; color: #475467; }
+.frsub + .frrows { margin-top: 8px; } .frsub + .frhelp { margin-top: 6px; } .frrows + [data-pay], .frhelp + [data-pay] { margin-top: 14px; }
 .frrows li { display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--hw-gray-1); font-size: 16.5px; font-variant-numeric: tabular-nums; }
 
 /* 팀정보 */
@@ -1306,7 +1310,7 @@ body.acct { background: var(--hw-gray-0); }
 .frphead { width: 100%; padding: 14px 16px; text-align: left; }
 .frphead > b { display: block; margin-top: 7px; font-size: 18px; font-weight: 800; line-height: 1.4; }
 .frpmeta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.frbody { padding: 4px 16px 16px; font-size: 16.5px; line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
+.frbody { padding: 4px 16px 16px; font-size: 16.5px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .frbody a { color: var(--hw-blue); }
 .frpimg { display: block; padding: 2px 16px 14px; }
 .frpimg img { display: block; width: 100%; max-width: 640px; height: auto; border-radius: 8px; border: 1px solid var(--hw-gray-1); }
@@ -1626,3 +1630,48 @@ button.fp:focus-visible, .lklist li button:focus-visible { outline: 3px solid va
 .paybox .ghost { margin-top: 10px; }
 .sheetbox .paymsg { margin: 10px 0 0; font-size: 15px; font-weight: 700; color: #11151d; } .sheetbox .paymsg:empty { display: none; }
 .sheetbox .frhelp { margin: 10px 0 0; font-size: 15px; }
+
+/* 관리 화면 간격과 모양 (2026-12-25, 총무 요청): 메뉴 아래 24 · 묶음 사이 16 · 제목 위 40. 이 기준을 모든 관리 메뉴가 같이 쓴다 */
+#admin .wrap { padding-top: 0; padding-bottom: 64px; }
+#admin .mgsub { margin: 0 -20px; padding: 18px 20px 0; scrollbar-width: none; } #admin .mgsub::-webkit-scrollbar { display: none; }
+#adMain > div:not(.mgsub):not(.adlinks):not(.adboard) { margin-top: 24px; }
+#adMain > div:not(.mgsub):not(.adlinks) > :first-child { margin-top: 0; }
+#admin .adboard { margin-top: 20px; }
+#admin .frcard, #admin .evform, #admin .evitem, #admin .frvform, #admin .mgmore, #admin .mgempty { margin-top: 16px; }
+#admin :is(.frcard, .evitem, .frpost, .frvform, .mgempty, .mgtable, .adrows, .kitrow), #adMain > div > .evform { border-color: #e6e7ea; border-radius: 16px; box-shadow: 0 1px 2px rgba(13,17,24,.04); }
+#admin .frcard, #admin .evitem { padding: 20px; }
+#admin .evform { padding: 8px 20px 20px; }
+#admin .evform label { margin-top: 16px; } #admin .evform :is(input, select, textarea) { margin-top: 8px; }
+#admin .evform .primary { margin-top: 20px; } #admin .evform .frcheck input { margin: 0; }
+#admin .sub { margin: 40px 0 0; font-size: 20px; } #admin .evform .sub { margin: 16px 0 0; }
+#admin .sub + .note { margin-top: 8px; }
+#admin .kitlist { margin-top: 16px; display: grid; gap: 10px; } #admin .kitlist .kitrow { margin: 0; }
+#admin .frposts { margin-top: 16px; gap: 14px; }
+#admin .frphead { padding: 18px 20px; } #admin .frphead > b { margin-top: 10px; }
+#admin .frbody { padding: 0 20px 20px; } #admin .frpimg { padding: 0 20px 16px; } #admin .frpost .evacts { padding: 0 20px 20px; gap: 10px; }
+#admin .mgbar { gap: 14px; } #admin .mgtable, #admin .adrows { margin-top: 16px; }
+#admin .adseg, #admin .adprog { margin-top: 18px; } #admin .mgchips { gap: 10px 8px; }
+#admin .primary { padding: 15px; font-size: 17px; }
+#admin .plainlink { margin-top: 14px; }
+#admin .adlinks { margin-top: 40px; }
+/* 제목 옆에 두는 버튼 */
+.adtop { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#admin .adtop .sub { margin: 0; } #admin .adtop .primary { flex: none; width: auto; min-height: 48px; margin: 0; padding: 0 20px; font-size: 16px; }
+#admin .frempty { margin-top: 16px; padding: 40px 20px; font-size: 16px; background: #fff; border: 1px solid #e6e7ea; border-radius: 16px; }
+#admin .adnum { margin-top: 10px; font-size: 17px; color: #475467; } .adnum b { margin-right: 3px; font: 700 40px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; color: var(--hw-black); }
+/* 눌러서 펼치는 줄: 브라우저 기본 세모 대신 오른쪽 꺾쇠 */
+#admin :is(.frvform, .mgmore, .evwho) > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; list-style: none; }
+#admin :is(.frvform, .mgmore, .evwho) > summary::-webkit-details-marker { display: none; }
+#admin :is(.frvform, .mgmore, .evwho) > summary::after { content: ''; flex: none; width: 9px; height: 9px; margin: -5px 3px 0 0; border: solid #667085; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+#admin :is(.frvform, .mgmore, .evwho)[open] > summary::after { margin-top: 5px; transform: rotate(-135deg); }
+#admin .frvform > summary, #admin .mgmore > summary { min-height: 60px; padding: 0 20px; font-size: 17px; font-weight: 700; }
+#admin .mgmore { background: #fff; border: 1px solid #e6e7ea; border-radius: 16px; box-shadow: 0 1px 2px rgba(13,17,24,.04); }
+#admin :is(.frvform, .mgmore) > .evform { margin: 0; padding: 0 20px 20px; border: 0; background: none; box-shadow: none; }
+#admin .mgmore > .mglog { padding: 0 20px 14px; }
+#admin .evwho > summary { min-height: 48px; margin-top: 6px; }
+#admin summary:focus-visible { outline: 2px solid var(--hw-blue); outline-offset: 2px; border-radius: 12px; }
+/* 파일 고르기 */
+#admin input[type=file] { padding: 10px; font-size: 15px; color: #475467; }
+#admin input[type=file]::file-selector-button { min-height: 40px; margin-right: 12px; padding: 0 14px; font: inherit; font-weight: 700; color: var(--hw-black); background: var(--hw-gray-0); border: 1px solid #cfd4dc; border-radius: 8px; cursor: pointer; }
+#admin .kitrow .ks small { margin-left: 5px; font-size: 13px; font-weight: 400; color: #667085; }
+#admin .evitem p, #admin .frhelp, #admin .note, .frphead > b { text-wrap: pretty; }

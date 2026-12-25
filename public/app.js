@@ -1104,8 +1104,10 @@
     const box = $('adDues');
     const j = await fetch('/api/dues/admin/info?key=' + encodeURIComponent(AKEY)).then(r => (r.ok ? r.json() : null)).catch(() => null);
     if (!j) { box.innerHTML = '<p class="note">불러오지 못했습니다. 잠시 뒤에 다시 열어주세요.</p>'; return; }
-    box.innerHTML = `<p class="lead">${j.count ? `${j.asOf}까지의 ${j.year}년 회비, ${j.count}명분이 올라와 있습니다.` : '올라온 회비 내역이 없습니다.'}</p>
-      <p class="note">${j.loginOn ? '회원은 구글로 로그인해 본인 것만 봅니다.' : '구글 로그인이 아직 꺼져 있어, 올려도 회원에게는 보이지 않습니다.'}</p>
+    box.innerHTML = `<h3 class="sub">회비 내역</h3>
+      <section class="frcard adstat"><header><h3>${j.count ? `${j.year}년 회비` : '올라온 회비 내역이 없습니다'}</h3>${j.count ? `<span>${FR.md(j.asOf)} 기준</span>` : ''}</header>
+      ${j.count ? `<p class="adnum"><b>${j.count}</b>명</p>` : ''}
+      <p class="frhelp">${j.loginOn ? '회원은 구글로 로그인해 본인 것만 봅니다.' : '구글 로그인이 아직 꺼져 있어, 올려도 회원에게는 보이지 않습니다.'}</p></section>
       <form class="evform" id="duesForm"><label>회비 파일 <small>총무 PC의 reports/dues_upload_연도.json</small><input type="file" name="file" accept=".json,application/json" required></label>
         <p class="err" role="alert" hidden></p><button class="primary" type="submit">올리기</button></form>
       ${j.count ? '<button type="button" class="plainlink" id="duesClear">올린 회비 내역 지우기</button>' : ''}
