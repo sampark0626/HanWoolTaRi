@@ -11,8 +11,10 @@
 //
 //   간단 골·도움 기록  /api/match-goals   (quick-rules.js · quick-store.js)
 //     보기                날짜 하나: 그날 참석 투표한 선수, 지금 저장된 값, 최근 날짜
-//     저장(기록원·총무)   그날 골·도움 개수. 순위표(/api/match-stats)가 이 날을 간단 기록으로 센다
-//     지우기(총무·회장)   그날 간단 기록을 지우면 같은 날 자세한 경기 기록이 다시 순위표에 반영된다
+//     저장(기록원·총무)   그날 골·도움 개수. 같은 날 다시 저장하면 덮어쓴다(수정).
+//                        순위표(/api/match-stats)가 이 날을 간단 기록으로 센다
+//     지우기(기록원·총무) 저장과 같은 권한(기록원·자체전 감독·회장·운영단·총무).
+//                        지우면 같은 날 자세한 경기 기록이 다시 순위표에 반영된다
 //
 //   공개 응답에는 이름(화면 라벨)과 기록만 싣는다. 연락처·연령대는 여기서 다루지 않는다.
 const crypto = require('crypto');
@@ -181,10 +183,26 @@ module.exports = function mountMatches(app, deps) {
   const CLIPS = require('./highlights.json');
 
   app.get('/api/matches', wrap(async (req, res) => {
-    const all = await store.all();
-    const list = R.filterMatches(all, filt(req.query))
+    const [all, quick] = await Promise.all([store.all(), quickAll()]);
+    const f = filt(req.query);
+    const list = R.filterMatches(all, f)
       .sort((a, b) => b.date.localeCompare(a.date) || b.label - a.label);
-    res.json({ matches: await strip(req, list.map(summary)), years: yearsOf(all), clips: CLIPS });
+    // 경기 목록에 간단 기록도 같은 날짜 줄에 같이 보여 준다 (목록에서 바로 열어 고치거나 지울 수 있게).
+    const detailedDates = new Set(all.map(m => m.date).filter(Boolean));
+    const qList = R.filterQuick(quick, f).slice()
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map(q => {
+        const ps = (q.players || []).filter(p => p && p.member);
+        return {
+          date: q.date, kind: q.kind || 'scrimmage', title: R.quickTitle(q.date),
+          players: ps.length,
+          goals: ps.reduce((s, p) => s + (p.goals || 0), 0),
+          assists: ps.reduce((s, p) => s + (p.assists || 0), 0),
+          byLabel: q.by ? labelOf(q.by) : '총무', at: q.at || null,
+          detailed: detailedDates.has(q.date),
+        };
+      });
+    res.json({ matches: await strip(req, list.map(summary)), quick: qList, years: yearsOf([...all, ...quick]), clips: CLIPS });
   }));
 
   app.get('/api/matches/:id(\\d+)', wrap(async (req, res) => {
@@ -292,11 +310,15 @@ module.exports = function mountMatches(app, deps) {
   app.post('/api/matches/:id(\\d+)/delete', wrap(async (req, res) => {
     const a = await recAuth(req, res);
     if (!a) return;
+    const id = idOf(req);
+    if (!id) return bad(res, '그 경기가 없습니다.', 404);
     if (!a.admin) {                                    // 기록원은 잘못 만든 빈 경기만 지운다
-      const m = await store.get(idOf(req));
-      if (m && (m.events.length || m.score || m.video)) return bad(res, '골이나 영상이 있는 경기는 총무만 지울 수 있습니다.', 403);
+      const m = await store.get(id);
+      if (!m) return bad(res, '그 경기가 없습니다.', 404);
+      if (m.events.length || m.score || m.video) return bad(res, '골 기록·직접 넣은 점수·하이라이트가 있는 경기는 총무만 지울 수 있습니다.', 403);
     }
-    const n = await store.del(idOf(req));
+    const n = await store.del(id);
+    if (!n) return bad(res, '그 경기가 없습니다.', 404);
     res.json({ ok: true, deleted: n });
   }));
 
@@ -448,6 +470,8 @@ module.exports = function mountMatches(app, deps) {
     if (!a) return;
     const body = req.body || {};
     const doc = Q.cleanDoc(body, await rosterSet());
+    // 빈 저장을 막는다 — 선수 0명짜리 간단 기록이 저장되면 그 날 자세한 경기 기록이 순위표에서 가려진다.
+    if (!doc.players.length) return bad(res, '기록할 선수가 없습니다. 선수를 넣거나, 기록이 없으면 「이 날 간단 기록 지우기」를 눌러 주세요.');
     const ev = eventsOn(await eventStore.all().catch(() => []), doc.date)[0] || null;
     const kind = ev && ev.kind === 'match' ? 'opponent' : (body.kind === 'opponent' ? 'opponent' : 'scrimmage');
     await quickStore.save(doc.date, {
@@ -457,9 +481,11 @@ module.exports = function mountMatches(app, deps) {
     res.json({ ok: true, ...(await quickView(doc.date)) });
   }));
 
-  // 그날 간단 기록 지우기 — 총무 열쇠(또는 회장). 지우면 같은 날 자세한 경기 기록이 다시 순위표에 반영된다.
+  // 그날 간단 기록 지우기 — 저장과 같은 권한(기록원·자체전 감독·회장·운영단·총무).
+  // 지우면 같은 날 자세한 경기 기록이 다시 순위표에 반영된다.
   app.post('/api/match-goals/clear', wrap(async (req, res) => {
-    if (!guard(req, res)) return;
+    const a = await recAuth(req, res);
+    if (!a) return;
     const date = String((req.body || {}).date || '');
     if (!Q.isDate(date)) return bad(res, '날짜를 YYYY-MM-DD로 적어 주세요.');
     await quickStore.del(date);

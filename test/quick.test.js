@@ -144,15 +144,30 @@ test('API: 간단 기록 — 참석 투표자만 등번호 순으로 불러오�
   assert.deepEqual([r.body.goals, r.body.assists, r.body.apps], [2, 0, 1]);
   assert.deepEqual(r.body.games.map(g => [g.date, g.quick, g.goals, g.assists]), [['2026-12-13', true, 2, 0]]);
 
-  // 지우기는 총무 열쇠만
-  r = await call('POST', '/api/match-goals/clear', { who: { name: '가' }, date: '2026-12-13' });
+  // 지우기는 저장과 같은 권한 — 일반 회원은 막히고, 기록원(자체전 감독 '가')은 지울 수 있다
+  r = await call('POST', '/api/match-goals/clear', { who: { name: '나' }, date: '2026-12-13' });
   assert.equal(r.status, 403);
-  r = await call('POST', '/api/match-goals/clear?key=K', { date: '2026-12-13' });
+  r = await call('POST', '/api/match-goals/clear', { who: { name: '가' }, date: '2026-12-13' });
   assert.equal(r.status, 200);
   assert.equal(r.body.saved, null);
   assert.deepEqual(r.body.players.map(p => p.member), ['다', '나']);
   r = await call('GET', '/api/match-stats?year=2026');
   assert.equal(r.body.rows.length, 0);
+
+  // 다시 저장하면 순위표에 오르고, 총무 열쇠로도 지울 수 있다
+  r = await call('POST', '/api/match-goals', { who: { name: '가' }, date: '2026-12-13', players: [{ member: '나', goals: 1 }] });
+  assert.equal(r.status, 200);
+  r = await call('GET', '/api/match-stats?year=2026');
+  assert.equal(r.body.rows.length, 1);
+  r = await call('POST', '/api/match-goals/clear?key=K', { date: '2026-12-13' });
+  assert.equal(r.status, 200);
+  r = await call('GET', '/api/match-stats?year=2026');
+  assert.equal(r.body.rows.length, 0);
+
+  // 선수 0명짜리 빈 저장은 막는다 — 그 날 자세한 경기 기록이 순위표에서 가려지지 않게
+  r = await call('POST', '/api/match-goals', { who: { name: '가' }, date: '2026-12-13', players: [] });
+  assert.equal(r.status, 400);
+  assert.match(r.body.error, /선수가 없/);
 });
 
 test('API: 간단 기록이 없는 날은 자세한 경기 기록의 골을 미리 채우고, 저장하면 간단 기록이 그 날의 기록이 된다', async t => {
