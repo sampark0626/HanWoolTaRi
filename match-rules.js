@@ -235,14 +235,34 @@ function filterMatches(matches, f = {}) {
   });
 }
 
+// 간단 골·도움 기록(quick-rules 의 doc)을 f: {year, month, kind} 로 거른다.
+function filterQuick(quick, f = {}) {
+  return (quick || []).filter(q => {
+    if (!q || !q.date) return false;
+    if (f.year && q.date.slice(0, 4) !== String(f.year)) return false;
+    if (f.month && q.date.slice(0, 7) !== f.month) return false;
+    if (f.kind && (q.kind || 'scrimmage') !== f.kind) return false;
+    return true;
+  });
+}
+const quickTitle = date => {
+  const d = date ? `${+date.slice(5, 7)}/${+date.slice(8, 10)}` : '날짜 미정';
+  return `${d} · 간단 기록`;
+};
+
 // 회원별 기록. 출전(경기 수)·출전시간·골·도움·자책골·승무패.
-function playerStats(matches, f = {}) {
+// quick 을 주면: 간단 기록이 있는 날은 그 날의 득점·도움을 간단 기록으로 센다 (자세한 경기 기록의 그 날 골·도움은 세지 않는다).
+// 간단 기록에 오른 선수는 그날 출전 1경기. 출전시간·승무패는 라인업이 있는 자세한 경기 기록에서만 안다.
+function playerStats(matches, f = {}, quick = []) {
   const rows = new Map();
   const row = n => {
     if (!rows.has(n)) rows.set(n, { member: n, apps: 0, minutes: 0, goals: 0, assists: 0, og: 0, w: 0, d: 0, l: 0, pos: {} });
     return rows.get(n);
   };
+  const qs = filterQuick(quick, f);
+  const qDates = new Set(qs.map(q => q.date));
   for (const m of filterMatches(matches, f)) {
+    if (qDates.has(m.date)) continue;            // 간단 기록이 있는 날은 간단 기록이 그 날의 기록이다
     const seen = new Map();                      // 이 경기에서 회원 → 팀
     for (const r of m.lineup) {
       const x = row(r.member);
@@ -260,6 +280,15 @@ function playerStats(matches, f = {}) {
       if (e.assist) row(e.assist).assists += 1;
     }
   }
+  for (const q of qs) {
+    for (const p of q.players || []) {
+      if (!p || !p.member) continue;
+      const x = row(p.member);
+      x.apps += 1;
+      x.goals += p.goals || 0;
+      x.assists += p.assists || 0;
+    }
+  }
   return [...rows.values()].map(x => ({
     ...x,
     points: x.goals + x.assists,
@@ -269,9 +298,12 @@ function playerStats(matches, f = {}) {
 }
 
 // 한 회원이 뛴 경기 목록 (개인 기록 화면).
-function playerGames(matches, member) {
+// quick 을 주면 간단 기록에 오른 날도 한 줄로 넣고, 그 날과 같은 날 자세한 경기 기록은 건너뛴다.
+function playerGames(matches, member, quick = []) {
   const out = [];
+  const qDates = new Set((quick || []).map(q => q && q.date).filter(Boolean));
   for (const m of matches) {
+    if (qDates.has(m.date)) continue;
     const stints = m.lineup.filter(r => r.member === member);
     const goals = m.events.filter(e => e.scorer === member && !e.og).length;
     const assists = m.events.filter(e => e.assist === member).length;
@@ -286,7 +318,16 @@ function playerGames(matches, member) {
       goals, assists, video: m.video ? m.video.url : null,
     });
   }
-  return out.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.label - a.label);
+  for (const q of quick || []) {
+    const p = (q.players || []).find(x => x && x.member === member);
+    if (!p) continue;
+    out.push({
+      id: null, quick: true, date: q.date, label: null, kind: q.kind || null,
+      title: quickTitle(q.date), score: null, team: null, result: null,
+      minutes: 0, pos: [], goals: p.goals || 0, assists: p.assists || 0, video: null,
+    });
+  }
+  return out.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.label || 0) - (a.label || 0));
 }
 
 // 화면 제목: "12/14 1경기 · 청백전" / "12/14 2경기 · vs 성수FC"
@@ -333,5 +374,5 @@ module.exports = {
   KINDS, KIND_LABEL, POS_IDS, DURATION_DEFAULT, MatchError,
   isDate, blank, setMeta, setLineup, follow, addEvent, editEvent, delEvent, cleanVideo,
   teamName, memberTeam, scoreOf, scoreFromEvents, stintMinutes, resultFor,
-  filterMatches, playerStats, playerGames, matchTitle, lineupFromBoard,
+  filterMatches, filterQuick, quickTitle, playerStats, playerGames, matchTitle, lineupFromBoard,
 };

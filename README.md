@@ -386,6 +386,23 @@ HLEditor가 YouTube에 올린 **하이라이트 링크가 경기에 자동으로
 - 자책골: 점수는 상대 팀에, 넣은 사람 득점에는 안 들어간다(따로 센다). 도움 없음.
 - 순위: 공격포인트(골+도움) → 골 → 출전시간 순. 연도·경기 종류로 거른다.
 
+## 간단 골·도움 기록 (`/matches.html#quick`)
+
+현장에서·영상 올린 뒤 **최소한의 탭으로 오래 남기기 위한 기록**. 날짜 하나에 한 건이고, 몇 분·쿼터 구분은 없다.
+
+- 그날 **참석 투표(「참석」)한 선수만** 등번호·이름으로 불러온다. 선수마다 **골 `− 0 ＋` · 도움 `− 0 ＋`** 숫자만 센다 (도움이 기억 안 나면 0).
+- **＋ 선수 추가**: 투표에 없었거나 당일 나온 회원을 명부에서 골라 목록에 넣는다(추가한 줄은 × 로 뺄 수 있다).
+- 목록에 오른 선수는 그날 **출전 1경기**로 센다(출전시간·승무패는 라인업이 있는 자세한 경기 기록에서만 안다).
+- **순위표**: 저장하면 `기록 순위` 탭과 간단 기록 화면 아래의 시즌 **득점·도움·공격포인트** 순위에 바로 반영된다.
+- **같은 날 자세한 경기 기록이 있으면**: 간단 기록이 아직 없을 때는 그 골 기록을 그대로 불러오고, 간단 기록을 저장하면 그날의 득점·도움은 간단 기록으로 센다(같은 날 자세한 경기 기록의 골은 겹쳐 세지 않는다). 총무·회장은 「이 날 간단 기록 지우기」로 지울 수 있다.
+- 권한: 보기는 승인 회원, 저장은 기록원·자체전 감독·회장·운영단·총무(경기 기록과 같다).
+
+```
+GET  /api/match-goals?date=YYYY-MM-DD   그날 참석자·저장된 값·최근 날짜 (날짜를 빼면 가장 최근 지난 일정)
+POST /api/match-goals                   { date, players:[{member, goals, assists}] }  — 기록원·총무
+POST /api/match-goals/clear             { date }  — 총무 열쇠·회장
+```
+
 ## HLEditor 연동
 
 ```
@@ -410,17 +427,20 @@ x-hl-key: <HL_KEY>
 | 테이블 | 무엇 |
 |---|---|
 | `matches` | 경기 한 건이 한 줄. `doc`(jsonb)에 라인업·골 기록까지 담는다. `match_date`+`label`은 겹치지 않게 막는다. 고칠 때 행을 잠근다 |
+| `match_goals` | 간단 골·도움 기록. 날짜 하나가 한 줄(`match_date` 기본키)이고 `doc`(jsonb)에 선수별 골·도움 개수·저장한 사람·시각을 담는다 |
 
-기록원 목록은 `settings`의 `match_recorders`에 둔다. 테이블은 첫 접속에 알아서 만든다.
+기록원 목록은 `settings`의 `match_recorders`에 둔다. 테이블은 첫 접속에 알아서 만든다 (`create table if not exists` — 배포 후 서버가 켜질 때 자동).
 
 ## 파일
 
 ```
 match-rules.js       경기·라인업·골·출전시간·순위 규칙 (입출력 없음)
 match-store.js       저장소 (Postgres / 메모리)
-match-routes.js      /api/matches/* · /api/match-stats/* (권한·검증·HLEditor 연동)
+match-routes.js      /api/matches/* · /api/match-stats/* · /api/match-goals/* (권한·검증·HLEditor 연동)
+quick-rules.js       간단 골·도움 기록 검사 규칙
+quick-store.js       간단 골·도움 저장소 (match_goals, Postgres / 메모리)
 public/matches.html · matches.css · matches.js
-test/match.test.js   node --test
+test/match.test.js · test/quick.test.js   node --test
 ```
 
 `public/matches.js`·`matches.css`를 고치면 `matches.html`의 `?v=` 값을 올린다.

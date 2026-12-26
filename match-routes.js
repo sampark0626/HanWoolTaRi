@@ -9,15 +9,23 @@
 //     HLEditor(헤더 x-hl-key)    하이라이트 영상(YouTube)과 원본(Drive) 링크 붙이기: POST /api/matches/video
 //                                기록원·총무도 같은 주소로 손으로 붙일 수 있다 (열쇠 헤더가 없을 때)
 //
+//   간단 골·도움 기록  /api/match-goals   (quick-rules.js · quick-store.js)
+//     보기                날짜 하나: 그날 참석 투표한 선수, 지금 저장된 값, 최근 날짜
+//     저장(기록원·총무)   그날 골·도움 개수. 순위표(/api/match-stats)가 이 날을 간단 기록으로 센다
+//     지우기(총무·회장)   그날 간단 기록을 지우면 같은 날 자세한 경기 기록이 다시 순위표에 반영된다
+//
 //   공개 응답에는 이름(화면 라벨)과 기록만 싣는다. 연락처·연령대는 여기서 다루지 않는다.
 const crypto = require('crypto');
 const R = require('./match-rules');
+const Q = require('./quick-rules');
+const ER = require('./event-rules');
 const C = require('./public/core');
 
 module.exports = function mountMatches(app, deps) {
   const {
     store, settings, boardStore, roles = null, ROSTER, ROSTER_VIEW, LABELS, AUTH, NEED_CODE,
     codeOk, guard, tooMany, noteFail, fails, IS_PROD, HL_KEY, accounts,
+    quickStore = null, eventStore = null, numbers = null,
     login = require('./login-gate')(accounts),
   } = deps;
   const labelOf = n => LABELS[n] || n;
@@ -37,7 +45,7 @@ module.exports = function mountMatches(app, deps) {
     res.set('Cache-Control', 'no-store');
     try { await fn(req, res); }
     catch (e) {
-      if (e instanceof R.MatchError) return res.status(e.status).json({ error: e.message });
+      if (e instanceof R.MatchError || e instanceof Q.QuickError) return res.status(e.status).json({ error: e.message });
       console.error('[경기]', e);
       res.status(503).json({ error: '경기 기록을 불러오지 못했습니다. 잠시 뒤에 다시 해주세요.' });
     }
@@ -186,21 +194,26 @@ module.exports = function mountMatches(app, deps) {
     res.json({ ...(await strip(req, detail(m))), day });
   }));
 
+  const quickAll = async () => (quickStore ? quickStore.all() : []);
+
   app.get('/api/match-stats', wrap(async (req, res) => {
-    const all = await store.all();
+    const [all, quick] = await Promise.all([store.all(), quickAll()]);
     const f = filt(req.query);
-    const rows = R.playerStats(all, f).map(x => ({ ...x, label: labelOf(x.member) }));
-    res.json({ rows, matches: R.filterMatches(all, f).length, years: yearsOf(all) });
+    const rows = R.playerStats(all, f, quick).map(x => ({ ...x, label: labelOf(x.member) }));
+    // 경기에 적힌 날 수: 간단 기록이 있는 날은 자세한 경기 대신 간단 기록 하나로 센다
+    const qs = R.filterQuick(quick, f), qDates = new Set(qs.map(q => q.date));
+    const count = R.filterMatches(all, f).filter(m => !qDates.has(m.date)).length + qs.length;
+    res.json({ rows, matches: count, years: yearsOf([...all, ...quick]) });
   }));
 
   app.get('/api/match-stats/player', wrap(async (req, res) => {
     const name = String(req.query.name || '');
     if (!(await rosterSet()).has(name)) return bad(res, '명부에 없는 이름입니다.', 404);
-    const all = await store.all();
+    const [all, quick] = await Promise.all([store.all(), quickAll()]);
     const f = filt(req.query);
-    const mine = R.playerStats(all, f).find(x => x.member === name)
+    const mine = R.playerStats(all, f, quick).find(x => x.member === name)
       || { member: name, apps: 0, minutes: 0, goals: 0, assists: 0, og: 0, w: 0, d: 0, l: 0, points: 0, mainPos: null };
-    res.json({ ...mine, label: labelOf(name), games: R.playerGames(R.filterMatches(all, f), name), years: yearsOf(all) });
+    res.json({ ...mine, label: labelOf(name), games: R.playerGames(R.filterMatches(all, f), name, R.filterQuick(quick, f)), years: yearsOf([...all, ...quick]) });
   }));
 
   // ---------- 기록 (기록원·총무) ----------
@@ -349,5 +362,107 @@ module.exports = function mountMatches(app, deps) {
       const upd = await store.update(again.id, fill);
       return res.json({ ok: true, id: upd.id, created: false });
     }
+  }));
+
+  // ---------- 간단 골·도움 기록 ----------
+  // 그날 참석 투표(「참석」)한 선수만 불러오고, 투표에 없던 선수는 명부에서 추가해 적는다.
+  // 기본 날짜: 오늘 일정(자체전·경기)이 있으면 오늘, 없으면 가장 최근 지난 일정(또는 저장한 간단 기록) 날짜.
+  if (!quickStore || !eventStore) return;            // 저장소가 없으면 이 기능은 꺼진다 (나머지는 그대로)
+  const gamesOf = events => events.filter(e => e.kind !== 'event' && e.status === 'open');
+  const eventsOn = (events, date) => gamesOf(events)
+    .filter(e => e.date === date)
+    .sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')) || a.id - b.id);
+  const numOf = async () => { try { return (numbers ? await numbers() : {}) || {}; } catch (e) { return {}; } };
+
+  async function quickView(wantDate) {
+    const today = Q.todayKst();
+    const [events, replies, quickList, matchList, num, members] = await Promise.all([
+      eventStore.all().catch(() => []), eventStore.replies().catch(() => []),
+      quickStore.all(), store.all(), numOf(), membersView(),
+    ]);
+    const games = gamesOf(events);
+    const savedDates = new Set(quickList.map(q => q.date));
+    const allDates = [...new Set([...games.map(e => e.date), ...quickList.map(q => q.date)])].filter(d => d && d <= today).sort();
+    const date = Q.isDate(wantDate) ? wantDate : (allDates.includes(today) ? today : (allDates[allDates.length - 1] || today));
+
+    const ev = eventsOn(events, date)[0] || null;
+    const kind = ev && ev.kind === 'match' ? 'opponent' : 'scrimmage';
+    const info = n => ({ member: n, label: labelOf(n), number: num[n] == null ? null : num[n] });
+    const yes = ev ? [...new Set(replies.filter(r => r.id === ev.id && r.s === 'yes').map(r => r.member))] : [];
+    const yesSet = new Set(yes);
+    const savedDoc = quickList.find(q => q.date === date) || null;
+
+    // 그날 자세한 경기 기록이 골을 갖고 있으면 미리 채워 준다 (아직 간단 기록을 저장하지 않은 날만).
+    const tally = new Map();
+    let detG = 0, detA = 0;
+    for (const m of matchList) if (m.date === date) for (const e of m.events || []) {
+      if (e.scorer && !e.og) { detG++; const t = tally.get(e.scorer) || { goals: 0, assists: 0 }; t.goals++; tally.set(e.scorer, t); }
+      if (e.assist) { detA++; const t = tally.get(e.assist) || { goals: 0, assists: 0 }; t.assists++; tally.set(e.assist, t); }
+    }
+    const roster = await rosterSet();
+    const base = new Map();
+    const put = (n, goals, assists, added) => { if (roster.has(n)) base.set(n, { ...info(n), goals: goals || 0, assists: assists || 0, added: !!added }); };
+    if (savedDoc) {
+      for (const p of savedDoc.players || []) put(p.member, p.goals, p.assists, !yesSet.has(p.member));
+      for (const n of yes) if (!base.has(n)) put(n, 0, 0, false);
+    } else if (detG || detA) {
+      for (const n of yes) { const t = tally.get(n) || {}; put(n, t.goals, t.assists, false); }
+      for (const [n, t] of tally) if (!yesSet.has(n)) put(n, t.goals, t.assists, true);
+    } else {
+      for (const n of yes) put(n, 0, 0, false);
+    }
+    const players = [...base.values()].sort(Q.byNumber);
+
+    // 최근 날짜 고르기: 지난 일정·저장한 날을 날짜 순으로
+    const yesOfEv = new Map();
+    for (const r of replies) if (r.s === 'yes') {
+      if (!yesOfEv.has(r.id)) yesOfEv.set(r.id, new Set());
+      yesOfEv.get(r.id).add(r.member);
+    }
+    const titleByDate = new Map();
+    for (const e of games) if (!titleByDate.has(e.date)) titleByDate.set(e.date, ER.titleOf(e));
+    const dates = [...new Set([...games.map(e => e.date), ...quickList.map(q => q.date)])]
+      .filter(d => d && d <= today).sort().reverse().slice(0, 14).map(d => {
+        const e0 = eventsOn(events, d)[0];
+        return { date: d, title: titleByDate.get(d) || '기록', yes: e0 ? (yesOfEv.get(e0.id) || new Set()).size : 0, saved: savedDates.has(d) };
+      });
+
+    return {
+      date, today, kind,
+      event: ev ? { id: ev.id, title: ER.titleOf(ev), time: ev.time || '', place: ev.place || '', kind: ev.kind } : null,
+      attendees: yes.map(info).sort(Q.byNumber),
+      players,
+      members: members.map(x => info(x.v)).sort(Q.byNumber),
+      saved: savedDoc ? { at: savedDoc.at || null, by: savedDoc.by || null, byLabel: savedDoc.by ? labelOf(savedDoc.by) : '총무' } : null,
+      detailed: (detG || detA) ? { goals: detG, assists: detA } : null,
+      dates,
+    };
+  }
+
+  app.get('/api/match-goals', wrap(async (req, res) => {
+    res.json(await quickView(String(req.query.date || '') || null));
+  }));
+
+  app.post('/api/match-goals', wrap(async (req, res) => {
+    const a = await recAuth(req, res);
+    if (!a) return;
+    const body = req.body || {};
+    const doc = Q.cleanDoc(body, await rosterSet());
+    const ev = eventsOn(await eventStore.all().catch(() => []), doc.date)[0] || null;
+    const kind = ev && ev.kind === 'match' ? 'opponent' : (body.kind === 'opponent' ? 'opponent' : 'scrimmage');
+    await quickStore.save(doc.date, {
+      date: doc.date, kind, players: doc.players,
+      by: a.name || null, at: new Date().toISOString(),
+    });
+    res.json({ ok: true, ...(await quickView(doc.date)) });
+  }));
+
+  // 그날 간단 기록 지우기 — 총무 열쇠(또는 회장). 지우면 같은 날 자세한 경기 기록이 다시 순위표에 반영된다.
+  app.post('/api/match-goals/clear', wrap(async (req, res) => {
+    if (!guard(req, res)) return;
+    const date = String((req.body || {}).date || '');
+    if (!Q.isDate(date)) return bad(res, '날짜를 YYYY-MM-DD로 적어 주세요.');
+    await quickStore.del(date);
+    res.json({ ok: true, ...(await quickView(date)) });
   }));
 };
