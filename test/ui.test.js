@@ -62,6 +62,7 @@ async function boot(t) {
       },
     });
     dom.window.eval(fs.readFileSync(path.join(PUB, 'core.js'), 'utf8'));
+    dom.window.eval(fs.readFileSync(path.join(PUB, 'frames.js'), 'utf8'));
     dom.window.eval(fs.readFileSync(path.join(PUB, 'matches.js'), 'utf8'));
     t.after(() => { try { dom.window.close(); } catch (e) { /* 이미 닫힘 */ } });
     return dom;
@@ -264,8 +265,11 @@ test('시나리오 3: 모바일(360px) 규칙·빈 저장·두 번 누르기·�
   assert.match(css, /@media \(max-width: 360px\)/);
   assert.ok(!/[^.\w]confirm\(\s*['"`]/.test(js), '브라우저 confirm() 을 쓰지 않는다');
   assert.ok(!/\balert\(/.test(js), '브라우저 alert() 을 쓰지 않는다');
-  assert.match(html, /matches\.js\?v=9/);
-  assert.match(html, /matches\.css\?v=4/);
+  assert.match(html, /matches\.js\?v=10/);
+  assert.match(html, /matches\.css\?v=5/);
+  assert.match(html, /frames\.js\?v=11/);
+  // 메인과 같은 하단 탭(여엿 칸) — 지금 있는 경기기록이 활성이고 나머지는 메인의 갈래로 가는 링크다
+  assert.match(html, /<nav id="frTabs" class="frtabs" aria-label="메뉴"><\/nav>/);
 
   const { call, open } = await boot(t);
   const rec = { name: '가', code: '' };
