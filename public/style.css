@@ -1317,6 +1317,10 @@ body.acct { background: var(--hw-gray-0); }
 .frbody a { color: var(--hw-blue); }
 .frpimg { display: block; padding: 2px 16px 14px; }
 .frpimg img { display: block; width: 100%; max-width: 640px; height: auto; border-radius: 8px; border: 1px solid var(--hw-gray-1); }
+.frfiles { list-style: none; margin: 0; padding: 0 16px 12px; display: grid; gap: 8px; }
+.frfiles a { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding: 13px 14px; border: 1px solid var(--hw-gray-1); border-radius: 8px; color: inherit; text-decoration: none; }
+.frfiles b { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.frfiles span { font-size: 14.5px; color: var(--hw-blue); }
 .frpost .evacts { margin: 0; padding: 0 16px 14px; }
 .evform .frcheck { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .evform .frcheck input { width: 22px; height: 22px; margin: 0; }
@@ -1651,7 +1655,7 @@ button.fp:focus-visible, .lklist li button:focus-visible { outline: 3px solid va
 #admin .kitlist { margin-top: 16px; display: grid; gap: 10px; } #admin .kitlist .kitrow { margin: 0; }
 #admin .frposts { margin-top: 16px; gap: 14px; }
 #admin .frphead { padding: 18px 20px; } #admin .frphead > b { margin-top: 10px; }
-#admin .frbody { padding: 0 20px 20px; } #admin .frpimg { padding: 0 20px 16px; } #admin .frpost .evacts { padding: 0 20px 20px; gap: 10px; }
+#admin .frbody { padding: 0 20px 20px; } #admin .frpimg { padding: 0 20px 16px; } #admin .frfiles { padding: 0 20px 14px; } #admin .frpost .evacts { padding: 0 20px 20px; gap: 10px; }
 #admin .mgbar { gap: 14px; } #admin .mgtable, #admin .adrows { margin-top: 16px; }
 #admin .adseg, #admin .adprog { margin-top: 18px; } #admin .mgchips { gap: 10px 8px; }
 #admin .primary { padding: 15px; font-size: 17px; }

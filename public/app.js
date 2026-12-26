@@ -1033,13 +1033,41 @@
       throw new Error('사진이 너무 큽니다. 다른 사진으로 해주세요.');
     } finally { URL.revokeObjectURL(url); }
   }
+  const FILE_MAX = 3 * 1024 * 1024, FILES_MAX = 3;
+  const readFile = file => new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(',')[1] || '');
+    r.onerror = () => no(new Error('파일을 읽지 못했습니다. 다시 골라주세요.'));
+    r.readAsDataURL(file);
+  });
   async function savePost(f) {
     const ok = await sendForm(f, async v => {
+      // 글을 저장하기 전에 먼저 본다. 글만 올라가고 파일이 빠지는 일을 줄인다.
+      const add = [...f.elements.files.files], del = [...f.querySelectorAll('[name=delfile]:checked')].map(x => +x.value);
+      const had = ((POSTS.posts.find(p => p.id === +f.dataset.id) || {}).files || []).length;
+      if (had - del.length + add.length > FILES_MAX) throw new Error(`파일은 ${FILES_MAX}개까지 붙일 수 있습니다.`);
+      const over = add.find(x => x.size > FILE_MAX);
+      if (over) throw new Error(`「${over.name}」 파일이 너무 큽니다. 3MB까지 붙일 수 있습니다.`);
+      delete v.files; delete v.delfile;
       if (v.photo && v.photo.size) v.image = await shrinkPhoto(v.photo);
       else if (v.noimg) v.image = '';
       delete v.photo; delete v.noimg;
       const j = await postJson('/api/posts/save' + keyQ(), { ...v, id: +f.dataset.id || undefined, ...whoBody() });
       openPost = j.id;
+      // 여기부터 실패하면 글은 이미 있다. 다시 눌렀을 때 같은 글이 또 생기지 않게 번호를 적어 둔다.
+      f.dataset.id = j.id;
+      try {
+        for (const fid of del) {
+          await postJson('/api/posts/file/del' + keyQ(), { id: j.id, fid, ...whoBody() });
+          f.querySelector(`[name=delfile][value="${fid}"]`).closest('label').remove();
+        }
+        for (const [i, x] of add.entries()) {
+          await postJson('/api/posts/file/add' + keyQ(), { id: j.id, name: x.name, data: await readFile(x), ...whoBody() });
+          const rest = new DataTransfer();
+          add.slice(i + 1).forEach(y => rest.items.add(y));
+          f.elements.files.files = rest.files;
+        }
+      } catch (e) { await loadPosts(); throw new Error('글은 저장했지만 파일을 다 붙이지 못했습니다. ' + e.message); }
       await loadPosts();
     });
     if (ok) { postEdit = 0; redrawPosts(); }

@@ -118,11 +118,13 @@
           <span class="frpmeta"><em class="k-${p.kind}">${esc(P.kinds[p.kind])}</em>${p.pin ? '<em class="k-pin">고정</em>' : ''}<time>${esc(p.author)} · ${day(p.at)}${p.edited ? ' · 고침' : ''}</time></span>
           <b>${esc(p.title)}</b></button>
         ${on && p.img ? `<a class="frpimg" href="/api/posts/${p.id}/image?v=${p.img}" target="_blank" rel="noopener"><img src="/api/posts/${p.id}/image?v=${p.img}" alt="${esc(p.title)} 사진. 누르면 크게 봅니다"></a>` : ''}
-        ${on ? `<div class="frbody">${p.body ? link(esc(p.body)) : p.img ? '' : '<span class="frhelp">내용이 없는 글입니다.</span>'}</div>
+        ${on && (p.files || []).length ? `<ul class="frfiles">${p.files.map(f => `<li><a href="/api/posts/${p.id}/file/${f.id}" download="${esc(f.name)}"><b>${esc(f.name)}</b><span>${size(f.size)} · 내려받기</span></a></li>`).join('')}</ul>` : ''}
+        ${on ? `<div class="frbody">${p.body ? link(esc(p.body)) : p.img || (p.files || []).length ? '' : '<span class="frhelp">내용이 없는 글입니다.</span>'}</div>
           ${admin || (p.mine && P.canWrite) ? `<div class="evacts"><button type="button" data-pact="edit" data-id="${p.id}">고치기</button><button type="button" data-pact="del" data-id="${p.id}">지우기</button></div>` : ''}` : ''}
       </article>`;
     }).join('')}</div>`;
   }
+  const size = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB');
   // 이스케이프한 글에서 http 주소만 눌리게 한다
   const link = s => s.replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
   function postForm(P, p) {
@@ -133,6 +135,8 @@
       <label>내용<textarea name="body" rows="8" maxlength="3000">${esc(v.body)}</textarea></label>
       <label>사진 <small>${v.img ? '새로 고르면 지금 사진이 바뀝니다' : '한 장까지 붙일 수 있습니다'}</small><input type="file" name="photo" accept="image/*"></label>
       ${v.img ? '<label class="frcheck"><input type="checkbox" name="noimg"> 지금 사진 빼기</label>' : ''}
+      <label>첨부 파일 <small>PDF·워드·엑셀·한글 등 3개까지, 하나에 3MB까지</small><input type="file" name="files" multiple accept=".pdf,.docx,.xlsx,.pptx,.hwp,.hwpx,.jpg,.jpeg,.png"></label>
+      ${(v.files || []).map(f => `<label class="frcheck"><input type="checkbox" name="delfile" value="${f.id}"> 「${esc(f.name)}」 빼기</label>`).join('')}
       <label class="frcheck"><input type="checkbox" name="pin"${v.pin ? ' checked' : ''}> 맨 위에 고정</label>
       <p class="err" role="alert" hidden></p>
       <button class="primary" type="submit">${p ? '고친 내용 저장' : '올리기'}</button>

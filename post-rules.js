@@ -35,6 +35,25 @@ function cleanImage(v) {
   return m[1];
 }
 
+// 첨부 파일. 글마다 셋까지, 하나에 3MB. 이름의 확장자와 파일 첫머리가 맞는 문서·사진만 받는다.
+const FILE_MAX = 3 * 1024 * 1024, FILES_MAX = 3;
+const FILE_HEAD = { pdf: ['25504446'], docx: ['504b0304'], xlsx: ['504b0304'], pptx: ['504b0304'], hwpx: ['504b0304'], hwp: ['d0cf11e0'], jpg: ['ffd8ff'], jpeg: ['ffd8ff'], png: ['89504e47'] };
+function cleanFile(b) {
+  // 경로와 제어 문자는 이름에서 뺀다. 내려받는 사람의 화면에 그대로 뜬다.
+  const name = String(b.name == null ? '' : b.name).normalize('NFC').replace(/^.*[\\/]/, '')
+    .replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069"<>|:*?]/g, '').trim();
+  const ext = (/\.([a-z]+)$/i.exec(name) || [])[1];
+  const heads = ext && Object.prototype.hasOwnProperty.call(FILE_HEAD, ext.toLowerCase()) ? FILE_HEAD[ext.toLowerCase()] : null;
+  if (!heads) fail('PDF·워드·엑셀·파워포인트·한글 파일과 사진만 붙일 수 있습니다.');
+  if (name.length > 100) fail('파일 이름이 너무 깁니다. 100자 안으로 줄여주세요.');
+  const data = String(b.data || '');
+  if (data.length > Math.ceil(FILE_MAX / 3) * 4) fail('파일이 너무 큽니다. 3MB까지 붙일 수 있습니다.');
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) fail('파일을 읽지 못했습니다. 다시 골라주세요.');
+  const buf = Buffer.from(data, 'base64');
+  if (!heads.some(h => buf.toString('hex', 0, 8).startsWith(h))) fail('파일 내용이 이름과 다릅니다. 다른 파일로 해주세요.');
+  return { name, size: buf.length, data };
+}
+
 // 고정한 글이 먼저, 그다음 최근 글.
 const order = list => list.slice().sort((a, b) => (b.pin - a.pin) || b.at.localeCompare(a.at) || b.id - a.id);
 
@@ -54,4 +73,4 @@ function cleanRules(v) {
   return out;
 }
 
-module.exports = { KINDS, TITLE_MAX, BODY_MAX, PostError, cleanPost, cleanImage, IMAGE_MAX, cleanRules, order, RULES_DEFAULT };
+module.exports = { KINDS, TITLE_MAX, BODY_MAX, PostError, cleanPost, cleanImage, IMAGE_MAX, cleanFile, FILE_MAX, FILES_MAX, cleanRules, order, RULES_DEFAULT };

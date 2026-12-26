@@ -23,7 +23,9 @@ const app = express();
 app.disable('x-powered-by');
 app.use(SEC.headers({ prod: IS_PROD }));
 app.use('/api', SEC.sameOrigin);
-app.use(express.json({ limit: '256kb' }));
+// 게시판 첨부 파일만 크기가 커서, 회원인지 확인한 뒤 post-routes 가 따로 읽는다.
+const smallJson = express.json({ limit: '256kb' });
+app.use((req, res, next) => (/^\/api\/posts\/file\/add\/?$/i.test(req.path) ? next() : smallJson(req, res, next)));
 require('./bundle').mount(app, path.join(__dirname, 'public'), { prod: IS_PROD });
 app.use(express.static(path.join(__dirname, 'public'),
   { maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0,

@@ -95,6 +95,33 @@ test('게시판 사진: 붙이고, 고쳐도 남고, 빼거나 글을 지우면 
   assert.equal(await img(id), 404);
 });
 
+test('게시판 파일: 본인 글에만 붙이고, 고쳐도 남고, 떼거나 글을 지우면 사라진다', async t => {
+  const call = await serve(t), who = n => ({ who: { name: n, code: '1234' } }), pdf = Buffer.from('%PDF-1.7 시험').toString('base64');
+  await call('/roles?key=K', { roles: { officer: ['김철수', '이영희'] } });
+  const { id } = (await call('/posts/save', { title: '결산', ...who('김철수') })).body;
+  const add = (name, data, n = '김철수') => call('/posts/file/add', { id, name, data, ...who(n) });
+  const files = async () => (await call('/posts')).body.posts[0].files;
+  const got = async fid => { try { return (await call(`/posts/${id}/file/${fid}`)).status; } catch (e) { return 'file'; } };
+  assert.equal((await add('a.pdf', pdf, '이영희')).status, 403);
+  assert.equal((await add('a.pdf', pdf, '박민수')).status, 403);
+  for (const [n, d] of [['a.html', pdf], ['a.svg', pdf], ['a.pdf', Buffer.from('<script>').toString('base64')], ['a.pdf', 'x"y'], ['a.pdf', ''], ['a', pdf], ['a.constructor', pdf]])
+    assert.equal((await add(n, d)).status, 400, n);
+  const one = (await add('../폴더/결산 "보고".pdf', pdf)).body.id;
+  assert.deepEqual((await files()).map(f => [f.name, f.size]), [['결산 보고.pdf', Buffer.from(pdf, 'base64').length]]);
+  assert.equal(await got(one), 'file');
+  await call('/posts/save', { id, title: '결산 고침', ...who('김철수') });
+  assert.equal((await files()).length, 1);
+  await add('b.pdf', pdf); await add('c.pdf', pdf);
+  assert.equal((await add('d.pdf', pdf)).status, 400);
+  assert.equal((await call('/posts/file/del', { id, fid: one, ...who('이영희') })).status, 403);
+  assert.equal((await call('/posts/file/del', { id, fid: one, ...who('김철수') })).status, 200);
+  assert.deepEqual([await got(one), (await files()).length], [404, 2]);
+  const two = (await files())[0].id;
+  await call('/posts/delete', { id, ...who('김철수') });
+  assert.equal(await got(two), 404);
+  assert.throws(() => require('../post-rules').cleanFile({ name: 'a.pdf', data: 'A'.repeat(4194308) }), /너무 큽니다/);
+});
+
 test('회비 안내: 기본 글이 있고 총무가 고치면 바뀐다', async t => {
   const call = await serve(t);
   assert.match((await call('/posts')).body.rules.lines[0], /36만원/);
