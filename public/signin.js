@@ -23,6 +23,37 @@
     return j;
   }
 
+  // 전화번호 칸: 숫자만 남겨 010-1234-5678 꼴로 보여 준다. 지우거나 붙여넣어도 자연스럽게.
+  // +82 10-… 로 붙여넣은 것도 0으로 시작하는 국내 번호로 맞춘다.
+  function formatPhone(raw) {
+    let d = String(raw == null ? '' : raw).replace(/\D/g, '');
+    if (/^82(?=10)/.test(d)) d = '0' + d.slice(2);
+    d = d.slice(0, 11);
+    return d.length <= 3 ? d
+      : d.length <= 7 ? `${d.slice(0, 3)}-${d.slice(3)}`
+        : `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
+  }
+  // 입력 칸에 붙인다. 하이픈을 지우거나 글자 사이에 넣어도 숫자 차례대로 제자리를 찾아 준다.
+  function phoneInput(input) {
+    if (!input) return input;
+    const fit = () => {
+      const v = input.value, next = formatPhone(v);
+      if (next === v) return;
+      const pos = input.selectionStart;
+      input.value = next;
+      if (typeof pos !== 'number') return;
+      if (pos >= v.length) { try { input.setSelectionRange(next.length, next.length); } catch (e) { /* 무시 */ } return; }
+      const n = v.slice(0, pos).replace(/\D/g, '').length;      // 커서 앞에 있던 숫자 수
+      let i = 0, c = 0;
+      while (i < next.length && c < n) { if (/\d/.test(next[i])) c++; i++; }
+      try { input.setSelectionRange(i, i); } catch (e) { /* 무시 */ }
+    };
+    input.addEventListener('input', fit);
+    input.addEventListener('change', fit);     // 자동완성·붙여넣기 뒤
+    fit();
+    return input;
+  }
+
   let script = null;                       // 구글 스크립트는 한 번만 부른다
   const loadGoogle = () => script || (script = new Promise((ok, no) => {
     if (window.google && window.google.accounts) return ok();
@@ -36,14 +67,27 @@
   function mount(box, o) {
     const me = o.me;
     const err = m => { const p = box.querySelector('.sgerr'); if (p) { p.textContent = m; p.hidden = !m; } };
-    const paint = html => { box.innerHTML = `<div class="sgbox${me ? '' : ' sgin'}">${html}<p class="sgerr" role="alert" hidden></p></div>`; };
+    const paint = html => { box.innerHTML = `<div class="sgbox${me ? '' : ' sgin'}">${html}<p class="sgload" role="status" aria-live="polite" hidden></p><p class="sgerr" role="alert" hidden></p></div>`; };
+    // 구글 팝업이 닫힌 뒤 서버가 확인을 마칠 때까지(잠긴 서버가 깨어나는 동안 몇 초 걸린다)
+    // 진행 중임을 보여 주고, 그 사이에는 버튼을 다시 누르지 못하게 한다.
+    let busy = false;
+    const wait = on => {
+      const b = box.querySelector('.sgbox'); if (!b) return;
+      b.classList.toggle('busy', on);
+      box.querySelectorAll('button[data-sg]').forEach(x => { x.disabled = on; });
+      const p = box.querySelector('.sgload'); if (p) { p.textContent = on ? '로그인 확인 중…' : ''; p.hidden = !on; }
+    };
 
     async function google(resp) {
+      if (busy) return;                      // 확인하는 동안 또 누른 것은 무시
+      if (!resp || !resp.credential) { err('구글 로그인 정보를 받지 못했습니다. 다시 눌러주세요.'); return; }
       err('');
+      busy = true; wait(true);
       try {
         const r = await post('/api/auth/google', { credential: resp.credential });
+        busy = false; wait(false);
         o.onMe({ ...r.me, suggest: r.suggest || '' });
-      } catch (e) { err(e.message); }
+      } catch (e) { busy = false; wait(false); err(e.message); }
     }
 
     if (!me) {
@@ -107,6 +151,7 @@
       <div class="sgwho" hidden></div>
       ${me.status === 'rejected' ? '<p class="sghelp">지난 신청은 승인되지 않았습니다. 이름을 확인하고 다시 신청해 주세요.</p>' : ''}`);
     const f = box.querySelector('form'), btn = f.querySelector('button');
+    phoneInput(f.elements.phone);
     const send = async member => {
       const name = f.elements.name.value.trim();
       if (!name) { err('이름을 적어주세요.'); f.elements.name.focus(); return; }
@@ -148,6 +193,7 @@
       <button type="submit" class="primary">번호 확인</button></form>
       <p class="sgerr" role="alert" hidden></p></div>`;
     const f = box.querySelector('form'), p = box.querySelector('.sgerr'), btn = f.querySelector('button');
+    phoneInput(f.elements.phone);
     f.onsubmit = async e => {
       e.preventDefault(); btn.disabled = true; p.hidden = true;
       try {
@@ -159,7 +205,7 @@
     };
   }
 
-  const api = { mount, mountPhone, result, inApp, outUrl };
+  const api = { mount, mountPhone, result, inApp, outUrl, formatPhone, phoneInput };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.SignIn = api;
 })();

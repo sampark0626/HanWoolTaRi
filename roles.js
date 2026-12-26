@@ -72,16 +72,21 @@ function create({ settings, accounts, env = '' }) {
     if (fromEnv) return fromEnv;
     return clean({ officer: parse(await settings.get('post_staff')) });
   }
-  // 로그인한 분의 이름과 직책. caps 는 번호까지 확인됐을 때만 찬다.
+  // 이름과 번호 확인 여부로 직책을 읽는다. caps 는 번호까지 확인됐을 때만 찬다.
+  // 구글 로그인 응답처럼 쿠키가 아직 없는 자리(account-routes 의 /api/auth/google)에서도 이것으로 바로 알려준다.
+  async function of(name, phoneOk) {
+    if (!name) return { name: null, kinds: [], caps: [] };
+    const doc = await load();
+    return { name, kinds: kindsOf(doc, name).map(k => k.name), caps: phoneOk ? capsOf(doc, name) : [] };
+  }
+  // 로그인한 분의 이름과 직책
   async function who(req) {
     const a = acc();
     const p = a && a.enabled ? await a.principal(req) : null;
-    if (!p) return { name: null, kinds: [], caps: [] };
-    const doc = await load();
-    return { name: p.name, kinds: kindsOf(doc, p.name).map(k => k.name), caps: p.phoneOk ? capsOf(doc, p.name) : [] };
+    return p ? of(p.name, p.phoneOk) : of(null, false);
   }
   return {
-    KINDS, load, who,
+    KINDS, load, who, of,
     save: doc => settings.set('roles', JSON.stringify(doc)),
     async can(req, cap) { return (await who(req)).caps.includes(cap); },
     // 게시판이 쓰는 임원 전체 (구글 로그인이 꺼져 있을 때도 쓴다)

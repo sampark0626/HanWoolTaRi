@@ -117,6 +117,29 @@ test('카톡·다른 앱 안 브라우저를 알아본다', () => {
   assert.equal(S.outUrl('https://a.b/?x=1&y=2'), 'kakaotalk://web/openExternal?url=https%3A%2F%2Fa.b%2F%3Fx%3D1%26y%3D2');
 });
 
+test('전화번호 칸: 숫자만 남기고 010-1234-5678 꼴로 맞춘다', () => {
+  const S = require('../public/signin');
+  assert.equal(S.formatPhone('01012345678'), '010-1234-5678');
+  assert.equal(S.formatPhone('010'), '010');
+  assert.equal(S.formatPhone('0101234'), '010-1234');
+  assert.equal(S.formatPhone('01012345'), '010-1234-5');
+  assert.equal(S.formatPhone('010-1234-5678'), '010-1234-5678');
+  assert.equal(S.formatPhone('+82 10-1234-5678'), '010-1234-5678');
+  assert.equal(S.formatPhone('01012345678999'), '010-1234-5678');
+  assert.equal(S.formatPhone(''), '');
+  // 지우기·붙여넣기: 하이픈이 다시 맞춰지고 커서는 숫자 자리를 지킨다
+  const el = { value: '', selectionStart: 0, on: {}, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; },
+    addEventListener(t, f) { this.on[t] = f; } };
+  S.phoneInput(el);
+  el.value = '0101234'; el.selectionStart = 7; el.on.input();
+  assert.deepEqual([el.value, el.selectionStart], ['010-1234', 8]);
+  el.value = '010-1234-'; el.selectionStart = 9; el.on.input();            // 마지막 숫자를 지워 하이픈만 남았을 때
+  assert.deepEqual([el.value, el.selectionStart], ['010-1234', 8]);
+  el.value = '010-1234-5678'.replace('4', ''); el.selectionStart = 6; el.on.input();   // 가운데 숫자를 지웠을 때
+  assert.equal(el.value, '010-1235-678');
+  assert.equal(el.selectionStart, 6);
+});
+
 test('API: 구글 이름은 채워 주기만 하고 저장하거나 승인에 쓰지 않는다', async t => {
   const { srv, client } = await serve();
   t.after(() => srv.close());

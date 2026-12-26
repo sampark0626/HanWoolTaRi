@@ -322,3 +322,10 @@ test('하이라이트 목록 파일: 날짜·주소가 맞고 겹치지 않는�
   assert.equal(new Set(list.map(x => x.yt)).size, list.length);
   assert.equal(new Set(list.map(x => x.date + x.part)).size, list.length);
 });
+
+test('하단 탭 빨간 점: 할 일이 있는 탭에만 붙는다', () => {
+  const dots = html => html.split('</button>').map(b => [(b.match(/data-tab="([^"]*)"/) || [])[1], b.includes('할 일 있음')]);
+  assert.deepEqual(dots(F.tabs('me', new Set())).filter(x => x[1]), []);
+  assert.deepEqual(dots(F.tabs('me', new Set(['', 'event']))).filter(x => x[1]).map(x => x[0]), ['', 'event']);
+  assert.deepEqual(dots(F.tabs('', new Set(['me']))).filter(x => x[1]).map(x => x[0]), ['me']);
+});

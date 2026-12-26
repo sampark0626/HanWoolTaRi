@@ -34,6 +34,11 @@
   function render() {
     const v = $('view'), me = S.me;
     showErr('');
+    // 푸터의 「경기 기록」은 로그인·승인을 마친 사람에게만 보인다.
+    // 로그아웃 상태에서 누르면 matches.html 이 다시 이 화면으로 되돌려 보내 제자리걸음이 된다.
+    // (켜졌을 때는 푸터 링크가 그 역할을 하므로 카드 안에는 같은 링크를 두지 않는다.)
+    const ok = !!(me && me.status === 'approved');
+    $('afootMatches').hidden = $('afootDot').hidden = !ok;
     if (!S.cfg.enabled) {
       v.innerHTML = '<div class="b-card"><h2>구글 로그인 준비 중</h2><p>총무가 설정을 마치면 열립니다.</p></div>';
       return;
@@ -49,7 +54,6 @@
         ${me.phoneOk ? '' : '<div id="phSlot"></div>'}
         ${NEXT ? `<a class="primary linkbtn" href="${esc(NEXT)}">돌아가기</a>` : '<a class="primary linkbtn" href="/#enter">입장하기</a>'}
         <a class="ghost linkbtn" href="/matches.html#p/${encodeURIComponent(memberKey)}">내 기록 보기</a>
-        <a class="ghost linkbtn" style="margin-top:8px" href="/matches.html">경기 기록</a>
         ${me.admin ? '<a class="ghost linkbtn" style="margin-top:8px" href="/#manage">관리 화면</a>' : ''}
         <button type="button" class="ghost" id="logout">로그아웃</button></div>`;
       $('logout').onclick = logout;
