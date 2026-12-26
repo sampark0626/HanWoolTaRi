@@ -139,3 +139,54 @@
 .m-goal button:focus-visible, .m-names button:focus-visible, .m-games a:focus-visible { outline: 3px solid var(--hw-blue, #1f4fd8); outline-offset: 2px; }
 .m-ev .act { min-height: 44px; font-size: 15px; } .m-pl .ic { white-space: nowrap; }
 .m-start .b-link { color: #475467; font-size: 15px; padding: 0; } .m-start .m-help { white-space: nowrap; }
+
+/* 간단 골·도움 기록 (2026-12-26) */
+.qk-top h2 { font-size: 20px; margin: 0 0 2px; }
+.qk-datebar { margin-top: 10px; }
+.qk-datebar label { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: #374151; }
+.qk-datebar input { font: inherit; font-size: 16px; padding: 9px 10px; border: 2px solid var(--line); border-radius: 12px; background: #fff; min-height: 44px; }
+.qk-chips { margin-top: 10px; }
+.qk-chips .qk-chip { min-height: 44px; padding: 8px 14px; }
+.qk-chip i { font-style: normal; font-size: 10px; font-weight: 900; color: var(--mf); margin-left: 4px; }
+.qk-chip.on i { color: #ffd23f; }
+.qk-when { margin-top: 10px !important; font-size: 14px; font-weight: 700; color: #374151 !important; }
+.qk-gate { border-color: #f0d48a; background: #fffbeb; }
+.qk-gate .ghost { width: 100%; margin-top: 8px; min-height: 48px; }
+.qk-list { padding: 4px 14px 14px; }
+.qk-row { padding: 10px 0; border-top: 1px solid var(--line); }
+.qk-row:first-child { border-top: 0; }
+.qk-who { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 16px; }
+.qk-num { display: inline-grid; place-items: center; min-width: 32px; height: 26px; padding: 0 6px; border-radius: 8px; background: #eef2f6; color: #374151; font-size: 13px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.qk-nm { flex: 1; font-weight: 900; }
+.qk-tag { font-style: normal; font-size: 11px; font-weight: 900; color: #9a3412; background: #fff1e6; padding: 2px 7px; border-radius: 999px; }
+.qk-x { width: 36px; height: 36px; font-size: 20px; color: #c2410c; flex: none; }
+.qk-ctrs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.qk-ctr { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 12px; background: #f8fafc; min-width: 0; }
+.qk-lb { font-size: 13px; font-weight: 900; color: #475467; margin-right: auto; padding-left: 2px; white-space: nowrap; }
+.qk-b { width: 40px; height: 44px; flex: none; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); font-size: 22px; font-weight: 900; line-height: 1; }
+.qk-b.plus { background: var(--ink); border-color: var(--ink); color: #fff; }
+.qk-b:disabled { opacity: .3; }
+.qk-b.plus:active:not(:disabled) { transform: scale(.94); }
+.qk-val { min-width: 24px; text-align: center; font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.qk-add { width: 100%; margin-top: 12px; min-height: 48px; font-size: 15px; }
+.qk-none { padding: 12px 0 4px; }
+.qk-note { margin: 8px 2px 0; font-size: 13px; }
+.qk-save { margin-top: 12px; }
+.qk-save .primary { width: 100%; padding: 16px; font-size: 18px; }
+.qk-state { font-size: 13px; color: var(--mute); text-align: center; margin-bottom: 8px; }
+.qk-clear { display: block; margin: 10px auto 0; font-size: 13px; color: var(--mute); text-decoration: underline; padding: 8px; }
+#pickBox { outline: none; }
+#pickBox input[type="search"] { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; margin-top: 10px; border: 2px solid var(--line); border-radius: 12px; background: #fff; }
+#pickBox #pickClose { display: block; margin: 14px auto 0; font-size: 15px; color: var(--mute); padding: 8px; }
+.qk-pick button { white-space: normal; line-height: 1.25; }
+.qk-pick button small { display: block; font-weight: 700; color: var(--mute); font-size: 12px; }
+@media (max-width: 380px) {
+  .qk-ctr { gap: 3px; padding: 4px 5px; }
+  .qk-lb { font-size: 12px; }
+  .qk-b { width: 36px; height: 42px; font-size: 20px; }
+  .qk-val { min-width: 20px; font-size: 20px; }
+}
+@media (max-width: 350px) {
+  .qk-lb { display: none; }
+  .qk-ctr { justify-content: space-between; }
+}

@@ -552,10 +552,14 @@ try {
 
 // ---------- 경기 기록 (/matches.html) ----------
 // 경기마다 라인업·골·도움을 적고, 모아서 출전시간·개인 기록을 본다. HLEditor가 하이라이트 링크를 붙인다.
+// 간단 골·도움 기록(/api/match-goals)은 그날 참석 투표한 선수만 불러와 골·도움 개수만 적는다.
 // 따로 돈다. 여기서 시작에 실패해도 투표·보드·등번호는 그대로 돈다.
+const eventStore = require('./event-store')(pgPool);
 try {
   require('./match-routes')(app, {
     store: require('./match-store')(pgPool),
+    quickStore: require('./quick-store')(pgPool),
+    eventStore, numbers: numbersNow,
     settings: { get: k => store.get(k), set: (k, v) => store.set(k, v) },
     boardStore,
     ROSTER, ROSTER_VIEW, LABELS, AUTH, NEED_CODE,
@@ -572,7 +576,7 @@ try {
 // 따로 돈다. 여기서 시작에 실패해도 투표·보드·등번호·경기 기록은 그대로 돈다.
 try {
   require('./event-routes')(app, {
-    store: require('./event-store')(pgPool), numbers: numbersNow,
+    store: eventStore, numbers: numbersNow,
     settings: { get: k => store.get(k), set: (k, v) => store.set(k, v) },
     ROSTER, ROSTER_VIEW, LABELS, DORMANT, AUTH, NEED_CODE,
     codeOk, guard, tooMany, noteFail, fails, login, accounts,
