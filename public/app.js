@@ -586,8 +586,8 @@
       ${body || ''}${action ? `<div class="act">${action}</div>` : ''}</section>`;
   }
 
-  // ---------- 다섯 화면 (총무 요청 2026-12-24) ----------
-  // 들어오면 메인. 아래 탭으로 내정보 · 팀정보 · 하이라이트 · 이벤트를 오간다.
+  // ---------- 여섯 화면 (총무 요청 2026-12-24) ----------
+  // 들어오면 메인. 아래 탭으로 내정보 · 팀정보 · 경기기록 · 하이라이트 · 이벤트를 오간다.
   let hubSec = '';                        // '' = 메인 | me | team | video | event
   let CLIPS = [], vidWeeks = 6;            // 경기 기록에 붙기 전의 영상 · 하이라이트에 보이는 주 수
   let MATCHES = null, MYSTATS = null;     // 하이라이트·내 기록 (한 번 받아 둔다)
@@ -749,6 +749,9 @@
   function showHome() {
     const m = CFG.roster.find(x => x.v === voter);
     $('hmWho').textContent = `${m ? m.label : voter} 님`;
+    // 경기 기록 화면의 하단 탭처럼 /#video · /#me 로 들어오면 그 갈래를 바로 연다
+    const h = decodeURIComponent(location.hash.replace(/^#/, ''));
+    if (SECS[h]) hubSec = h;
     $('asBanner').hidden = !VIEW_AS;
     $('asText').textContent = `관리자 보기 · ${m ? m.label : voter} 님의 페이지`;
     $('hmLead').textContent = VIEW_AS ? '이 회원이 보는 화면 그대로입니다.' : '';
@@ -1934,7 +1937,7 @@
     if (p) { openPost = +p.dataset.post; openSec('event'); const el = $('post' + openPost); if (el) el.scrollIntoView({ block: 'center' }); return; }
     const t = e.target.closest('[data-tab]'); if (t) openSec(t.dataset.tab);
   });
-  $('frTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) openSec(b.dataset.tab); });
+  $('frTabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) openSec(b.dataset.tab); });
   $('adCal').addEventListener('click', e => {
     const b = e.target.closest('button[data-act]'); if (b) adEvent(b);
   });

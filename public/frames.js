@@ -1,4 +1,4 @@
-// 다섯 화면(메인 · 내정보 · 팀정보 · 하이라이트 · 이벤트)의 조각. HTML 문자열만 만든다.
+// 여섯 화면(메인 · 내정보 · 팀정보 · 경기기록 · 하이라이트 · 이벤트)의 조각. HTML 문자열만 만든다.
 // 서버에 보내고 다시 그리는 일은 app.js 가 한다. 클래스는 전부 fr 로 시작한다.
 (() => {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
@@ -11,16 +11,39 @@
   const card = (title, body, side = '') =>
     `<section class="frcard"><header><h3>${title}</h3>${side}</header>${body}</section>`;
 
+  // 아이콘은 모두 24 칸 선 아이콘 — 굵기·모양은 style.css 의 .frtabs svg 가 정한다.
   const TABS = [
     ['', '메인', '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/>'],
     ['me', '내정보', '<path d="m8 3-5 3 2 5 2-1v11h10V10l2 1 2-5-5-3c-.6 1.6-2 2.5-4 2.5S8.6 4.6 8 3Z"/>'],
     ['team', '팀정보', '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 12h16"/><circle cx="12" cy="12" r="2.6"/>'],
+    ['matches', '경기기록', '<rect x="8" y="2.5" width="8" height="3.5" rx="1.2"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M8.5 11.5h7M8.5 16h4.5"/>'],
     ['video', '하이라이트', '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>'],
     ['event', '이벤트', '<path d="M4 10v4h3l8 4V6l-8 4H4Z"/><path d="M18.5 9.5a4 4 0 0 1 0 5"/>'],
   ];
-  const tabs = (on, dots) => TABS.map(([k, t, p]) =>
-    `<button type="button" data-tab="${k}"${k === on ? ' class="on" aria-current="page"' : ''}>
-      <svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg><span>${t}</span>${dots.has(k) ? '<i aria-label="할 일 있음"></i>' : ''}</button>`).join('');
+  // 다른 화면으로 건너갈 때의 주소. 메인의 갈래는 /#갈래 로 연다.
+  const HREF = { '': '/', me: '/#me', team: '/#team', matches: '/matches.html', video: '/#video', event: '/#event' };
+  const tabInner = (t, p, dot) =>
+    `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg><span>${t}</span>${dot ? '<i aria-label="할 일 있음"></i>' : ''}`;
+  // 메인 화면의 하단 탭 — 같은 화면의 갈래는 버튼(data-tab), 경기 기록은 다른 화면이라 링크다.
+  const tabs = (on, dots) => TABS.map(([k, t, p]) => {
+    const cur = k === on ? ' class="on" aria-current="page"' : '';
+    return k === 'matches'
+      ? `<a href="${HREF[k]}"${cur}>${tabInner(t, p, false)}</a>`
+      : `<button type="button" data-tab="${k}"${cur}>${tabInner(t, p, dots.has(k))}</button>`;
+  }).join('');
+  // 경기 기록 화면의 하단 탭 — 메인의 갈래로 돌아가는 링크이고, 지금 있는 경기 기록만 활성이다.
+  const pageTabs = on => TABS.map(([k, t, p]) =>
+    `<a href="${HREF[k]}"${k === on ? ' class="on" aria-current="page"' : ''}>${tabInner(t, p, false)}</a>`).join('');
+
+  // 글 제목에 섞인 장식 이모지(📣 등)는 화면에 내보내지 않는다. 종류 배지(공지·행사)가 같은 역할을 한다.
+  const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{20E3}\u{200D}]/gu;
+  const plainTitle = s => String(s == null ? '' : s).replace(EMOJI, ' ').replace(/\s+/g, ' ').trim();
+  // 공지·행사 배지의 선 아이콘 — 하단 탭 아이콘과 같은 굵기
+  const KIND_ICON = {
+    notice: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l8 4V6l-8 4H4Z"/><path d="M18.5 9.5a4 4 0 0 1 0 5"/></svg>',
+    event: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3.5v3M16 3.5v3"/></svg>',
+  };
+  const kindBadge = (kind, label) => `<em class="k-${esc(kind)}">${KIND_ICON[kind] || ''}${esc(label)}</em>`;
 
   // ---------- 달력 ----------
   // j: /api/events 응답, st: { ym:'2026-12', sel:'2026-12-27'|'' }
@@ -98,7 +121,7 @@
     const list = P ? P.posts.slice(0, n) : [];
     return card('새 소식', !P ? '<p class="frhelp">소식을 불러오지 못했습니다.</p>'
       : list.length ? `<ul class="frtitles">${list.map(p => `<li><button type="button" data-post="${p.id}">
-          <em class="k-${p.kind}">${esc(P.kinds[p.kind])}</em><span>${esc(p.title)}</span><time>${day(p.at)}</time></button></li>`).join('')}</ul>`
+          ${kindBadge(p.kind, P.kinds[p.kind])}<span>${esc(plainTitle(p.title))}</span><time>${day(p.at)}</time></button></li>`).join('')}</ul>`
         : '<p class="frhelp">올라온 소식이 없습니다.</p>',
     P && P.posts.length > n ? '<button type="button" class="frmore" data-tab="event">전체 보기</button>' : '');
   };
@@ -115,8 +138,8 @@
       const on = p.id === open;
       return `<article class="frpost${on ? ' on' : ''}" id="post${p.id}">
         <button type="button" class="frphead" data-post="${p.id}" aria-expanded="${on}">
-          <span class="frpmeta"><em class="k-${p.kind}">${esc(P.kinds[p.kind])}</em>${p.pin ? '<em class="k-pin">고정</em>' : ''}<time>${esc(p.author)} · ${day(p.at)}${p.edited ? ' · 고침' : ''}</time></span>
-          <b>${esc(p.title)}</b></button>
+          <span class="frpmeta">${kindBadge(p.kind, P.kinds[p.kind])}${p.pin ? '<em class="k-pin">고정</em>' : ''}<time>${esc(p.author)} · ${day(p.at)}${p.edited ? ' · 고침' : ''}</time></span>
+          <b>${esc(plainTitle(p.title))}</b></button>
         ${on && p.img ? `<a class="frpimg" href="/api/posts/${p.id}/image?v=${p.img}" target="_blank" rel="noopener"><img src="/api/posts/${p.id}/image?v=${p.img}" alt="${esc(p.title)} 사진. 누르면 크게 봅니다"></a>` : ''}
         ${on ? `<div class="frbody">${p.body ? link(esc(p.body)) : p.img ? '' : '<span class="frhelp">내용이 없는 글입니다.</span>'}</div>
           ${admin || (p.mine && P.canWrite) ? `<div class="evacts"><button type="button" data-pact="edit" data-id="${p.id}">고치기</button><button type="button" data-pact="del" data-id="${p.id}">지우기</button></div>` : ''}` : ''}
@@ -182,7 +205,7 @@
       <p class="hintline">같은 날짜, 같은 번호의 영상이 이미 있으면 새 영상으로 바뀝니다.</p>
       <p class="err" role="alert" hidden></p><button class="primary" type="submit">올리기</button></form></details>`;
 
-  const api = { TABS, md, tabs, left, calendar, onDate, attendance, dues, duesLine, payLinks, payAmount, titles, rules, posts, postForm, weeks, videos, videoForm, won, esc, ytId };
+  const api = { TABS, HREF, md, tabs, pageTabs, plainTitle, kindBadge, left, calendar, onDate, attendance, dues, duesLine, payLinks, payAmount, titles, rules, posts, postForm, weeks, videos, videoForm, won, esc, ytId };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.Frames = api;
 })();
