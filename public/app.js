@@ -720,7 +720,7 @@
 
     // --- 하이라이트 ---
     if (CANREC || VIEW_AS || ct >= 0 || myCaps().includes('all')) G.video.push(FR.videoForm((EVENTS || {}).today));
-    if (CANREC && !VIEW_AS) G.video.unshift('<section class="frcard"><header><h3>경기 기록</h3></header><p class="frhelp">경기마다 골과 도움을 적습니다.</p><a class="primary linkbtn" href="/matches.html">경기 기록하기</a></section>');
+    if (CANREC && !VIEW_AS) G.video.unshift('<section class="frcard"><header><h3>골·도움 기록</h3></header><p class="frhelp">참석 투표한 선수만 불러와 「＋」「−」로 골·도움을 셉니다. 저장하면 시즌 순위표에 바로 반영됩니다.</p><a class="primary linkbtn" href="/matches.html#quick">골·도움 기록하기</a> <a class="ghost linkbtn" href="/matches.html">경기·순위 전체</a></section>');
     G.video.push(FR.videos(MATCHES, CLIPS, vidWeeks), '<a class="ghost linkbtn" href="/matches.html">경기 기록과 순위 보기</a>');
 
     // --- 이벤트: 게시판, 그 아래 열려 있는 투표·신청 ---

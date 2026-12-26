@@ -1,6 +1,6 @@
-// 경기 기록 화면 (/matches.html).  보기는 누구나, 적기는 기록원(이름+전화 뒷 4자리)·총무.
+// 경기 기록 화면 (/matches.html).  보기는 승인 회원, 적기는 기록원(이름+전화 뒷 4자리)·총무.
 //
-//   주소 뒤 #으로 화면을 고른다:  #list(경기)  #stats(순위)  #m/12(경기 하나)  #p/이름(개인 기록)
+//   주소 뒤 #으로 화면을 고른다:  #list(경기)  #quick(간단 골·도움)  #stats(순위)  #m/12(경기 하나)  #p/이름(개인 기록)
 //   기록원 확인은 이 탭 안에서만 기억한다 (sessionStorage — 탭을 닫으면 사라진다). 요청마다 서버가 다시 확인한다.
 (function () {
   'use strict';
@@ -19,6 +19,9 @@
     cur: null,                 // 보고 있는 경기 상세
     edit: null,                // 고치는 중인 라인업 사본
     ev: null,                  // 골 입력 칸 초안 {id|null, team, scorer, assist, minute, og}
+    quick: null,               // 간단 기록 화면 자료 (/api/match-goals)
+    quickRank: null,           // 간단 기록 화면의 시즌 순위 (/api/match-stats?year=)
+    qSort: 'points',           // 순위 정렬: points·goals·assists
   };
   try { S.auth = JSON.parse(sessionStorage.getItem('hl_rec') || 'null'); } catch (e) { S.auth = null; }
 
@@ -63,15 +66,18 @@
   // ---------- 화면 고르기 ----------
   function route() {
     const h = decodeURIComponent(location.hash.replace(/^#/, ''));
-    const [kind, arg] = [h.split('/')[0] || 'list', h.slice(h.indexOf('/') + 1)];
+    const qi = h.indexOf('/');
+    const kind = (qi < 0 ? h : h.slice(0, qi)) || 'list';
+    const arg = qi < 0 ? '' : h.slice(qi + 1);
     document.querySelectorAll('.b-tabs button').forEach(b =>
       b.classList.toggle('on', b.dataset.tab === (kind === 'p' ? 'stats' : kind === 'm' ? 'list' : kind)));
     S.edit = null; S.ev = null;
     $('loadErr').hidden = true;
     const run = kind === 'stats' ? showStats()
-      : kind === 'm' ? showMatch(Number(arg))
-        : kind === 'p' ? showPlayer(arg)
-          : showList();
+      : kind === 'quick' ? showQuick(arg)
+        : kind === 'm' ? showMatch(Number(arg))
+          : kind === 'p' ? showPlayer(arg)
+            : showList();
     run.catch(e => { $('loadErr').textContent = e.message; $('loadErr').hidden = false; });
     window.scrollTo(0, 0);
   }
@@ -302,7 +308,11 @@
     draw();
   }
   $('goalSheet').addEventListener('click', e => { if (e.target.id === 'goalSheet') closeGoal(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('goalSheet').hidden) closeGoal(); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!$('goalSheet').hidden) closeGoal();
+    if (!$('pickSheet').hidden) closePick();
+  });
 
   // 골 고치기 칸. 득점자 목록은 그 팀 라인업이 먼저, 그다음 나머지 회원.
   function playerOptions(team, selected, blankText) {
@@ -497,6 +507,186 @@
     };
   }
 
+  // ---------- 간단 골·도움 기록 (#quick · #quick/날짜) ----------
+  // 그날 참석 투표한 선수만 불러와 선수마다 골·도움을 [- 0 +]로 센다. 저장하면 이 날의 기록이 되어 순위표에 바로 뜬다.
+  // 투표에 없던 선수는 「＋ 선수 추가」로 명부에서 넣는다.
+  const fmtAt = iso => {
+    const t = new Date(iso); if (!iso || Number.isNaN(t.getTime())) return '';
+    try { return t.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+    catch (e) { return ''; }
+  };
+  const qkOrder = (a, b) => (a.number == null ? Infinity : a.number) - (b.number == null ? Infinity : b.number)
+    || String(a.label).localeCompare(String(b.label), 'ko');
+
+  async function showQuick(date) {
+    const r = await api('GET', '/api/match-goals' + (date ? '?date=' + encodeURIComponent(date) : ''));
+    S.quick = r;
+    await loadQuickRank();
+    drawQuick();
+    bindQuick();
+  }
+  async function loadQuickRank() {
+    const y = ((S.quick && S.quick.date) || '').slice(0, 4);
+    try {
+      const r = await api('GET', '/api/match-stats' + (y ? '?year=' + y : ''));
+      S.quickRank = { year: y, rows: r.rows || [] };
+    } catch (e) { S.quickRank = { year: y, rows: [], error: e.message }; }
+  }
+  function qkRow(p) {
+    const on = !!S.auth;
+    const ctr = (f, t) => `<div class="qk-ctr"><span class="qk-lb">${t}</span>
+      <button type="button" class="qk-b" data-qm="${esc(p.member)}" data-qf="${f}" data-qd="-1" aria-label="${esc(p.label)} ${t} 하나 빼기"${!on || !p[f] ? ' disabled' : ''}>−</button>
+      <b class="qk-val" data-qv="${f}">${p[f]}</b>
+      <button type="button" class="qk-b plus" data-qm="${esc(p.member)}" data-qf="${f}" data-qd="1" aria-label="${esc(p.label)} ${t} 하나 더하기"${on ? '' : ' disabled'}>＋</button></div>`;
+    return `<div class="qk-row" data-m="${esc(p.member)}">
+      <div class="qk-who"><b class="qk-num">${p.number == null ? '–' : p.number}</b><span class="qk-nm">${esc(p.label)}</span>
+        ${p.added ? '<i class="qk-tag">추가</i>' : ''}${on && p.added ? `<button type="button" class="qk-x" data-qx="${esc(p.member)}" aria-label="${esc(p.label)} 이 기록에서 빼기">×</button>` : ''}</div>
+      <div class="qk-ctrs">${ctr('goals', '골')}${ctr('assists', '도움')}</div></div>`;
+  }
+  function drawQuick() {
+    const q = S.quick; if (!q) return;
+    const year = (q.date || '').slice(0, 4);
+    const chips = (q.dates || []).map(d => `<button type="button" class="qk-chip${d.date === q.date ? ' on' : ''}" data-qdate="${esc(d.date)}">${+d.date.slice(5, 7)}/${+d.date.slice(8, 10)}${d.saved ? '<i>저장</i>' : ''}</button>`).join('');
+    const when = q.event
+      ? `${esc(q.event.title)}${q.event.time ? ' · ' + esc(q.event.time) : ''}${q.event.place ? ' · ' + esc(q.event.place) : ''} · 참석 투표 ${q.attendees.length}명`
+      : '이 날은 일정·참석 투표가 없습니다.';
+    $('view').innerHTML = `
+      <div class="b-card qk-top">
+        <h2>간단 골·도움 기록</h2>
+        <p class="m-help">그날 참석 투표한 선수만 불러왔습니다. 「−」「＋」로 골·도움을 세고 저장하면 ${esc(year)} 시즌 순위표에 바로 반영됩니다. 빠진 선수는 「＋ 선수 추가」로 명부에서 넣으세요.</p>
+        <div class="qk-datebar"><label>날짜 <input type="date" id="qDate" value="${esc(q.date)}" max="${esc(q.today)}"></label></div>
+        ${chips ? `<div class="m-sort qk-chips" aria-label="최근 경기 날짜">${chips}</div>` : ''}
+        <p class="qk-when">${md(q.date)} · ${when}</p>
+      </div>
+      ${!S.auth ? `<div class="b-card qk-gate"><p class="m-help">기록원·운영단만 저장할 수 있습니다. 아래 <b>「기록하기」</b>${S.meta && S.meta.login ? '로 로그인한 뒤' : '에 이름과 전화번호 뒷 4자리를 넣으면'} 기록 모드가 됩니다.</p><button type="button" class="ghost" id="qkLogin">기록하기</button></div>` : ''}
+      <div class="b-card qk-list" id="qkList">
+        ${q.players.length ? q.players.map(qkRow).join('') : '<p class="m-help qk-none">이 날은 참석 투표한 선수도, 저장한 기록도 없습니다. 「＋ 선수 추가」로 명부에서 선수를 넣어 주세요.</p>'}
+        ${S.auth ? '<button type="button" class="m-btn qk-add" id="qAdd">＋ 선수 추가</button>' : ''}
+      </div>
+      ${q.detailed ? `<p class="m-help qk-note">${q.saved
+        ? `이 날은 자세한 경기 기록(골 ${q.detailed.goals} · 도움 ${q.detailed.assists})도 있습니다. 순위표에는 이 간단 기록이 반영됩니다.`
+        : `이 날 자세한 경기 기록(골 ${q.detailed.goals} · 도움 ${q.detailed.assists})이 있어 그대로 불러왔습니다. 저장하면 이 값이 간단 기록이 됩니다.`}</p>` : ''}
+      ${S.auth ? `<div class="qk-save">
+        <p class="qk-state" id="qkState">${q.saved ? `마지막 저장 ${esc(fmtAt(q.saved.at))}${q.saved.byLabel ? ' · ' + esc(q.saved.byLabel) : ''}` : '아직 저장하지 않았습니다.'}</p>
+        <button type="button" class="primary" id="qSave">저장</button>
+        ${q.saved && S.auth.admin ? '<button type="button" class="qk-clear" id="qClear">이 날 간단 기록 지우기</button>' : ''}
+      </div>` : (q.saved ? `<p class="m-help qk-note">마지막 저장 ${esc(fmtAt(q.saved.at))}${q.saved.byLabel ? ' · ' + esc(q.saved.byLabel) : ''}</p>` : '')}
+      <div id="qkRank"></div>`;
+    drawQuickRank();
+  }
+  function drawQuickRank() {
+    const box = $('qkRank'); if (!box) return;
+    const rk = S.quickRank;
+    if (!rk) { box.innerHTML = '<h3 class="b-h">시즌 순위</h3><p class="m-help">불러오는 중…</p>'; return; }
+    const key = S.qSort;
+    const rows = rk.rows.filter(x => x.goals + x.assists > 0)
+      .sort((a, b) => b[key] - a[key] || b.points - a.points || b.goals - a.goals || a.label.localeCompare(b.label, 'ko'));
+    const top = rows.slice(0, 15);
+    const col = (k, t) => `<th class="${k === key ? 'hi' : ''}">${t}</th>`;
+    const td = (k, v) => `<td class="${k === key ? 'hi' : ''}">${v}</td>`;
+    box.innerHTML = `<h3 class="b-h">${esc(rk.year)} 시즌 순위 <small>득점 · 도움 · 공격포인트</small></h3>
+      <div class="m-sort">${[['points', '공격포인트'], ['goals', '득점'], ['assists', '도움']].map(([k, t]) =>
+        `<button type="button" data-qs="${k}" class="${k === key ? 'on' : ''}">${t}</button>`).join('')}</div>
+      ${top.length ? `<table class="m-table"><thead><tr><th></th><th style="text-align:left">이름</th>${col('goals', '득점')}${col('assists', '도움')}${col('points', '공격포인트')}</tr></thead><tbody>
+        ${top.map((x, i) => `<tr><td class="rk">${i + 1}</td><td class="nm"><a href="#p/${encodeURIComponent(x.member)}">${esc(x.label)}</a> ${badge(x.mainPos)}</td>
+          ${td('goals', x.goals)}${td('assists', x.assists)}${td('points', x.points)}</tr>`).join('')}</tbody></table>
+        <p class="m-help" style="text-align:center">${esc(rk.year)}년 기록 ${rows.length}명 기준${rows.length > top.length ? ' · 상위 15명' : ''}</p>`
+        : `<p class="m-empty">${esc(rk.year)}년에 적힌 골·도움이 아직 없습니다.</p>`}
+      <div class="m-row"><button type="button" class="ghost" id="qkStats">기록 순위 전체 보기</button></div>`;
+    box.querySelectorAll('[data-qs]').forEach(b => b.onclick = () => { S.qSort = b.dataset.qs; drawQuickRank(); });
+    $('qkStats').onclick = () => { S.filt.year = rk.year; S.filt.kind = ''; location.hash = 'stats'; };
+  }
+  function bindQuick() {
+    const q = S.quick; if (!q) return;
+    if ($('qkLogin')) $('qkLogin').onclick = () => $('recBtn').click();
+    if ($('qDate')) $('qDate').onchange = () => { if ($('qDate').value) location.hash = 'quick/' + $('qDate').value; };
+    document.querySelectorAll('[data-qdate]').forEach(b => b.onclick = () => { location.hash = 'quick/' + b.dataset.qdate; });
+    const list = $('qkList');
+    if (list) list.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.id === 'qAdd') return openPick(b);
+      if (b.dataset.qx) {
+        q.players = q.players.filter(p => p.member !== b.dataset.qx);
+        drawQuick(); bindQuick();
+        return;
+      }
+      if (!b.dataset.qf || b.disabled) return;
+      const p = q.players.find(x => x.member === b.dataset.qm); if (!p) return;
+      const f = b.dataset.qf;
+      p[f] = Math.max(0, Math.min(20, (p[f] || 0) + Number(b.dataset.qd)));
+      const row = b.closest('.qk-row');
+      row.querySelector(`[data-qv="${f}"]`).textContent = p[f];
+      row.querySelectorAll(`[data-qf="${f}"]`).forEach(x => { if (Number(x.dataset.qd) < 0) x.disabled = !p[f] || !S.auth; });
+    };
+    if ($('qSave')) $('qSave').onclick = saveQuick;
+    if ($('qClear')) $('qClear').onclick = clearQuick;
+  }
+  async function saveQuick() {
+    const q = S.quick, btn = $('qSave');
+    btn.disabled = true;
+    try {
+      const players = q.players.map(p => ({ member: p.member, goals: p.goals || 0, assists: p.assists || 0 }));
+      const r = await api('POST', '/api/match-goals', { date: q.date, players });
+      S.quick = r;
+      await loadQuickRank();
+      drawQuick(); bindQuick();
+      const g = players.reduce((a, p) => a + p.goals, 0), a = players.reduce((s, p) => s + p.assists, 0);
+      toast(`저장했습니다 · 골 ${g} · 도움 ${a}`);
+    } catch (e) { toast(e.message); btn.disabled = false; }
+  }
+  async function clearQuick() {
+    const q = S.quick;
+    if (!confirm(`${md(q.date)} 간단 기록을 지울까요? 이 날에 자세한 경기 기록이 있으면 그 기록이 순위표에 다시 반영됩니다.`)) return;
+    try {
+      const r = await api('POST', '/api/match-goals/clear', { date: q.date });
+      S.quick = r;
+      await loadQuickRank();
+      drawQuick(); bindQuick();
+      toast('지웠습니다.');
+    } catch (e) { toast(e.message); }
+  }
+
+  // 선수 추가 시트: 지금 목록에 없는 회원만 보여준다 (이름 검색)
+  let pickFrom = null;
+  function closePick() {
+    $('pickSheet').hidden = true; document.body.style.overflow = '';
+    if (pickFrom && pickFrom.isConnected) pickFrom.focus();
+    pickFrom = null;
+  }
+  function openPick(from) {
+    const q = S.quick; if (!q) return;
+    pickFrom = from || null;
+    const have = new Set(q.players.map(p => p.member));
+    let filter = '';
+    const draw = () => {
+      const left = q.members.filter(m => !have.has(m.member) && (!filter || String(m.label).includes(filter)));
+      $('pickBox').innerHTML = `<h2 id="pickTitle">선수 추가</h2>
+        <p class="m-help">명부에서 넣을 선수를 고르세요. 투표에 없었지만 당일 나온 회원도 이렇게 넣습니다.</p>
+        <input id="pickSearch" type="search" placeholder="이름 검색" autocomplete="off" value="${esc(filter)}">
+        ${left.length ? `<div class="m-names qk-pick">${left.map(m => `<button type="button" data-pm="${esc(m.member)}">${m.number == null ? '' : `<small>${m.number}번</small>`}${esc(m.label)}</button>`).join('')}</div>`
+          : `<p class="m-help qk-none">${have.size >= q.members.length ? '명부의 모든 선수가 이미 목록에 있습니다.' : '찾는 선수가 없습니다.'}</p>`}
+        <button type="button" class="plainlink" id="pickClose">닫기</button>`;
+      const s = $('pickSearch');
+      s.oninput = () => {
+        filter = s.value.trim(); const pos = s.selectionStart;
+        draw(); const s2 = $('pickSearch'); s2.focus();
+        try { s2.setSelectionRange(pos, pos); } catch (e) { /* search 칸이면 무시 */ }
+      };
+      $('pickBox').querySelectorAll('[data-pm]').forEach(b => b.onclick = () => {
+        const m = q.members.find(x => x.member === b.dataset.pm); if (!m) return;
+        q.players.push({ ...m, goals: 0, assists: 0, added: true });
+        q.players.sort(qkOrder);
+        closePick(); drawQuick(); bindQuick();
+        toast(`${m.label} 님을 목록에 넣었습니다.`);
+      });
+      $('pickClose').onclick = closePick;
+      $('pickBox').focus();
+    };
+    $('pickSheet').hidden = false; document.body.style.overflow = 'hidden';
+    draw();
+  }
+  $('pickSheet').addEventListener('click', e => { if (e.target.id === 'pickSheet') closePick(); });
+
   // ---------- 개인 기록 ----------
   async function showPlayer(name) {
     const p = new URLSearchParams(qs().slice(1)); p.set('name', name);
@@ -504,15 +694,15 @@
     if (S.meta) S.meta.years = r.years;
     $('view').innerHTML = `<a class="m-back" href="#stats">← 기록 순위</a>
       <div class="b-card"><h2>${esc(r.label)} ${badge(r.mainPos)}</h2>
-        <p>${r.apps}경기 · ${r.w}승 ${r.d}무 ${r.l}패${r.og ? ` · 자책골 ${r.og}` : ''}</p></div>
+        <p>${r.apps}경기${r.w + r.d + r.l ? ` · ${r.w}승 ${r.d}무 ${r.l}패` : ''}${r.og ? ` · 자책골 ${r.og}` : ''}</p></div>
       ${filters()}
       <div class="m-big"><div><b>${r.goals}</b><span>골</span></div><div><b>${r.assists}</b><span>도움</span></div>
         <div><b>${r.minutes}</b><span>출전 분</span></div><div><b>${r.apps}</b><span>출전</span></div></div>
       <h3 class="b-h">뛴 경기</h3>
-      ${r.games.length ? r.games.map(g => `<a class="m-card" href="#m/${g.id}">
+      ${r.games.length ? r.games.map(g => `<a class="m-card" href="${g.quick ? '#quick/' + encodeURIComponent(g.date) : '#m/' + g.id}">
         <div class="t">${esc(g.title)} ${g.result ? `<span class="m-res ${g.result}">${{ W: '승', D: '무', L: '패' }[g.result]}</span>` : ''}</div>
-        <div class="sub"><span>${g.score[0]}:${g.score[1]}</span><span>${g.minutes}분</span>${g.pos.map(badge).join('')}
-          ${tally(g.goals, g.assists) ? `<span>${tally(g.goals, g.assists)}</span>` : ''}
+        <div class="sub">${g.quick ? '' : `<span>${g.score[0]}:${g.score[1]}</span><span>${g.minutes}분</span>${g.pos.map(badge).join('')}`}
+          ${tally(g.goals, g.assists) ? `<span>${tally(g.goals, g.assists)}</span>` : g.quick ? '<span>골·도움 기록 없음</span>' : ''}
           ${g.video ? '<span class="vid">하이라이트</span>' : ''}</div></a>`).join('')
         : '<p class="m-empty">이 기간에 뛴 경기가 없습니다.</p>'}`;
     bindFilters();
