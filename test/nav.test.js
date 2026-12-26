@@ -71,7 +71,7 @@ test('디자인 통일: 메인 · 경기 기록 · 계정 화면이 같은 토�
   assert.equal(new Set(['index.html', 'matches.html', 'account.html'].map(v)).size, 1);   // style.css 버전 하나로
   assert.equal((matches.match(/matches\.css\?v=(\d+)/) || [])[1], (account.match(/matches\.css\?v=(\d+)/) || [])[1]);
   assert.match(index, /frames\.js\?v=11/); assert.match(index, /app\.js\?v=64/);
-  assert.match(matches, /frames\.js\?v=11/); assert.match(matches, /matches\.js\?v=10/);
+  assert.match(matches, /frames\.js\?v=11/); assert.match(matches, /matches\.js\?v=11/);
   // 머리 띠·본문 폭·카드 — 경기 기록도 메인의 검정 머리 띠와 560px · 20px 여백
   assert.match(mcss, /body\.matches \.b-bar \{ padding: calc\(26px \+ env\(safe-area-inset-top\)\) 20px 20px; background: var\(--hw-black\); \}/);
   assert.match(mcss, /body\.matches \.b-main \{ max-width: 560px; padding: 16px 20px calc\(96px \+ env\(safe-area-inset-bottom\)\); \}/);
@@ -97,5 +97,5 @@ test('화면 연결: 경기 기록 하단 탭은 메인의 갈래(#me …)를 �
   // /#video · /#me 로 들어오면 (입장한 뒤) 그 갈래를 바로 연다
   assert.match(app, /const h = decodeURIComponent\(location\.hash\.replace\(\/\^#\/, ''\)\);\s*if \(SECS\[h\]\) hubSec = h;/);
   assert.match(mjs, /if \(window\.Frames && \$\('frTabs'\)\) \$\('frTabs'\)\.innerHTML = window\.Frames\.pageTabs\('matches'\);/);
-  assert.match(mhtml, /<script src="\/frames\.js\?v=11"><\/script>\s*<script src="\/matches\.js\?v=10"><\/script>/);
+  assert.match(mhtml, /<script src="\/frames\.js\?v=11"><\/script>\s*<script src="\/matches\.js\?v=11"><\/script>/);
 });
