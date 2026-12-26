@@ -101,7 +101,7 @@ test('API: 경기 지우기 — 총무는 골이 있어도 지우고 순위표·
 
   r = await call('POST', `/api/matches/${m.id}/delete`, { who });
   assert.equal(r.status, 403);
-  assert.match(r.body.error, /총무만/);
+  assert.match(r.body.error, /총무·회장·운영단만/);
 
   r = await call('POST', `/api/matches/${m.id}/delete?key=K`);
   assert.equal(r.status, 200);
@@ -113,6 +113,57 @@ test('API: 경기 지우기 — 총무는 골이 있어도 지우고 순위표·
   // 기록원도 잘못 만든 빈 경기는 지운다
   const blank = (await call('POST', '/api/matches', { who, date: '2026-12-20', label: 3 })).body.match;
   r = await call('POST', `/api/matches/${blank.id}/delete`, { who });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.deleted, 1);
+});
+
+test('API: 경기 지우기 권한(로그인 모드) — 회장·운영단은 골·점수·영상이 있어도 지우고, 기록원은 빈 경기만, 감독·임원 직책과 일반 회원은 막힌다', async t => {
+  const { call } = await serve(t, {
+    loginOn: true,
+    // 보드 감독 '가' = 기록원, '라' = 운영단, '마' = 회장, '다' = 감독(직책), '나' = 임원(직책)
+    rolesDoc: { president: ['마'], ops: ['라'], coach: ['다'], officer: ['나'] },
+  });
+  const as = me => ({ 'x-me': encodeURIComponent(me) });
+  const meta = async me => (await call('GET', '/api/matches/meta', null, me ? as(me) : {})).body;
+  const del = (id, me) => call('POST', `/api/matches/${id}/delete`, {}, me ? as(me) : {});
+
+  // 화면이 쓸 수 있게 /api/matches/meta 가 「골·점수·영상이 있어도 지울 수 있는지」를 내려준다
+  assert.deepEqual([(await meta('라')).canDeleteAll, (await meta('마')).canDeleteAll], [true, true]);
+  assert.deepEqual([(await meta('가')).canDeleteAll, (await meta('가')).can], [false, true]);   // 기록원은 기록만
+  assert.deepEqual([(await meta('다')).canDeleteAll, (await meta('다')).can], [false, false]);
+  assert.deepEqual([(await meta('나')).canDeleteAll, (await meta('나')).can], [false, false]);
+  assert.equal((await meta(null)).canDeleteAll, false);
+
+  // 1) 골 기록이 있는 경기
+  const m1 = (await call('POST', '/api/matches?key=K', { date: '2026-12-20', label: 1, fromBoard: true })).body.match;
+  await call('POST', `/api/matches/${m1.id}/events?key=K`, { event: { team: 0, scorer: '나', assist: '가' } });
+  assert.equal((await del(m1.id, null)).status, 401);                                  // 로그인 안 함
+  assert.equal((await del(m1.id, '나')).status, 403);                                  // 일반 회원(임원 직책만)
+  assert.equal((await del(m1.id, '다')).status, 403);                                  // 감독 직책은 지우기 권한 없다
+  let r = await del(m1.id, '가');
+  assert.equal(r.status, 403);                                                         // 일반 기록원
+  assert.match(r.body.error, /총무·회장·운영단만/);
+  r = await del(m1.id, '라');
+  assert.equal(r.status, 200);                                                         // 운영단
+  assert.equal(r.body.deleted, 1);
+  assert.equal((await call('GET', `/api/matches/${m1.id}`)).status, 404);
+
+  // 2) 직접 넣은 점수만 있는 경기 — 회장
+  const m2 = (await call('POST', '/api/matches?key=K', { date: '2026-12-20', label: 2 })).body.match;
+  await call('POST', `/api/matches/${m2.id}/meta?key=K`, { score: [2, 1] });
+  assert.equal((await del(m2.id, '가')).status, 403);
+  assert.equal((await del(m2.id, '마')).status, 200);                                  // 회장
+
+  // 3) 하이라이트 영상만 연결된 경기 — 운영단
+  const m3 = (await call('POST', '/api/matches?key=K', { date: '2026-12-20', label: 3 })).body.match;
+  r = await call('POST', '/api/matches/video?key=K', { date: '2026-12-20', label: 3, url: 'https://www.youtube.com/watch?v=abc12345678' });
+  assert.equal(r.status, 200);
+  assert.equal((await del(m3.id, '가')).status, 403);
+  assert.equal((await del(m3.id, '라')).status, 200);
+
+  // 4) 빈 경기는 일반 기록원도 지운다 (권한 확대 뒤에도 그대로)
+  const m4 = (await call('POST', '/api/matches?key=K', { date: '2026-12-20', label: 4 })).body.match;
+  r = await del(m4.id, '가');
   assert.equal(r.status, 200);
   assert.equal(r.body.deleted, 1);
 });
