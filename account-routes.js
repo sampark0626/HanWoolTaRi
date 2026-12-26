@@ -62,10 +62,11 @@ module.exports = function mountAccounts(app, deps) {
     reason: a.reason ? (A.REASONS[a.reason] || a.reason) : null,
   } : null);
   // 내 직책과 지금 쓸 수 있는 권한. 화면은 이것으로 「관리」에 무엇을 보일지 정한다(실제 확인은 서버가 다시 한다).
-  async function viewMe(req, a) {
+  // w 를 주면 그 직책을 그대로 쓴다 — 구글 로그인 응답은 쿠키를 아직 읽을 수 없어 바로 넘긴다.
+  async function viewMe(req, a, w) {
     if (!a) return null;
-    const w = roles && a.status === 'approved' ? await roles.who(req) : { kinds: [], caps: [] };
-    return { ...view(a), admin: isAdminAcc(a) || w.caps.includes('approve'), roles: w.kinds, caps: w.caps };
+    const r = w || (roles && a.status === 'approved' ? await roles.who(req) : { kinds: [], caps: [] });
+    return { ...view(a), admin: isAdminAcc(a) || r.caps.includes('approve'), roles: r.kinds, caps: r.caps };
   }
 
   // 판정에 쓰는 문맥. others = 다른 계정들(같은 트랜잭션 안에서 읽은 것)
@@ -93,8 +94,9 @@ module.exports = function mountAccounts(app, deps) {
       last_login: now,
     }));
     res.set('Set-Cookie', G.cookieHeader(sess.make(claims.sub), { secure: IS_PROD }));
-    // 저장하지 않고 이번 화면에만 돌려준다
-    res.json({ ok: true, me: view(acc), suggest: acc.name ? '' : A.nameHint(claims) });
+    // 저장하지 않고 이번 화면에만 돌려준다. 계정 화면은 이 응답의 me 로 바로 그리므로 직책·권한도 /api/auth/me 와 똑같이 싣는다.
+    const w = roles && acc.status === 'approved' ? await roles.of(A.memberOf(acc), !!acc.phone_ok) : { kinds: [], caps: [] };
+    res.json({ ok: true, me: await viewMe(req, acc, w), suggest: acc.name ? '' : A.nameHint(claims) });
   }));
 
   app.get('/api/auth/me', wrap(async (req, res) => {

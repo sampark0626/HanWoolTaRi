@@ -75,6 +75,11 @@ async function boot(t) {
 test('서버: 직책대로 열리고, 번호가 확인되지 않은 사람과 일반 회원은 막힌다', async t => {
   const call = await boot(t), st = async (...a) => (await call(...a)).status;
   const me = async n => (await call('/auth/me', n)).body.me;
+  // 구글 로그인 응답에도 /auth/me 와 같은 직책·권한이 실린다 — 계정 화면은 이 응답만으로 바로 그린다
+  const go = await call('/auth/google', '운영님', { credential: 'sub1' });
+  assert.deepEqual(go.body.me.roles, ['운영단']);
+  assert.ok(go.body.me.caps.includes('approve') && go.body.me.admin);
+  assert.deepEqual((await call('/auth/google', '회원님', { credential: 'sub4' })).body.me.roles, []);
   assert.deepEqual((await me('회장님')).roles, ['회장']);
   assert.ok((await me('회장님')).caps.includes('all'));
   assert.deepEqual([(await me('대기님')).roles, (await me('대기님')).caps], [['운영단'], []]);

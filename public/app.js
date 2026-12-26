@@ -639,8 +639,9 @@
     let teamHead = null;                   // 팀정보 머리글: 내 자리 한 문장
     const next = EVENTS && EVENTS.upcoming[0], my = CFG.roster.find(x => x.v === voter);
     G.room.push(next ? LK.room(next, my ? my.label : voter) : '<p class="frhelp frempty">올라온 일정이 없습니다.</p>');
-    const todo = [];                       // { sec, text, go }
-    if (PENDING && !VIEW_AS) todo.push({ sec: 'me', text: `가입 신청 ${PENDING}명이 승인을 기다립니다`, go: 'approve' });
+    const todo = [];                       // { sec, text, go } — sec 은 아래 탭 중 실제로 그 일이 있는 곳(빨간 점을 찍는다)
+    // 승인 대기는 관리 화면에서 하는 일이다. 메인의 「할 일」에만 뜨고 내정보 안에는 없다 — 메인( '') 탭에 점을 찍는다.
+    if (PENDING && !VIEW_AS) todo.push({ sec: '', text: `가입 신청 ${PENDING}명이 승인을 기다립니다`, go: 'approve' });
     if (CFG.login && !VIEW_AS && LOGIN && LOGIN.me && !LOGIN.me.phoneOk && !LOGIN.me.phoneWait) todo.push({ sec: 'me', text: '전화번호를 한 번 확인해 주세요', go: 'phone' });
     const kclosed = !KIT || KIT.open === false;
     const pclosed = BOARD && BOARD.positionsState === 'after';

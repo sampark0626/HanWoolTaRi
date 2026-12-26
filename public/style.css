@@ -1171,10 +1171,13 @@ body.acct { background: var(--hw-gray-0); }
 .sgsteps { margin: 0 0 18px; padding-left: 22px; font-size: 16px; line-height: 1.8; word-break: keep-all; }
 .sgjoin { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--hw-gray-1); }
 .sgjoin .ghost { margin-top: 10px; }
-.sgwho[hidden], .sgerr[hidden] { display: none; }
+.sgwho[hidden], .sgerr[hidden], .sgload[hidden] { display: none; }
 .sgwho { margin-top: 16px; }
 .sgwho .ghost { margin-top: 8px; }
 .sgbox .sgerr { margin-top: 12px; font-weight: 700; color: #b42318; }
+.sgbox .sgload { margin-top: 12px; font-weight: 700; color: var(--hw-blue); }
+.sgbox.busy .sggoogle { pointer-events: none; opacity: .55; }
+#start .sgin .sgload { color: #fff; }
 
 
 /* ---------- 다섯 화면 (frames.js, 2026-12-24) — 접두 fr ---------- */
