@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css?v=49">
 <link rel="stylesheet" href="/board.css?v=12">
-<link rel="stylesheet" href="/matches.css?v=3">
+<link rel="stylesheet" href="/matches.css?v=4">
 </head>
 <body class="board matches">
 
@@ -78,7 +78,19 @@
 
 <div id="toast" class="m-toast" hidden></div>
 
+<!-- 지우기·되돌리기 확인 (앱 안에서 묻는다) -->
+<div id="confirmSheet" class="m-sheet" hidden role="alertdialog" aria-modal="true" aria-labelledby="cfTitle">
+  <div class="m-sheet-box m-confirm">
+    <h2 id="cfTitle"></h2>
+    <p id="cfMsg" class="m-help"></p>
+    <div class="m-row">
+      <button type="button" class="ghost" id="cfNo">취소</button>
+      <button type="button" class="m-btn warn" id="cfYes">지우기</button>
+    </div>
+  </div>
+</div>
+
 <script src="/core.js?v=5"></script>
-<script src="/matches.js?v=8"></script>
+<script src="/matches.js?v=9"></script>
 </body>
 </html>
