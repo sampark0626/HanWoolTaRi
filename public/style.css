@@ -723,7 +723,11 @@ body { background: radial-gradient(120% 70% at 50% 0%, #fafbfc 0%, var(--bg) 60%
   display: inline-flex; align-items: center; gap: 6px; margin-top: 10px;
   font-size: 15px; font-weight: 800; color: var(--win);
 }
-.winner .wmore::before { content: '🔍'; font-size: 15px; }
+.winner .wmore::before {
+  content: ''; flex: none; width: 15px; height: 15px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.6-3.6'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.6-3.6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 
 /* 크게 보기 — 아무 데나 눌러도 닫힌다 */
 .kzoom {
@@ -1057,7 +1061,7 @@ body.acct { background: var(--hw-gray-0); }
   .acct .amain { grid-column: 2; width: 100%; margin: 0; padding: 28px 40px 40px; }
 }
 .ahero {
-  background: var(--hw-black); color: #fff; border-bottom: 4px solid var(--hw-blue);
+  background: var(--hw-black); color: #fff; border-bottom: 0;
   padding: calc(18px + env(safe-area-inset-top)) 20px 24px;
 }
 .ahero .aback { color: #c7cdd8; text-decoration: none; font-size: 15px; font-weight: 700; display: inline-block; padding: 4px 0 14px; }
@@ -1180,17 +1184,20 @@ body.acct { background: var(--hw-gray-0); }
 #start .sgin .sgload { color: #fff; }
 
 
-/* ---------- 다섯 화면 (frames.js, 2026-12-24) — 접두 fr ---------- */
+/* ---------- 여섯 화면 (frames.js, 2026-12-24) — 접두 fr ---------- */
 #home .wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-.frtabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(5, 1fr);
-  max-width: 560px; margin: 0 auto; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--hw-gray-1); }
+.frtabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  max-width: 560px; margin: 0 auto; padding: 6px 2px calc(6px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--hw-gray-1); }
 .frtabs[hidden] { display: none; }
-.frtabs button { position: relative; min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #667085; border-radius: 10px; }
-.frtabs svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.frtabs span { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.frtabs button, .frtabs a { position: relative; min-width: 0; min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #667085; border-radius: 10px; text-decoration: none; }
+.frtabs button:focus-visible, .frtabs a:focus-visible { outline: 2px solid var(--hw-blue); outline-offset: -2px; }
+.frtabs svg { width: 25px; height: 25px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+/* 여섯 칸에 「하이라이트」(5글자)까지 들어가게 글자 크기를 화면 폭에 맞춘다 — 390px 12.3px · 360px 11.3px */
+.frtabs span { font-size: clamp(10.5px, 3.15vw, 13px); font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
 .frtabs .on { color: var(--hw-blue); }
 .frtabs .on svg { fill: var(--hw-blue-2); }
-.frtabs button > i { position: absolute; top: 5px; left: calc(50% + 11px); width: 9px; height: 9px; border-radius: 50%; background: #d92d20; box-shadow: 0 0 0 2px #fff; }
+.frtabs button > i, .frtabs a > i { position: absolute; top: 5px; left: calc(50% + 11px); width: 9px; height: 9px; border-radius: 50%; background: #d92d20; box-shadow: 0 0 0 2px #fff; }
+@media (max-width: 300px) { .frtabs span { font-size: 9.5px; } }
 
 .frcard { margin-top: 14px; padding: 16px; background: #fff; border: 1px solid var(--hw-gray-1); border-radius: 12px; }
 .cards .frcard, .cards .frspot, .cards .frseg { margin-top: 0; }
@@ -1238,7 +1245,8 @@ body.acct { background: var(--hw-gray-0); }
 .frtitles button { width: 100%; min-height: 50px; display: flex; align-items: center; gap: 9px; text-align: left; }
 .frtitles span { flex: 1; min-width: 0; padding: 9px 0; font-size: 16.5px; font-weight: 600; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
 .frtitles time, .frpmeta time { flex: none; font-size: 13.5px; color: #667085; }
-.frtitles em, .frpmeta em { flex: none; padding: 3px 8px; border-radius: 6px; font-style: normal; font-size: 13px; font-weight: 800; background: var(--hw-blue-2); color: var(--hw-blue); }
+.frtitles em, .frpmeta em { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; font-style: normal; font-size: 13px; font-weight: 800; background: var(--hw-blue-2); color: var(--hw-blue); }
+.frtitles em svg, .frpmeta em svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .frtitles em.k-event, .frpmeta em.k-event { background: var(--hw-black); color: #fff; }
 .frpmeta em.k-pin { background: #e4e7ec; color: #344054; }
 .frrules { margin-top: 10px; }
@@ -1325,7 +1333,7 @@ body.acct { background: var(--hw-gray-0); }
 .evform .frcheck { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .evform .frcheck input { width: 22px; height: 22px; margin: 0; }
 #adPosts[hidden], #adDues[hidden] { display: none; }
-@media (max-width: 340px) { .frkit { grid-template-columns: 1fr; } .frjersey { max-width: 150px; } .frtabs span { font-size: 12px; } }
+@media (max-width: 340px) { .frkit { grid-template-columns: 1fr; } .frjersey { max-width: 150px; } }
 
 /* 전화번호 확인 (2026-12-24) */
 .sgbox label + label { margin-top: 14px; }

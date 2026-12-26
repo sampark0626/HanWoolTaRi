@@ -8,16 +8,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=49">
+<link rel="stylesheet" href="/style.css?v=55">
 <link rel="stylesheet" href="/board.css?v=12">
-<link rel="stylesheet" href="/matches.css?v=4">
+<link rel="stylesheet" href="/matches.css?v=5">
 </head>
 <body class="board matches">
 
 <header class="b-bar">
-  <div class="b-title"><small>한울타리 FC</small><b>경기 기록</b></div>
+  <div class="b-title"><b>경기 기록</b><small>한울타리 FC</small></div>
   <span id="modeChip" class="b-chip" hidden></span>
-  <a class="b-my" href="/">⌂ 마이페이지</a>
 </header>
 
 <nav class="b-tabs" role="tablist" aria-label="경기 기록 메뉴">
@@ -35,10 +34,11 @@
     <a class="b-link" href="/account.html">로그인</a>
     <span>·</span>
     <a class="b-link" href="/board.html">자체전 보드</a>
-    <span>·</span>
-    <a class="b-link" href="/">마이페이지</a>
   </div>
 </main>
+
+<!-- 메인과 같은 하단 탭 (활성 = 경기기록) — 눌러서 메인의 그 갈래로 돌아간다 -->
+<nav id="frTabs" class="frtabs" aria-label="메뉴"></nav>
 
 <!-- 골 적기 -->
 <div id="goalSheet" class="m-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="goalTitle">
@@ -91,6 +91,7 @@
 </div>
 
 <script src="/core.js?v=5"></script>
-<script src="/matches.js?v=9"></script>
+<script src="/frames.js?v=11"></script>
+<script src="/matches.js?v=10"></script>
 </body>
 </html>

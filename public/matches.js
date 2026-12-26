@@ -913,6 +913,8 @@
   };
 
   // ---------- 시작 ----------
+  // 하단 탭 — 메인 화면과 같은 바. 지금 있는 화면(경기 기록)이 활성이고, 나머지는 메인의 갈래로 간다.
+  if (window.Frames && $('frTabs')) $('frTabs').innerHTML = window.Frames.pageTabs('matches');
   async function loadMeta() { 
     S.meta = await api('GET', '/api/matches/meta');
     // 로그인한 기록원은 따로 「기록하기」를 누르지 않아도 된다

@@ -6,7 +6,7 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/board.test.js test/kitnum.test.js test/match.test.js test/quick.test.js test/edit.test.js test/ui.test.js test/account.test.js test/login-gate.test.js test/event.test.js test/frames.test.js test/roles.test.js test/security.test.js test/bundle.test.js"
+    "test": "node --test test/board.test.js test/kitnum.test.js test/match.test.js test/quick.test.js test/edit.test.js test/ui.test.js test/account.test.js test/login-gate.test.js test/event.test.js test/frames.test.js test/roles.test.js test/security.test.js test/bundle.test.js test/nav.test.js"
   },
   "engines": {
     "node": ">=20"
