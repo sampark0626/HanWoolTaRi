@@ -161,13 +161,31 @@
     return `<div class="m-score"><span class="tm">${esc(teams[0])}</span>
       <span class="sc">${score[0]} : ${score[1]}</span><span class="tm r">${esc(teams[1])}</span></div>`;
   }
+  // 경기 지우기 — 확인 창에 함께 지워지는 것(골·점수·하이라이트·라인업)을 개수까지 적는다.
+  function delMsg(o) {
+    const bits = [];
+    if (o.goals) bits.push(`골 기록 ${o.goals}개`);
+    if (o.manual) bits.push(`직접 넣은 점수 ${o.score[0]}:${o.score[1]}`);
+    if (o.video) bits.push('하이라이트 영상 연결');
+    if (o.players) bits.push(`라인업 선수 ${o.players}명`);
+    return bits.length
+      ? `이 경기를 지우면 ${bits.join(', ')}도 함께 지워지고 순위표에서도 빠집니다. 되돌릴 수 없습니다.`
+      : '이 경기를 지우면 목록과 순위표에서 빠집니다. 되돌릴 수 없습니다.';
+  }
+  // 골 기록·직접 점수·하이라이트가 있는 경기도 지울 수 있는 분 — 총무(열쇠)와 회장·운영단(직책)
+  const canDeleteAll = () => !!(S.auth && (S.auth.admin || S.auth.canDeleteAll));
+  const emptySummary = m => !m.goals && !m.manualScore && !m.video;     // 잘못 만든 빈 경기는 기록원도 지운다
   function matchCard(m) {
-    return `<a class="m-card" href="#m/${m.id}">
+    const canDel = !!S.auth && (canDeleteAll() || emptySummary(m));
+    return `<div class="m-card m-mcard">
+        <a class="m-qmain" href="#m/${m.id}">
           <div class="t">${m.label}경기 ${kindTag(m.kind)}</div>
           ${scoreRow(m.teams, m.score)}
           <div class="sub"><span>선수 ${m.players}명</span><span>골 기록 ${m.goals}개</span>
             ${m.video ? '<span class="vid">하이라이트</span>' : ''}</div>
-        </a>`;
+        </a>
+        ${canDel ? `<button type="button" class="m-btn sm warn m-qdel" data-mdel="${m.id}" aria-label="${esc(md(m.date))} ${m.label}경기 지우기">지우기</button>` : ''}
+      </div>`;
   }
   // 간단 기록도 목록에 같은 날짜 줄로 보여 준다 — 누르면 그 날짜를 열어 고치고, 옆의 「지우기」로 바로 지운다.
   function quickCard(q) {
@@ -193,6 +211,23 @@
       + (rows.length ? rows.map((x, i) => `${i && rows[i - 1].date === x.date ? '' : `<h3 class="b-h m-day">${x.date.slice(0, 4) === todayKst().slice(0, 4) ? '' : x.date.slice(0, 4) + '년 '}${md(x.date)}</h3>`}${x.html}`).join('')
         : `<p class="m-empty">아직 적힌 경기가 없습니다.</p>`);
     bindFilters();
+    v.querySelectorAll('[data-mdel]').forEach(b => b.onclick = async () => {
+      const id = Number(b.dataset.mdel);
+      const hit = (r.matches || []).find(x => x.id === id);
+      if (!hit) return;
+      const ok = await askConfirm({
+        title: hit.title,
+        message: delMsg({ goals: hit.goals, manual: hit.manualScore, score: hit.score, video: hit.video, players: hit.players }),
+        yes: '이 경기 지우기',
+      });
+      if (!ok) return;
+      setBusy(b, true, '지우는 중…');
+      try {
+        await api('POST', `/api/matches/${id}/delete`);
+        toast('경기를 지웠습니다.');
+        await showList();
+      } catch (e) { toast(e.message); setBusy(b, false); }
+    });
     v.querySelectorAll('[data-qdel]').forEach(b => b.onclick = async () => {
       const date = b.dataset.qdel;
       const hit = (r.quick || []).find(q => q.date === date);
@@ -305,7 +340,7 @@
         ${S.auth ? `<button type="button" class="act" data-ev="${e.id}">고치기</button>` : ''}
       </div>`).join('') : '<p class="m-help">골 기록이 아직 없습니다.</p>';
 
-    const canDel = !!S.auth && (!!S.auth.admin || emptyMatch(m));
+    const canDel = !!S.auth && (canDeleteAll() || emptyMatch(m));
     v.innerHTML = `<a class="m-back" href="#list">← 경기 목록</a>
       ${S.day.length > 1 ? `<nav class="m-games" aria-label="같은 날 경기">${S.day.map(d => `<a href="#m/${d.id}"${d.id === m.id ? ' class="on" aria-current="page"' : ''}>${d.label}경기</a>`).join('')}</nav>` : ''}
       <div class="m-hero"><div class="t">${md(m.date)} · ${m.label}경기 · ${m.kind === 'opponent' ? '상대팀 경기' : '청백전'} · ${m.duration}분</div>
@@ -316,7 +351,7 @@
           : '<div class="m-novideo">하이라이트 영상이 올라오면 여기에 붙습니다.</div>'}
       </div>
       ${S.auth ? `<div class="m-row m-actions"><button type="button" class="m-btn" id="editMeta" style="flex:1">경기 정보 고치기</button>${canDel ? '<button type="button" class="m-btn warn" id="delMatch">이 경기 지우기</button>' : ''}</div>
-        ${!canDel ? '<p class="m-help m-delnote">골 기록·직접 넣은 점수·하이라이트가 있는 경기는 총무만 지울 수 있습니다.</p>' : ''}
+        ${!canDel ? '<p class="m-help m-delnote">골 기록·직접 넣은 점수·하이라이트가 있는 경기는 총무·회장·운영단만 지울 수 있습니다.</p>' : ''}
         <div id="metaBox"></div>` : ''}
       ${m.note ? `<div class="b-card"><p>${esc(m.note)}</p></div>` : ''}
       <h3 class="b-h">골 기록</h3><div class="b-card">${evHtml}</div>
@@ -341,7 +376,8 @@
     if ($('delMatch')) $('delMatch').onclick = async () => {
       const ok = await askConfirm({
         title: m.title,
-        message: '이 경기를 지울까요? 라인업과 골 기록도 같이 지우고, 순위표에서도 뺍니다.',
+        message: delMsg({ goals: m.events.length, manual: m.manual, score: m.score, video: m.video,
+          players: new Set(m.lineup.map(r => r.member)).size }),
         yes: '이 경기 지우기',
       });
       if (!ok) return;
@@ -875,7 +911,7 @@
     if (S.meta && S.meta.me) {
       S.auth = { login: true };
       api('POST', '/api/matches/auth', {}).then(r => {
-        S.auth = { login: true, admin: false, label: r.label };
+        S.auth = { login: true, admin: false, canDeleteAll: !!(S.meta && S.meta.canDeleteAll), label: r.label };
         sessionStorage.setItem('hl_rec', JSON.stringify(S.auth));
         setMode(); route(); toast('기록 모드입니다.');
       }).catch(e => { S.auth = null; toast(e.message); });
@@ -903,7 +939,7 @@
     const prev = S.auth; S.auth = cand;
     try {
       const r = await api('POST', '/api/matches/auth', {});
-      S.auth = { ...cand, admin: r.admin, label: r.label };
+      S.auth = { ...cand, admin: r.admin, canDeleteAll: !!(S.meta && S.meta.canDeleteAll), label: r.label };
       sessionStorage.setItem('hl_rec', JSON.stringify(S.auth));
       $('recSheet').hidden = true; setMode(); route(); toast('기록 모드입니다.');
     } catch (e) {
@@ -918,7 +954,7 @@
   async function loadMeta() { 
     S.meta = await api('GET', '/api/matches/meta');
     // 로그인한 기록원은 따로 「기록하기」를 누르지 않아도 된다
-    if (S.meta.login && !(S.auth && S.auth.key)) S.auth = S.meta.can ? { login: true, auto: true, admin: false, label: label(S.meta.me) } : null;
+    if (S.meta.login && !(S.auth && S.auth.key)) S.auth = S.meta.can ? { login: true, auto: true, admin: false, canDeleteAll: !!S.meta.canDeleteAll, label: label(S.meta.me) } : null;
   }
   loadMeta().then(() => { setMode(); route(); })
     .catch(e => { $('loadErr').textContent = e.message; $('loadErr').hidden = false; });
