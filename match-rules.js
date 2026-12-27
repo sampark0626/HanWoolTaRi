@@ -196,9 +196,12 @@ function cleanVideo(v) {
   const url = String((v && v.url) || '').trim();
   if (!/^https:\/\/(youtu\.be\/|(www\.|m\.)?youtube\.com\/)[\w\-?=&/.%]+$/.test(url)) fail('YouTube 주소가 아닙니다.');
   // 원본 영상(구글 드라이브). 없어도 된다.
-  const drive = String((v && v.drive) || '').trim();
-  if (drive && !/^https:\/\/(drive|docs)\.google\.com\/[\w\-?=&/.%]+$/.test(drive)) fail('구글 드라이브 주소가 아닙니다.');
-  return { url, title: clean(v.title, 80) || null, drive: drive || null, at: new Date().toISOString() };
+  // 30분을 넘긴 경기는 원본이 두세 개로 나뉜다. drives 에 전부, drive 에는 첫 파일을 둔다.
+  const given = Array.isArray(v && v.drives) && v.drives.length ? v.drives : [v && v.drive];
+  const drives = [...new Set(given.map(x => String(x || '').trim()).filter(Boolean))];
+  if (drives.length > 6) fail('원본 영상은 6개까지 붙일 수 있습니다.');
+  if (drives.some(x => !/^https:\/\/(drive|docs)\.google\.com\/[\w\-?=&/.%]+$/.test(x))) fail('구글 드라이브 주소가 아닙니다.');
+  return { url, title: clean(v.title, 80) || null, drive: drives[0] || null, ...(drives.length > 1 ? { drives } : {}), at: new Date().toISOString() };
 }
 
 // ---------- 계산 ----------

@@ -125,6 +125,7 @@ module.exports = function mountMatches(app, deps) {
   }
 
   // ---------- 응답 모양 ----------
+  const drivesOf = v => (v && (v.drives || (v.drive ? [v.drive] : []))) || [];
   function summary(m) {
     const s = R.scoreOf(m);
     return {
@@ -135,6 +136,7 @@ module.exports = function mountMatches(app, deps) {
       video: m.video ? m.video.url : null,
       videoTitle: m.video ? m.video.title : null,
       drive: (m.video && m.video.drive) || null,
+      drives: drivesOf(m.video),
     };
   }
   function detail(m) {
@@ -154,7 +156,7 @@ module.exports = function mountMatches(app, deps) {
   // 구글 로그인이 켜져 있으면 원본(드라이브) 링크는 로그인한 회원에게만 준다. 원본에는 편집 안 한 영상이 그대로 있다.
   const strip = async (req, x) => {
     if (!login.on || (await login.member(req))) return x;
-    const one = m => ({ ...m, drive: null, ...(m.videoInfo ? { videoInfo: { ...m.videoInfo, drive: null } } : {}) });
+    const one = m => ({ ...m, drive: null, drives: [], ...(m.videoInfo ? { videoInfo: { ...m.videoInfo, drive: null, drives: [] } } : {}) });
     return Array.isArray(x) ? x.map(one) : one(x);
   };
   const filt = q => ({
@@ -348,7 +350,7 @@ module.exports = function mountMatches(app, deps) {
   // ---------- HLEditor 연동 ----------
   // HLEditor가 YouTube에 올린 뒤 부른다. 날짜+경기 번호로 경기를 찾아 영상을 붙이고, 없으면 빈 경기를 만든다.
   //   헤더 x-hl-key: HL_KEY (Render 환경변수). 없으면 이 기능은 꺼져 있다.
-  //   body: {date:'YYYY-MM-DD', label:1, url, drive?, title?, kind?:'scrimmage'|'opponent', opponent?}
+  //   body: {date:'YYYY-MM-DD', label:1, url, drive?, drives?:[], title?, kind?:'scrimmage'|'opponent', opponent?}
   // 이미 적힌 경기 종류·상대 이름은 덮지 않는다 — 사람이 적은 값이 이긴다. 비어 있을 때만 채운다.
   const keyOk = k => {
     if (!HL_KEY) return false;
@@ -366,11 +368,12 @@ module.exports = function mountMatches(app, deps) {
     if (!R.isDate(b.date)) return bad(res, '날짜를 YYYY-MM-DD로 보내 주세요.');
     const label = Number(b.label);
     if (!Number.isInteger(label) || label < 1 || label > 20) return bad(res, '경기 번호가 맞지 않습니다.');
-    const video = R.cleanVideo({ url: b.url, title: b.title, drive: b.drive });
+    const video = R.cleanVideo({ url: b.url, title: b.title, drive: b.drive, drives: b.drives });
     const fill = d => {
       // 같은 영상을 원본 링크 없이 다시 보내면, 전에 적어 둔 원본 링크는 지우지 않는다
-      const keep = !video.drive && d.video && d.video.url === video.url ? d.video.drive : video.drive;
-      d.video = { ...video, drive: keep || null };
+      const keep = !video.drive && d.video && d.video.url === video.url ? drivesOf(d.video) : drivesOf(video);
+      d.video = { ...video, drive: keep[0] || null };
+      if (keep.length > 1) d.video.drives = keep;
       const untouched = !d.lineup.length && !d.events.length && !d.opponent;
       if (R.KINDS.includes(b.kind) && untouched) d.kind = b.kind;
       if (d.kind === 'opponent' && !d.opponent && b.opponent) R.setMeta(d, { opponent: b.opponent });

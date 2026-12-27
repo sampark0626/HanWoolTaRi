@@ -174,7 +174,7 @@
   // 새 주가 먼저, 한 주 안에서는 1경기부터.
   function weeks(ms, clips) {
     const list = ms.filter(x => x.video && x.date).map(x => ({
-      date: x.date, part: x.label + '경기', yt: ytId(x.video), url: x.video, drive: x.drive,
+      date: x.date, part: x.label + '경기', yt: ytId(x.video), url: x.video, drives: x.drives || (x.drive ? [x.drive] : []),
       vs: x.kind === 'opponent' ? (x.teams || [])[1] || '' : '', score: x.goals || x.manualScore ? x.score.join(' : ') : '' }));
     const ids = new Set(list.map(x => x.yt)), games = new Set(list.map(x => x.date + x.part));
     for (const c of clips || []) if (!ids.has(c.yt) && !games.has(c.date + c.part)) list.push({ ...c, url: 'https://youtu.be/' + c.yt });
@@ -197,7 +197,7 @@
           ${x.yt ? `<img src="https://i.ytimg.com/vi/${x.yt}/mqdefault.jpg" width="320" height="180" alt="" loading="lazy">` : ''}<i></i></button>
         <h4>${esc(x.part)}${x.score ? ` <span>${esc(x.score)}</span>` : ''}</h4>
         <p class="frvlinks"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">유튜브에서 보기</a>${
-          x.drive ? `<a href="${esc(x.drive)}" target="_blank" rel="noopener noreferrer">원본 영상 (구글 드라이브)</a>` : ''}</p></article>`).join('')}</div></section>`).join('')
+          (x.drives || []).map((u, i, all) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">원본 영상${all.length > 1 ? ' ' + (i + 1) : ''} (구글 드라이브)</a>`).join('')}</p></article>`).join('')}</div></section>`).join('')
       + (ws.length > show ? `<button type="button" class="ghost" data-weeks="${show + 6}">지난 영상 더 보기</button>` : '');
   }
   const videoForm = today => `<details class="frvform"><summary>영상 올리기</summary><form class="evform" id="vidForm">

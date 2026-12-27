@@ -297,6 +297,17 @@ test('하이라이트: 원본 링크를 같이 붙이고, 로그인이 켜지면
   assert.equal(seen.drive, v.drive);
   const one = (await call('/matches/' + seen.id)).body;
   assert.ok(!JSON.stringify(one).includes('drive.google'));
+  // 나뉜 원본은 전부 받고, 로그인한 회원에게만 전부 준다
+  const two = [v.drive, 'https://drive.google.com/file/d/x2/view?usp=sharing'];
+  assert.equal((await call('/matches/video', { ...v, drives: [two[0], 'https://evil.example/x'] }, null, hl)).status, 400);
+  assert.equal((await call('/matches/video', { ...v, drives: two }, null, hl)).status, 200);
+  assert.equal((await call('/matches/video', { ...v, drive: undefined }, null, hl)).status, 200);
+  const both = (await call('/matches', null, '김철수')).body.matches[0];
+  assert.deepEqual([both.drive, both.drives], [two[0], two]);
+  for (const p of ['/matches', '/matches/' + seen.id]) assert.ok(!JSON.stringify((await call(p)).body).includes('drive.google'));
+  const page = F.videos([both], []);
+  assert.ok(page.includes('원본 영상 1 (구글 드라이브)') && page.includes('원본 영상 2 (구글 드라이브)'));
+  assert.ok(F.videos([seen], []).includes('원본 영상 (구글 드라이브)'));
   assert.equal((await call('/matches/video', { ...v, who: {} }, '박민수')).status, 403);
   assert.equal((await call('/matches/video?key=K', { ...v, label: 2 })).status, 200);
   assert.equal((await call('/matches/video', v)).status, 403);
