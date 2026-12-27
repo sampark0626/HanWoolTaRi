@@ -169,14 +169,19 @@ function cleanEvent(m, e, roster, id) {
 function addEvent(m, e, roster) {
   if (m.events.length >= EVENTS_MAX) fail('골 기록이 너무 많습니다.');
   const id = (m.events.reduce((a, x) => Math.max(a, x.id || 0), 0)) + 1;
-  m.events.push(cleanEvent(m, e, roster, id));
+  // 적은 시각(서버 시계)을 남긴다
+  m.events.push({ ...cleanEvent(m, e, roster, id), at: new Date().toISOString() });
   sortEvents(m);
   return m;
 }
 function editEvent(m, id, e, roster) {
   const i = m.events.findIndex(x => x.id === id);
   if (i < 0) fail('그 골 기록이 없습니다.', 404);
-  m.events[i] = cleanEvent(m, e, roster, id);
+  // 고쳐도 처음 적은 시각과, 영상의 어느 장면인지·누가 적었는지는 그대로 둔다
+  const old = m.events[i], next = cleanEvent(m, e, roster, id);
+  for (const k of ['at', 'scene', 'by', 'linked']) if (old[k] !== undefined) next[k] = old[k];
+  if (old.noAssist && next.scorer === old.scorer && !next.assist) next.noAssist = true;
+  m.events[i] = next;
   sortEvents(m);
   return m;
 }
@@ -202,6 +207,74 @@ function cleanVideo(v) {
   if (drives.length > 6) fail('원본 영상은 6개까지 붙일 수 있습니다.');
   if (drives.some(x => !/^https:\/\/(drive|docs)\.google\.com\/[\w\-?=&/.%]+$/.test(x))) fail('구글 드라이브 주소가 아닙니다.');
   return { url, title: clean(v.title, 80) || null, drive: drives[0] || null, ...(drives.length > 1 ? { drives } : {}), at: new Date().toISOString() };
+}
+
+// ---------- 골 장면 ----------
+// 영상 처리기가 하이라이트 속 슈팅 장면을 보내면(video.scenes) 회원들이 함께 채운다. 회원이면 누구나 적고 고친다.
+//   장면   { id, t, ai }   id = 원본 영상에서의 초(다시 올려도 같다), t = 하이라이트에서 틀기 시작할 초, ai = 처리기의 판정
+//   골     events 한 줄에 scene(장면 id)·by(적은 사람)를 붙인다. 점수와 개인 기록은 events 만 본다
+//   골 아님 m.notGoal[장면 id] = { by, at }
+const SCENE_AI = ['goal', 'shot', 'save'];
+const SCENES_MAX = 120;
+function cleanScenes(list) {
+  if (!Array.isArray(list) || list.length > SCENES_MAX) fail('장면 목록이 맞지 않습니다.');
+  const by = new Map();
+  for (const s of list) {
+    const id = intOrNull(s && s.id), t = intOrNull(s && s.t);
+    if (!Number.isInteger(id) || !Number.isInteger(t) || id < 0 || t < 0 || id > 36000 || t > 36000 || !SCENE_AI.includes(s.ai)) fail('장면 목록이 맞지 않습니다.');
+    if (!by.has(id)) by.set(id, { id, t, ai: s.ai });
+  }
+  return [...by.values()].sort((a, b) => a.t - b.t);
+}
+// 장면마다 지금 상태. done = 더 채울 것이 없다. rev 는 그 사이에 다른 분이 고쳤는지 알아보는 표시다.
+function scenesOf(m) {
+  return ((m.video && m.video.scenes) || []).map(s => {
+    const e = m.events.find(x => x.scene === s.id), no = (m.notGoal || {})[s.id];
+    if (e) {
+      const names = memberTeam(m, e.og ? 1 - e.team : e.team);
+      return { ...s, state: 'goal', team: e.team, og: e.og, scorer: e.scorer, assist: e.assist, noAssist: !!e.noAssist, by: e.by || null,
+        done: !names || (!!e.scorer && (e.og || !!e.assist || !!e.noAssist)), rev: ['g', e.team, e.og ? 1 : 0, e.scorer || '', e.assist || '', e.noAssist ? 1 : 0].join('|') };
+    }
+    if (no) return { ...s, state: 'no', by: no.by, done: true, rev: 'n' };
+    return { ...s, state: 'open', by: null, done: false, rev: '' };
+  });
+}
+// 장면 하나를 채운다. b = { result:'goal'|'no'|'open', rev, team, scorer, assist, noAssist, og }
+function markScene(m, id, b, by, roster) {
+  const cur = scenesOf(m).find(s => s.id === id);
+  if (!cur) fail('그 장면이 없습니다. 화면을 새로 열어 주세요.', 404);
+  if (!['goal', 'no', 'open'].includes(b.result)) fail('골인지 아닌지 골라 주세요.');
+  if (String(b.rev || '') !== cur.rev) fail('방금 다른 분이 먼저 적었습니다. 바뀐 내용을 확인해 주세요.', 409);
+  const i = m.events.findIndex(e => e.scene === id), at = new Date().toISOString();
+  if (b.result === 'goal') {
+    const id0 = i >= 0 ? m.events[i].id : m.events.reduce((a, x) => Math.max(a, x.id || 0), 0) + 1;
+    const e = cleanEvent(m, { ...b, minute: i >= 0 ? m.events[i].minute : null }, roster, id0);
+    const extra = { scene: id, by, at, ...(b.noAssist && e.scorer && !e.assist && !e.og ? { noAssist: true } : {}) };
+    if (i >= 0) m.events[i] = { ...e, ...extra, ...(m.events[i].linked ? { linked: true } : {}) };
+    else {
+      // 기록원이 이미 적어 둔 같은 골이면 새로 더하지 않고 그 줄에 장면을 잇는다 (점수가 두 번 올라가지 않게)
+      const same = m.events.find(x => x.scene === undefined && x.team === e.team && x.og === e.og && x.scorer === e.scorer
+        && (!x.assist || !e.assist || x.assist === e.assist));
+      if (same) {
+        Object.assign(same, extra, { at: same.at || at, linked: true });
+        if (e.assist) same.assist = e.assist;
+        if (same.assist) delete same.noAssist;
+      } else {
+        if (m.events.length >= EVENTS_MAX) fail('골 기록이 너무 많습니다.');
+        m.events.push({ ...e, ...extra });
+      }
+    }
+    if (m.notGoal) delete m.notGoal[id];
+    sortEvents(m);
+    return m;
+  }
+  if (i >= 0) {
+    // 기록원이 적은 골은 지우지 않고 장면만 뗀다
+    if (m.events[i].linked) { delete m.events[i].scene; delete m.events[i].linked; } else m.events.splice(i, 1);
+  }
+  m.notGoal = m.notGoal || {};
+  if (b.result === 'no') m.notGoal[id] = { by, at }; else delete m.notGoal[id];
+  return m;
 }
 
 // ---------- 계산 ----------
@@ -375,7 +448,7 @@ function lineupFromBoard(board, roster, core) {
 
 module.exports = {
   KINDS, KIND_LABEL, POS_IDS, DURATION_DEFAULT, MatchError,
-  isDate, blank, setMeta, setLineup, follow, addEvent, editEvent, delEvent, cleanVideo,
+  isDate, blank, setMeta, setLineup, follow, addEvent, cleanScenes, scenesOf, markScene, editEvent, delEvent, cleanVideo,
   teamName, memberTeam, scoreOf, scoreFromEvents, stintMinutes, resultFor,
   filterMatches, filterQuick, quickTitle, playerStats, playerGames, matchTitle, lineupFromBoard,
 };

@@ -1690,3 +1690,28 @@ button.fp:focus-visible, .lklist li button:focus-visible { outline: 3px solid va
 #admin input[type=file]::file-selector-button { min-height: 40px; margin-right: 12px; padding: 0 14px; font: inherit; font-weight: 700; color: var(--hw-black); background: var(--hw-gray-0); border: 1px solid #cfd4dc; border-radius: 8px; cursor: pointer; }
 #admin .kitrow .ks small { margin-left: 5px; font-size: 13px; font-weight: 400; color: #667085; }
 #admin .evitem p, #admin .frhelp, #admin .note, .frphead > b { text-wrap: pretty; }
+/* 하이라이트 처리 상태 (한 사람에게만 보임) */
+.frflow h4 { margin-top: 18px; font-size: 16px; font-weight: 800; } .frflow h4 small { margin-left: 4px; font-size: 14px; font-weight: 400; color: #475467; }
+.frstage { margin-top: 10px; font-size: 16px; line-height: 1.55; } .frstage b { display: block; font-size: 20px; font-weight: 800; }
+.frflow.s-error .frstage b { color: #b42318; }
+.frflow .frhelp .plainlink { display: inline; width: auto; min-height: 44px; margin: 0 0 0 6px; padding: 0 4px; font-size: 15px; }
+.frnotes { margin: 8px 0 0; padding-left: 20px; font-size: 16px; line-height: 1.55; } .frnotes li + li { margin-top: 6px; }
+.frpost { margin-top: 8px; padding: 12px; font: inherit; font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--hw-gray-0); border-radius: 8px; user-select: text; }
+/* 골 장면 채우기 */
+.frfill { width: 100%; min-height: 44px; margin-top: 8px; padding: 8px 10px; font: inherit; font-size: 15px; font-weight: 700; color: var(--hw-black); background: #fff; border: 1px solid #cfd4dc; border-radius: 10px; cursor: pointer; }
+.frfill b { display: inline-block; min-width: 22px; margin-left: 4px; padding: 0 6px; line-height: 22px; color: #fff; background: #b42318; border-radius: 11px; font-size: 13px; }
+.frvid.on > iframe.frthumb { position: sticky; top: 0; z-index: 3; }
+.frscenes ol { margin: 8px 0 0; padding: 0; list-style: none; }
+.frscenes li { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px; padding: 12px 0; border-top: 1px solid var(--hw-gray-1); }
+.frscenes li button { min-height: 44px; padding: 6px 10px; font: inherit; font-size: 15px; font-weight: 700; color: var(--hw-black); background: #fff; border: 1px solid #cfd4dc; border-radius: 10px; cursor: pointer; }
+.frscenes li button:disabled { opacity: .5; }
+.frscenes li .frplay { align-self: start; padding: 6px 4px; background: var(--hw-gray-0); }
+.frscenes li p { margin: 0 0 8px; font-size: 15px; line-height: 1.5; }
+.fracts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.frnames { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.frscenes li .frgoal { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 0; }
+.frgoal b { flex: 1 1 100%; font-size: 16px; } .frgoal small { flex: 1; font-size: 14px; color: #475467; }
+.frscenes summary { min-height: 44px; padding: 10px 0; font-size: 15px; font-weight: 700; cursor: pointer; }
+/* 이름을 고르는 동안은 폭을 다 쓴다 */
+.frscenes li.on > div { grid-column: 1 / -1; }
+.frscenes li.on .frplay { grid-column: 1 / -1; justify-self: start; padding: 6px 12px; }

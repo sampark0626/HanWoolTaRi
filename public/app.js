@@ -592,6 +592,7 @@
   let CLIPS = [], vidWeeks = 6;            // 경기 기록에 붙기 전의 영상 · 하이라이트에 보이는 주 수
   let MATCHES = null, MYSTATS = null;     // 하이라이트·내 기록 (한 번 받아 둔다)
   let EVENTS;                             // 일정·참석. undefined = 받는 중, null = 못 받음
+  let FLOW;                               // 하이라이트 처리 상태(단장 본인만). undefined = 볼 수 없거나 받는 중, null = 못 받음
   let POSTS;                              // 게시판과 회비 안내. 뜻은 위와 같다
   let DUES;                               // 내 회비. 뜻은 위와 같다
   let CANREC = false;                     // 하이라이트를 올릴 수 있는 사람인지 (기록원·감독)
@@ -721,6 +722,7 @@
     // --- 하이라이트 ---
     if (CANREC || VIEW_AS || ct >= 0 || myCaps().includes('all')) G.video.push(FR.videoForm((EVENTS || {}).today));
     if (CANREC && !VIEW_AS) G.video.unshift('<section class="frcard"><header><h3>골·도움 기록</h3></header><p class="frhelp">참석 투표한 선수만 불러와 「＋」「−」로 골·도움을 셉니다. 저장하면 시즌 순위표에 바로 반영됩니다.</p><a class="primary linkbtn" href="/matches.html#quick">골·도움 기록하기</a> <a class="ghost linkbtn" href="/matches.html">경기·순위 전체</a></section>');
+    if (!VIEW_AS) G.video.unshift(FR.flow(FLOW));
     G.video.push(FR.videos(MATCHES, CLIPS, vidWeeks), '<a class="ghost linkbtn" href="/matches.html">경기 기록과 순위 보기</a>');
 
     // --- 이벤트: 게시판, 그 아래 열려 있는 투표·신청 ---
@@ -892,12 +894,25 @@
   }
 
   // 경기영상·내 기록은 회원 화면이 뜬 뒤 받아 와서 채운다 (첫 화면을 붙잡지 않는다)
+  async function loadFlow() {
+    const who = voter;
+    let f = null;
+    try { const r = await fetch('/api/matches/flow', { cache: 'no-store' }); if (r.ok) f = await r.json(); } catch (e) { /* 못 받으면 다시 불러오기를 보여준다 */ }
+    if (voter !== who) return;
+    FLOW = f;
+    if ($('home').classList.contains('on')) renderHome();
+  }
+  async function flowAct(b) {
+    if (b.dataset.flow === 'reload') { b.disabled = true; return loadFlow(); }
+    try { await navigator.clipboard.writeText(FLOW.post.text); b.textContent = '복사했습니다'; setTimeout(() => { b.textContent = '글 복사'; }, 2000); }
+    catch (e) { getSelection().selectAllChildren($('flowPost')); b.textContent = '글을 선택했습니다. 길게 눌러 복사해 주세요'; }
+  }
   async function loadHomeExtras() {
     const who = voter;
     loadDues();
     loadPosts().then(() => { if (voter === who && $('home').classList.contains('on')) renderHome(); });
     const [ms, st, meta] = await Promise.all([
-      MATCHES ? MATCHES : fetch('/api/matches').then(r => (r.ok ? r.json() : { matches: [] })).then(j => { CLIPS = j.clips || CLIPS; return j.matches || []; }).catch(() => []),
+      MATCHES ? MATCHES : fetch('/api/matches').then(r => (r.ok ? r.json() : { matches: [] })).then(j => { CLIPS = j.clips || CLIPS; if (j.flow) loadFlow(); return j.matches || []; }).catch(() => []),
       fetch('/api/match-stats/player?name=' + encodeURIComponent(who)).then(r => (r.ok ? r.json() : null)).catch(() => null),
       fetch('/api/matches/meta').then(r => (r.ok ? r.json() : null)).catch(() => null),
     ]);
@@ -1105,17 +1120,86 @@
   }
   // 누른 자리에서 바로 재생한다. 유튜브 주소가 아니면 새 창으로 여는 링크만 쓴다.
   let playing = null;
-  function playVideo(b) {
+  function playVideo(b, start = 0) {
     const id = b.dataset.yt; if (!id) return;
     const fr = document.createElement('iframe');
     fr.className = 'frthumb'; fr.title = '하이라이트 영상';
-    fr.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0`;
+    fr.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0${start ? '&start=' + start : ''}`;
     fr.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; fr.allowFullscreen = true;
     // 한 번에 하나만 재생한다. 보던 것은 다시 썸네일로 돌린다.
-    if (playing && playing.fr.isConnected) { playing.fr.closest('.frvid').classList.remove('on'); playing.fr.replaceWith(playing.b); }
+    if (playing && playing.fr.isConnected) { const old = playing.fr.closest('.frvid'), box = old.querySelector('.frscenes'); if (!box || box.hidden) old.classList.remove('on'); playing.fr.replaceWith(playing.b); }
     playing = { fr, b };
     b.closest('.frvid').classList.add('on');
     b.replaceWith(fr);
+  }
+
+  // ---------- 골 장면 채우기: 영상을 본 회원 누구나 ----------
+  // 영상이 끊기지 않게 화면 전체를 다시 그리지 않고 그 영상 아래 목록만 바꾼다.
+  let SC = { mid: 0, ui: null };
+  function drawScenes(art) {
+    const m = MATCHES.find(x => x.id === SC.mid), box = art.querySelector('.frscenes');
+    box.innerHTML = FR.scenes(m, SC.ui, CFG.roster);
+    art.querySelector('.frfill').innerHTML = box.hidden ? FR.sceneBtn(m) : '골 기록 닫기';
+  }
+  function openScenes(b) {
+    const art = b.closest('.frvid'), open = art.querySelector('.frscenes').hidden;
+    document.querySelectorAll('.frscenes:not([hidden])').forEach(x => {
+      const a = x.closest('.frvid'); x.hidden = true; x.innerHTML = '';
+      a.querySelector('.frfill').innerHTML = FR.sceneBtn(MATCHES.find(y => y.id === SC.mid));
+      if (!a.querySelector('iframe')) a.classList.remove('on');
+    });
+    SC = { mid: +b.dataset.fill, ui: null };
+    if (!open) return;
+    art.querySelector('.frscenes').hidden = false; art.classList.add('on');
+    drawScenes(art);
+    art.scrollIntoView({ block: 'start' });
+  }
+  function sceneAct(b) {
+    const art = b.closest('.frvid'), sid = +b.dataset.sid, m = MATCHES.find(x => x.id === SC.mid), s = m.scenes.find(x => x.id === sid);
+    const more = !!(art.querySelector('[data-more]') || {}).open;
+    const ui = SC.ui && SC.ui.sid === sid ? SC.ui : { sid }, act = b.dataset.sc;
+    const go = x => { SC.ui = { ...ui, err: '', more, ...x }; drawScenes(art); };
+    const put = x => sendScene(art, m, s, { rev: s.rev, ...x }, { ...ui, more });
+    if (act === 'play') {
+      const fr = art.querySelector('iframe.frthumb');
+      if (fr) fr.src = fr.src.replace(/&start=\d+/, '') + '&start=' + s.t; else playVideo(art.querySelector('button.frthumb'), s.t);
+      return;
+    }
+    if (act === 'team') return go({ step: 'scorer', team: +b.dataset.t, og: false, scorer: null });
+    if (act === 'og') return go({ og: !ui.og });
+    if (act === 'edit') {
+      // 빈칸만 남았으면 그 칸부터 묻는다
+      if (s.state === 'goal' && !s.done) return go({ step: s.scorer ? 'assist' : 'scorer', team: s.team, og: s.og, scorer: s.scorer });
+      return go({ step: 'pick' });
+    }
+    if (act === 'back') return go({ step: ui.step === 'assist' ? 'scorer' : ui.step === 'scorer' ? 'pick' : '' });
+    if (act === 'no') return put({ result: 'no' });
+    if (act === 'undo') return put({ result: 'open' });
+    if (act === 'unknown') return put({ result: 'goal', team: ui.team, og: ui.og });
+    if (act === 'name' && ui.step === 'scorer') return ui.og ? put({ result: 'goal', team: ui.team, og: true, scorer: b.dataset.n }) : go({ step: 'assist', scorer: b.dataset.n });
+    const goal = { result: 'goal', team: ui.team, scorer: ui.scorer };
+    if (act === 'name') return put({ ...goal, assist: b.dataset.n });
+    if (act === 'noassist') return put({ ...goal, noAssist: true });
+    if (act === 'noidea') return put(goal);
+  }
+  async function sendScene(art, m, s, body, ui) {
+    SC.ui = { ...ui, err: '', busy: true }; drawScenes(art);
+    let next = null, err = '';
+    try { next = (await postJson(`/api/matches/${m.id}/scenes/${s.id}${keyQ()}`, { ...body, ...whoBody() })).match; }
+    catch (e) {
+      err = e.message;
+      // 다른 분이 먼저 적었을 수 있다. 최신 내용을 받아 같이 보여준다
+      const j = await fetch('/api/matches', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+      next = j && j.matches.find(x => x.id === m.id);
+    }
+    const i = MATCHES.findIndex(x => x.id === m.id);
+    if (next) MATCHES[i] = next;
+    if (SC.mid !== m.id || !art.isConnected) return;
+    const moved = next && next.scenes.find(x => x.id === s.id);
+    SC.ui = err ? { ...ui, busy: false, err, step: moved && moved.rev !== s.rev ? '' : ui.step } : { more: ui.more };
+    drawScenes(art);
+    const h = art.querySelector('h4');
+    if (next) h.innerHTML = `${FR.esc(next.label + '경기')}${next.goals || next.manualScore ? ` <span>${FR.esc(next.score.join(' : '))}</span>` : ''}`;
   }
 
   // ---------- 총무 탭: 게시판·영상 / 회비 ----------
@@ -1977,8 +2061,11 @@
   $('adCal').addEventListener('change', e => { if (e.target.name === 'kind') evTitleLabel(); });
   $('cards').addEventListener('click', e => {
     const ft = e.target.closest('[data-foot]'); if (ft) return saveFoot(ft);
-    const x = e.target.closest('[data-pact],[data-post],[data-team],[data-share],[data-tab],[data-weeks],.frthumb,[data-go]'); if (!x) return;
+    const x = e.target.closest('[data-pact],[data-post],[data-team],[data-share],[data-tab],[data-weeks],[data-flow],[data-fill],[data-sc],.frthumb,[data-go]'); if (!x) return;
     const d = x.dataset;
+    if (d.flow) return flowAct(x);
+    if (d.fill) return openScenes(x);
+    if (d.sc) return sceneAct(x);
     if (d.pact) return postAct(x);
     if (d.post) return togglePost(+d.post);
     if (d.team) { teamSeg = +d.team; return renderHome(); }

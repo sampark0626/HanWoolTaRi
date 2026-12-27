@@ -22,13 +22,14 @@ const crypto = require('crypto');
 const R = require('./match-rules');
 const Q = require('./quick-rules');
 const ER = require('./event-rules');
+const FLOW = require('./flow-rules');
 const C = require('./public/core');
 
 module.exports = function mountMatches(app, deps) {
   const {
     store, settings, boardStore, roles = null, ROSTER, ROSTER_VIEW, LABELS, AUTH, NEED_CODE,
     codeOk, guard, tooMany, noteFail, fails, IS_PROD, HL_KEY, accounts,
-    quickStore = null, eventStore = null, numbers = null,
+    quickStore = null, eventStore = null, numbers = null, HL_OWNER = '', SITE = '',
     login = require('./login-gate')(accounts),
   } = deps;
   const labelOf = n => LABELS[n] || n;
@@ -48,7 +49,7 @@ module.exports = function mountMatches(app, deps) {
     res.set('Cache-Control', 'no-store');
     try { await fn(req, res); }
     catch (e) {
-      if (e instanceof R.MatchError || e instanceof Q.QuickError) return res.status(e.status).json({ error: e.message });
+      if (e instanceof R.MatchError || e instanceof Q.QuickError || e instanceof FLOW.FlowError) return res.status(e.status).json({ error: e.message });
       console.error('[경기]', e);
       res.status(503).json({ error: '경기 기록을 불러오지 못했습니다. 잠시 뒤에 다시 해주세요.' });
     }
@@ -80,7 +81,9 @@ module.exports = function mountMatches(app, deps) {
 
   // 기록원 확인. 총무 열쇠가 있으면 그것으로 통과. 성공하면 {admin, name, canDeleteAll}.
   // canDeleteAll: 골 기록·직접 넣은 점수·하이라이트가 있는 경기도 지울 수 있는지 — 총무(열쇠)와 회장·운영단(직책)만.
-  async function recAuth(req, res) {
+  // any: 골 장면 채우기처럼 회원이면 누구나 할 수 있는 일. 본인 확인은 똑같이 한다.
+  async function recAuth(req, res, any = false) {
+    const may = async n => (any ? (await rosterSet()).has(n) : canRecord(n));
     if (req.query.key) {
       if (!guard(req, res)) return null;
       return { admin: true, name: req.role ? req.role.name : null, canDeleteAll: true };
@@ -91,18 +94,18 @@ module.exports = function mountMatches(app, deps) {
       const me = await login.need(req, res);
       if (!me) return null;
       const role = await roleRecords(req);
-      if (await canRecord(me)) return { admin: false, name: me, viaLogin: true, canDeleteAll: role };
+      if (await may(me)) return { admin: false, name: me, viaLogin: true, canDeleteAll: role };
       if (role) return { admin: false, name: me, viaLogin: true, canDeleteAll: true };
       bad(res, '기록원이나 자체전 감독만 기록할 수 있습니다. 총무에게 기록원 지정을 요청해 주세요.', 403);
       return null;
     }
     if (accounts && !who.name) {
       const me = await accounts.memberOf(req);
-      if (me && (await canRecord(me))) return { admin: false, name: me, viaLogin: true, canDeleteAll: false };
+      if (me && (await may(me))) return { admin: false, name: me, viaLogin: true, canDeleteAll: false };
       if (me) { bad(res, '기록원이나 자체전 감독만 기록할 수 있습니다. 총무에게 기록원 지정을 요청해 주세요.', 403); return null; }
     }
     const name = String(who.name || '');
-    if (!(await canRecord(name))) { bad(res, '기록원이나 자체전 감독만 기록할 수 있습니다. 총무에게 기록원 지정을 요청해 주세요.', 403); return null; }
+    if (!(await may(name))) { bad(res, '기록원이나 자체전 감독만 기록할 수 있습니다. 총무에게 기록원 지정을 요청해 주세요.', 403); return null; }
     if (NEED_CODE) {
       if (!Object.prototype.hasOwnProperty.call(AUTH, name)) {
         bad(res, '연락처가 등록되지 않아 본인 확인을 할 수 없습니다. 총무에게 대신 요청해 주세요.', 403);
@@ -137,6 +140,8 @@ module.exports = function mountMatches(app, deps) {
       videoTitle: m.video ? m.video.title : null,
       drive: (m.video && m.video.drive) || null,
       drives: drivesOf(m.video),
+      scenes: R.scenesOf(m).map(s => ({ ...s, ...(s.scorer ? { scorerLabel: labelOf(s.scorer) } : {}), ...(s.assist ? { assistLabel: labelOf(s.assist) } : {}), ...(s.by ? { byLabel: labelOf(s.by) } : {}) })),
+      squad: [0, 1].map(t => [...new Set(m.lineup.filter(r => r.team === t).map(r => r.member))]),
     };
   }
   function detail(m) {
@@ -211,7 +216,7 @@ module.exports = function mountMatches(app, deps) {
           detailed: detailedDates.has(q.date),
         };
       });
-    res.json({ matches: await strip(req, list.map(summary)), quick: qList, years: yearsOf([...all, ...quick]), clips: CLIPS });
+    res.json({ matches: await strip(req, list.map(summary)), quick: qList, years: yearsOf([...all, ...quick]), clips: CLIPS, ...((await isOwner(req)) ? { flow: true } : {}) });
   }));
 
   app.get('/api/matches/:id(\\d+)', wrap(async (req, res) => {
@@ -315,6 +320,15 @@ module.exports = function mountMatches(app, deps) {
     res.json({ ok: true, match: detail(m) });
   }));
 
+  // 골 장면 채우기 — 회원이면 누구나. 영상을 보고 누구의 골이고 도움인지, 골이 아닌지 적는다.
+  app.post('/api/matches/:id(\\d+)/scenes/:sid(\\d+)', wrap(async (req, res) => {
+    const a = await recAuth(req, res, true);
+    if (!a) return;
+    const known = await rosterSet();
+    const m = await store.update(idOf(req), d => R.markScene(d, Number(req.params.sid), req.body || {}, a.name || '총무', known));
+    res.json({ ok: true, match: await strip(req, summary(m)) });
+  }));
+
   // 경기 지우기 — 총무(열쇠)와 회장·운영단(직책)은 골 기록·직접 점수·하이라이트가 있어도 지운다.
   // 일반 기록원은 잘못 만든 빈 경기만 지우고, 일반 회원은 위 recAuth 에서 막힌다.
   app.post('/api/matches/:id(\\d+)/delete', wrap(async (req, res) => {
@@ -369,11 +383,15 @@ module.exports = function mountMatches(app, deps) {
     const label = Number(b.label);
     if (!Number.isInteger(label) || label < 1 || label > 20) return bad(res, '경기 번호가 맞지 않습니다.');
     const video = R.cleanVideo({ url: b.url, title: b.title, drive: b.drive, drives: b.drives });
+    const scenes = b.scenes === undefined ? null : R.cleanScenes(b.scenes);
     const fill = d => {
+      // 장면 목록 없이 같은 영상을 다시 보내면 전에 받은 목록을 지킨다
+      const list = scenes || (d.video && d.video.url === video.url && d.video.scenes) || [];
       // 같은 영상을 원본 링크 없이 다시 보내면, 전에 적어 둔 원본 링크는 지우지 않는다
       const keep = !video.drive && d.video && d.video.url === video.url ? drivesOf(d.video) : drivesOf(video);
       d.video = { ...video, drive: keep[0] || null };
       if (keep.length > 1) d.video.drives = keep;
+      if (list.length) d.video.scenes = list;
       const untouched = !d.lineup.length && !d.events.length && !d.opponent;
       if (R.KINDS.includes(b.kind) && untouched) d.kind = b.kind;
       if (d.kind === 'opponent' && !d.opponent && b.opponent) R.setMeta(d, { opponent: b.opponent });
@@ -395,6 +413,30 @@ module.exports = function mountMatches(app, deps) {
       const upd = await store.update(again.id, fill);
       return res.json({ ok: true, id: upd.id, created: false });
     }
+  }));
+
+  // ---------- 하이라이트 처리 상태 (단장 본인만) ----------
+  // 이름만으로는 열지 않는다. 가입할 때 이름은 본인이 적는 것이라, 번호까지 확인된 계정이어야 한다.
+  async function isOwner(req) {
+    if (!HL_OWNER || !accounts || !accounts.enabled) return false;
+    const p = await accounts.principal(req);
+    return !!(p && p.phoneOk && p.name === HL_OWNER);
+  }
+  const readFlow = async () => { try { return JSON.parse((await settings.get('hl_flow')) || 'null') || {}; } catch (e) { return {}; } };
+  let flowTurn = Promise.resolve();                 // 단계와 확인할 일이 동시에 와도 서로 덮지 않게 차례로 적는다
+  app.post('/api/matches/flow', wrap(async (req, res) => {
+    if (!HL_KEY) return bad(res, '영상 연동이 설정되지 않았습니다 (HL_KEY).', 503);
+    if (!keyOk(req.get('x-hl-key'))) return bad(res, '연동 키가 맞지 않습니다.', 403);
+    const run = flowTurn.then(async () => settings.set('hl_flow', JSON.stringify(FLOW.merge(await readFlow(), req.body, new Date().toISOString()))));
+    flowTurn = run.catch(() => {});
+    await run;
+    res.json({ ok: true });
+  }));
+  app.get('/api/matches/flow', wrap(async (req, res) => {
+    // 볼 수 없는 분에게는 이런 화면이 있다는 것도 알리지 않는다
+    if (!(await isOwner(req))) return bad(res, '없는 주소입니다.', 404);
+    const f = await readFlow();
+    res.json({ state: f.state || null, notes: f.notes || null, post: FLOW.bandText(await store.all(), SITE || `${req.protocol}://${req.get('host')}`) });
   }));
 
   // ---------- 간단 골·도움 기록 ----------

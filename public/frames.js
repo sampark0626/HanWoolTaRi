@@ -175,7 +175,7 @@
   function weeks(ms, clips) {
     const list = ms.filter(x => x.video && x.date).map(x => ({
       date: x.date, part: x.label + '경기', yt: ytId(x.video), url: x.video, drives: x.drives || (x.drive ? [x.drive] : []),
-      vs: x.kind === 'opponent' ? (x.teams || [])[1] || '' : '', score: x.goals || x.manualScore ? x.score.join(' : ') : '' }));
+      id: x.id, m: x, vs: x.kind === 'opponent' ? (x.teams || [])[1] || '' : '', score: x.goals || x.manualScore ? x.score.join(' : ') : '' }));
     const ids = new Set(list.map(x => x.yt)), games = new Set(list.map(x => x.date + x.part));
     for (const c of clips || []) if (!ids.has(c.yt) && !games.has(c.date + c.part)) list.push({ ...c, url: 'https://youtu.be/' + c.yt });
     list.sort((p, q) => p.date.localeCompare(q.date) || p.part.localeCompare(q.part, 'ko', { numeric: true }));
@@ -188,6 +188,45 @@
     const ds = [...new Set(w.items.map(x => x.date))], vs = [...new Set(w.items.map(x => x.vs || ''))];
     return `${w.key.slice(0, 4) === year ? '' : w.key.slice(0, 4) + '년 '}${ds.map(md).join(' · ')}${vs.length === 1 && vs[0] ? ' ' + esc(vs[0]) + '전' : ''}`;
   };
+  // ---------- 골 장면 채우기 ----------
+  // 처리기가 골로 본 장면을 먼저 보여주고, 회원들이 득점자와 도움을 함께 채운다. 나머지 슈팅 장면은 접어 둔다(놓친 골 찾기).
+  const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const goalish = s => s.ai === 'goal' || s.state === 'goal';
+  const sceneLeft = m => (m.scenes || []).filter(s => goalish(s) && !s.done).length;
+  // ui: 지금 적고 있는 장면 { sid, step:'pick'|'scorer'|'assist', team, og, scorer, err, busy }
+  function sceneRow(m, s, ui, roster) {
+    const on = ui && ui.sid === s.id, b = (act, text, x = '') => `<button type="button" data-sc="${act}" data-sid="${s.id}"${on && ui.busy ? ' disabled' : ''}${x}>${text}</button>`;
+    const has = t => t === 0 || m.kind === 'scrimmage', lab = n => esc((roster.find(r => r.v === n) || { label: n }).label);
+    const names = (side, skip) => {
+      const mine = m.squad[side].filter(n => n !== skip), rest = roster.map(r => r.v).filter(n => n !== skip && !mine.includes(n) && !m.squad[1 - side].includes(n));
+      const grid = l => `<div class="frnames">${l.map(n => b('name', lab(n), ` data-n="${esc(n)}"`)).join('')}</div>`;
+      return mine.length ? grid(mine) + `<details><summary>명단에 없는 회원</summary>${grid(rest)}</details>` : grid(rest);
+    };
+    let body;
+    if (on && ui.step === 'scorer') {
+      const side = ui.og ? 1 - ui.team : ui.team;
+      body = `<p>${esc(m.teams[ui.team])} 골입니다. ${ui.og ? '자책골을 넣은' : '골을 넣은'} 선수를 눌러 주세요.</p>
+        <div class="fracts">${b('unknown', has(side) ? '누군지 모름' : '이대로 저장')}${b('og', ui.og ? '자책골 아님' : '자책골')}${b('back', '뒤로')}</div>${has(side) ? names(side) : ''}`;
+    } else if (on && ui.step === 'assist') {
+      body = `<p>${lab(ui.scorer)} 골입니다. 도움을 준 선수를 눌러 주세요.</p>
+        <div class="fracts">${b('noassist', '도움 없음')}${b('noidea', '도움은 모름')}${b('back', '뒤로')}</div>${names(ui.team, ui.scorer)}`;
+    } else if (s.state === 'open' || (on && ui.step === 'pick')) {
+      body = `<div class="fracts">${b('team', esc(m.teams[0]) + ' 골', ' data-t="0"')}${b('team', esc(m.teams[1]) + ' 골', ' data-t="1"')}${b('no', '골 아님')}${s.state === 'open' ? '' : b('undo', '기록 지우기') + b('back', '닫기')}</div>`;
+    } else {
+      const who = s.state === 'no' ? '골 아님' : !has(s.og ? 1 - s.team : s.team) ? `${esc(m.teams[s.team])} 골${s.og ? ' (상대 자책골)' : ''}`
+        : s.scorer ? `${esc(s.scorerLabel)} ${s.og ? '자책골' : '골'}${s.assist ? ` · 도움 ${esc(s.assistLabel)}` : s.noAssist || s.og ? '' : ' · 도움을 채워 주세요'}` : `${esc(m.teams[s.team])} ${s.og ? '상대 자책골' : '골'} · 득점자를 채워 주세요`;
+      body = `<p class="frgoal"><b>${who}</b>${s.byLabel ? `<small>${esc(s.byLabel)} 님이 적음</small>` : ''}${b('edit', s.done ? '고치기' : '채우기')}</p>`;
+    }
+    return `<li class="${s.done ? 'done' : ''}${on && /scorer|assist/.test(ui.step) ? ' on' : ''}"><button type="button" class="frplay" data-sc="play" data-sid="${s.id}" aria-label="${mmss(s.t)} 장면 보기">▶ ${mmss(s.t)}</button>
+      <div>${body}${on && ui.err ? `<p class="err" role="alert">${esc(ui.err)}</p>` : ''}</div></li>`;
+  }
+  function scenes(m, ui, roster = []) {
+    const main = m.scenes.filter(goalish), rest = m.scenes.filter(s => !goalish(s)), left = sceneLeft(m), row = s => sceneRow(m, s, ui, roster);
+    return `<p class="frhelp">${main.length ? `골로 보이는 장면 ${main.length}개${left ? ` 중 ${left}개를 채워 주세요.` : '를 모두 채웠습니다. 고맙습니다.'}` : '자동으로 찾은 골 장면이 없습니다. 아래 슈팅 장면에서 골을 찾아 주세요.'} 시각을 누르면 그 장면이 나옵니다. 회원 누구나 적고 고칠 수 있습니다.</p>
+      ${main.length ? `<ol>${main.map(row).join('')}</ol>` : ''}
+      ${rest.length ? `<details${!main.length || (ui && (ui.more || rest.some(s => s.id === ui.sid))) ? ' open' : ''} data-more><summary>빠진 골 찾기 · 다른 슈팅 장면 ${rest.length}개</summary><ol>${rest.map(row).join('')}</ol></details>` : ''}`;
+  }
+  const sceneBtn = m => { const n = sceneLeft(m); return m.scenes.some(goalish) ? (n ? `골 기록 채우기 <b>${n}</b>` : '골 기록 보기') : '골 장면 찾기'; };
   function videos(ms, clips, show = 6, year = String(new Date().getFullYear())) {
     if (!ms) return '<p class="frhelp">불러오는 중…</p>';
     const ws = weeks(ms, clips);
@@ -197,8 +236,30 @@
           ${x.yt ? `<img src="https://i.ytimg.com/vi/${x.yt}/mqdefault.jpg" width="320" height="180" alt="" loading="lazy">` : ''}<i></i></button>
         <h4>${esc(x.part)}${x.score ? ` <span>${esc(x.score)}</span>` : ''}</h4>
         <p class="frvlinks"><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">유튜브에서 보기</a>${
-          (x.drives || []).map((u, i, all) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">원본 영상${all.length > 1 ? ' ' + (i + 1) : ''} (구글 드라이브)</a>`).join('')}</p></article>`).join('')}</div></section>`).join('')
+          (x.drives || []).map((u, i, all) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">원본 영상${all.length > 1 ? ' ' + (i + 1) : ''} (구글 드라이브)</a>`).join('')}</p>${x.m && (x.m.scenes || []).length ? `<button type="button" class="frfill" data-fill="${x.id}">${sceneBtn(x.m)}</button><div class="frscenes" hidden></div>` : ''}</article>`).join('')}</div></section>`).join('')
       + (ws.length > show ? `<button type="button" class="ghost" data-weeks="${show + 6}">지난 영상 더 보기</button>` : '');
+  }
+  // ---------- 하이라이트 처리 상태 (단장 본인만) ----------
+  const hm = iso => new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(11, 16);
+  const when = iso => `${day(iso)} ${hm(iso)}`;
+  function flow(f, now = Date.now()) {
+    if (f === undefined) return '';
+    const head = '<header><h3>하이라이트 처리 상태</h3><span>나만 보임</span></header>';
+    if (!f) return `<section class="frcard frflow">${head}<p class="frhelp">처리 상태를 불러오지 못했습니다.</p><button type="button" class="ghost" data-flow="reload">다시 불러오기</button></section>`;
+    const s = f.state, n = s ? s.videos : 0, vids = n ? `영상 ${n}개` : '영상';
+    const say = !s ? ['아직 받은 소식이 없습니다', '다음 확인 때부터 보입니다.'] : {
+      idle: ['처리할 영상이 없습니다', '00_upload에 영상을 올리면 여기에 보입니다.'],
+      upload: [`${vids} 업로드됨`, s.startAt ? (Date.parse(s.startAt) > now ? `새 영상이 더 없으면 ${hm(s.startAt)} 이후에 자동으로 시작합니다.` : '곧 자동으로 시작합니다.') : '01_inbox로 옮기면 시작합니다.'],
+      queued: [`${vids} 시작 대기 중`, '곧 하이라이트 제작을 시작합니다.'],
+      working: ['하이라이트 제작 중', '끝나면 알림이 갑니다. 화면을 닫아도 계속됩니다.'],
+      error: ['처리가 멈췄습니다', '다시 시도하는 중일 수 있습니다. 한 시간 넘게 그대로면 Kaggle의 실행 기록을 확인해 주세요.'],
+    }[s.stage];
+    // 한 시간마다 소식이 온다. 두 시간 넘게 없으면 위의 단계를 믿을 수 없다
+    const stale = s && now - Date.parse(s.at) > 2 * 3600000;
+    const notes = f.notes && f.notes.items.length ? `<h4>확인할 일 <small>${when(f.notes.at)}</small></h4><ul class="frnotes">${f.notes.items.map(x => `<li>${esc(x.replace(/^※\s*/, ''))}</li>`).join('')}</ul>` : '';
+    const post = f.post ? `<h4>밴드에 붙일 글 <small>${esc(md(f.post.date))} ${f.post.count}경기</small></h4><pre class="frpost" id="flowPost">${esc(f.post.text)}</pre><button type="button" class="primary" data-flow="copy">글 복사</button>` : '';
+    return `<section class="frcard frflow s-${s ? s.stage : 'none'}">${head}<p class="frstage"><b>${esc(say[0])}</b>${esc(say[1])}</p>
+      ${s ? `<p class="frhelp">${stale ? '두 시간 넘게 새 소식이 없습니다. ' : ''}마지막 소식 ${when(s.at)} <button type="button" class="plainlink" data-flow="reload">새로고침</button></p>` : ''}${notes}${post}</section>`;
   }
   const videoForm = today => `<details class="frvform"><summary>영상 올리기</summary><form class="evform" id="vidForm">
       <div class="evrow"><label>경기 날짜<input type="date" name="date" required value="${today || ''}"></label>
@@ -209,7 +270,7 @@
       <p class="hintline">같은 날짜, 같은 번호의 영상이 이미 있으면 새 영상으로 바뀝니다.</p>
       <p class="err" role="alert" hidden></p><button class="primary" type="submit">올리기</button></form></details>`;
 
-  const api = { TABS, HREF, md, tabs, pageTabs, plainTitle, kindBadge, left, calendar, onDate, attendance, dues, duesLine, payLinks, payAmount, titles, rules, posts, postForm, weeks, videos, videoForm, won, esc, ytId };
+  const api = { TABS, HREF, md, tabs, pageTabs, plainTitle, kindBadge, left, calendar, onDate, attendance, dues, duesLine, payLinks, payAmount, titles, rules, posts, postForm, weeks, videos, scenes, sceneBtn, sceneLeft, flow, videoForm, won, esc, ytId };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.Frames = api;
 })();

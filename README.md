@@ -416,18 +416,32 @@ POST /api/match-goals/clear             { date }  — 기록원·총무 (저장�
 POST /api/matches/video
 x-hl-key: <HL_KEY>
 { "date": "2026-12-14", "label": 1, "url": "https://youtu.be/...", "title": "...",
-  "kind": "scrimmage" | "opponent", "opponent": "성수FC" }
+  "kind": "scrimmage" | "opponent", "opponent": "성수FC",
+  "scenes": [{ "id": 604, "t": 83, "ai": "goal|shot|save" }] }
 ```
 
 - 날짜+번호로 경기를 찾아 영상을 붙인다. **없으면 빈 경기를 만든다** — 나중에 기록원이 라인업·골을 채운다.
 - 경기 종류·상대 이름은 **비어 있을 때만** 채운다. 사람이 적은 값이 이긴다.
+- `scenes`는 하이라이트 속 슈팅 장면이다(`id` 원본에서의 초, `t` 하이라이트에서의 초). 하이라이트 화면의 「골 기록 채우기」에서 **회원 누구나** 득점자와 도움을 적거나 「골 아님」을 누른다. 적은 골은 경기 기록의 골 한 줄이 되고, 누가 적었는지 남는다.
 - YouTube 주소(`youtu.be`, `youtube.com`)만 받는다.
+
+```
+POST /api/matches/flow
+x-hl-key: <HL_KEY>
+{ "state": { "stage": "idle|upload|queued|working|error", "videos": 3, "startAt": "2026-12-27T05:00:00Z" },
+  "notes": ["확인할 일"] }
+```
+
+- 하이라이트 화면 맨 위의 「하이라이트 처리 상태」에 보인다. `state`는 자동 시작 스크립트가, `notes`는 영상 처리기가 보낸다. 온 것만 바꾼다.
+- `HL_OWNER`로 정한 **한 사람**에게만 보인다. 전화번호까지 확인된 계정이어야 하고, 직책으로는 열리지 않는다.
+- 밴드에 붙일 글은 가장 최근 날짜의 경기 기록에서 만든다.
 
 ## 환경변수 (추가 1개)
 
 | 이름 | 필수 | 설명 |
 |---|---|---|
 | `HL_KEY` | △ | HLEditor 연동 키(긴 문자열). 없으면 영상 연동만 꺼지고 나머지는 돈다. HLEditor 쪽 비밀값과 같은 값을 넣는다 |
+| `HL_OWNER` | △ | 하이라이트 처리 상태를 보는 한 사람의 명부 이름. 없으면 그 화면만 꺼진다 |
 
 ## 저장
 

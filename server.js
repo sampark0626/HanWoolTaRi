@@ -568,6 +568,8 @@ try {
     codeOk, guard, tooMany, noteFail, fails, login,
     IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
     HL_KEY: process.env.HL_KEY || '',
+    HL_OWNER: (process.env.HL_OWNER || '').trim(),       // 하이라이트 처리 상태를 보는 한 분 (명부 이름)
+    SITE: process.env.RENDER_EXTERNAL_URL || '',
     accounts, roles,
   });
 } catch (e) {
