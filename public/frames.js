@@ -257,7 +257,7 @@
     // 한 시간마다 소식이 온다. 두 시간 넘게 없으면 위의 단계를 믿을 수 없다
     const stale = s && now - Date.parse(s.at) > 2 * 3600000;
     const notes = f.notes && f.notes.items.length ? `<h4>확인할 일 <small>${when(f.notes.at)}</small></h4><ul class="frnotes">${f.notes.items.map(x => `<li>${esc(x.replace(/^※\s*/, ''))}</li>`).join('')}</ul>` : '';
-    const post = f.post ? `<h4>밴드에 붙일 글 <small>${esc(md(f.post.date))} ${f.post.count}경기</small></h4><pre class="frpost" id="flowPost">${esc(f.post.text)}</pre><button type="button" class="primary" data-flow="copy">글 복사</button>` : '';
+    const post = f.post ? `<h4>밴드에 붙일 글 <small>${esc(md(f.post.date))} ${f.post.count}경기</small></h4><pre class="frband" id="flowPost">${esc(f.post.text)}</pre><button type="button" class="primary" data-flow="copy">글 복사</button>` : '';
     return `<section class="frcard frflow s-${s ? s.stage : 'none'}">${head}<p class="frstage"><b>${esc(say[0])}</b>${esc(say[1])}</p>
       ${s ? `<p class="frhelp">${stale ? '두 시간 넘게 새 소식이 없습니다. ' : ''}마지막 소식 ${when(s.at)} <button type="button" class="plainlink" data-flow="reload">새로고침</button></p>` : ''}${notes}${post}</section>`;
   }

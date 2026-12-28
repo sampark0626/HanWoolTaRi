@@ -11,6 +11,7 @@
   const KN = window.KitNum;
   const EV = window.Schedule;
   const FR = window.Frames;
+  const RV = window.Review;
   const POSBY = C.POS_BY;
   const codeOf = id => C.POS_CODE[id] || id;   // 화면에 쓰는 약자
   // 위(상대 골대)에서 아래(우리 골대)로. 좌우가 있는 자리는 한 줄에 둘을 나란히 놓는다.
@@ -593,6 +594,8 @@
   let MATCHES = null, MYSTATS = null;     // 하이라이트·내 기록 (한 번 받아 둔다)
   let EVENTS;                             // 일정·참석. undefined = 받는 중, null = 못 받음
   let FLOW;                               // 하이라이트 처리 상태(단장 본인만). undefined = 볼 수 없거나 받는 중, null = 못 받음
+  let REVIEW;                             // 영상 검토(단장 본인만). 뜻은 위와 같다
+  const RVUI = { open: '', ask: '', busy: '', err: '', months: false, draft: {} };   // 보내기 전의 표시는 여기에만 있다
   let POSTS;                              // 게시판과 회비 안내. 뜻은 위와 같다
   let DUES;                               // 내 회비. 뜻은 위와 같다
   let CANREC = false;                     // 하이라이트를 올릴 수 있는 사람인지 (기록원·감독)
@@ -722,7 +725,7 @@
     // --- 하이라이트 ---
     if (CANREC || VIEW_AS || ct >= 0 || myCaps().includes('all')) G.video.push(FR.videoForm((EVENTS || {}).today));
     if (CANREC && !VIEW_AS) G.video.unshift('<section class="frcard"><header><h3>골·도움 기록</h3></header><p class="frhelp">참석 투표한 선수만 불러와 「＋」「−」로 골·도움을 셉니다. 저장하면 시즌 순위표에 바로 반영됩니다.</p><a class="primary linkbtn" href="/matches.html#quick">골·도움 기록하기</a> <a class="ghost linkbtn" href="/matches.html">경기·순위 전체</a></section>');
-    if (!VIEW_AS) G.video.unshift(FR.flow(FLOW));
+    if (!VIEW_AS) G.video.unshift(FR.flow(FLOW), REVIEW === undefined ? '' : `<section class="frcard frflow" id="rvBox">${RV.html(REVIEW, RVUI)}</section>`);
     G.video.push(FR.videos(MATCHES, CLIPS, vidWeeks), '<a class="ghost linkbtn" href="/matches.html">경기 기록과 순위 보기</a>');
 
     // --- 이벤트: 게시판, 그 아래 열려 있는 투표·신청 ---
@@ -896,11 +899,49 @@
   // 경기영상·내 기록은 회원 화면이 뜬 뒤 받아 와서 채운다 (첫 화면을 붙잡지 않는다)
   async function loadFlow() {
     const who = voter;
-    let f = null;
-    try { const r = await fetch('/api/matches/flow', { cache: 'no-store' }); if (r.ok) f = await r.json(); } catch (e) { /* 못 받으면 다시 불러오기를 보여준다 */ }
+    const get = async u => { try { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch (e) { return null; } };   // 못 받으면 다시 불러오기를 보여준다
+    const [f, rv] = await Promise.all([get('/api/matches/flow'), get('/api/matches/review')]);
     if (voter !== who) return;
-    FLOW = f;
+    FLOW = f; REVIEW = rv;
     if ($('home').classList.contains('on')) renderHome();
+  }
+  // --- 영상 검토 (review.js) ---
+  const rvGame = k => REVIEW.view.games.find(g => RV.keyOf(g) === k);
+  function rvDraw() { const box = $('rvBox'); if (box) box.innerHTML = RV.html(REVIEW, RVUI); }
+  async function rvSend(k, body) {
+    RVUI.busy = k; RVUI.err = ''; rvDraw();
+    try {
+      REVIEW = await postJson('/api/matches/review', body);
+      if (!body.cancel) delete RVUI.draft[k];
+    } catch (e) { RVUI.err = e.message; }
+    RVUI.busy = ''; rvDraw();
+    if (RVUI.err) document.querySelector('#rvBox .err').scrollIntoView({ block: 'center' });
+  }
+  async function rvAct(b) {
+    const d = b.dataset, art = b.closest('.rvgame'), k = art && art.dataset.k, asked = RVUI.ask === k;
+    RVUI.ask = '';
+    if (d.rv === 'reload') { b.disabled = true; RVUI.err = ''; return loadFlow(); }
+    if (RVUI.busy) return;
+    if (d.rv === 'cancel') {                    // 취소해도 표시는 남겨 두어 고쳐서 다시 보낼 수 있다
+      const op = REVIEW.ops.find(o => o.id === d.id), late = RVUI.draft[k] || {};
+      await rvSend(k, { cancel: d.id });
+      if (!RVUI.err && op.type === 'game') {
+        const clips = { ...op.clips };
+        for (const i of Object.keys(late.clips || {})) clips[i] = { ...clips[i], ...late.clips[i] };
+        RVUI.draft[k] = { fields: { ...op.fields, ...late.fields }, clips };
+        rvDraw();
+      }
+      return;
+    }
+    if (d.rv === 'open') { RVUI.open = RVUI.open === k ? '' : k; return rvDraw(); }
+    if (d.rv === 'month' || d.rv === 'publish') {
+      if (!asked) { RVUI.ask = k; RVUI.months = d.rv === 'month' || RVUI.months; return rvDraw(); }     // 두 번 눌러야 보낸다
+      if (d.rv === 'month') return rvSend(k, { type: 'month', month: k });
+    }
+    const g = rvGame(k), dr = RVUI.draft[k] || {};
+    if (d.rv === 'save' || d.rv === 'publish') return rvSend(k, { type: 'game', date: g.date, label: g.label, fields: dr.fields, clips: dr.clips, publish: d.rv === 'publish' });
+    RVUI.draft[k] = RV.press(RV.seen(REVIEW, g, dr), dr, d);
+    rvDraw();
   }
   async function flowAct(b) {
     if (b.dataset.flow === 'reload') { b.disabled = true; return loadFlow(); }
@@ -2061,9 +2102,10 @@
   $('adCal').addEventListener('change', e => { if (e.target.name === 'kind') evTitleLabel(); });
   $('cards').addEventListener('click', e => {
     const ft = e.target.closest('[data-foot]'); if (ft) return saveFoot(ft);
-    const x = e.target.closest('[data-pact],[data-post],[data-team],[data-share],[data-tab],[data-weeks],[data-flow],[data-fill],[data-sc],.frthumb,[data-go]'); if (!x) return;
+    const x = e.target.closest('[data-pact],[data-post],[data-team],[data-share],[data-tab],[data-weeks],[data-flow],[data-rv],[data-fill],[data-sc],.frthumb,[data-go]'); if (!x) return;
     const d = x.dataset;
     if (d.flow) return flowAct(x);
+    if (d.rv) return rvAct(x);
     if (d.fill) return openScenes(x);
     if (d.sc) return sceneAct(x);
     if (d.pact) return postAct(x);
@@ -2080,6 +2122,16 @@
     if (b.dataset.go === 'coach') setHomeTab('coach');
     if (b.dataset.go === 'board') roleOpen('board');
   });
+  // 상대 이름은 적는 동안 다시 그리지 않고 담아만 두고, 다 적으면 버튼을 새로 그린다
+  $('cards').addEventListener('input', e => {
+    if (!e.target.matches('[data-rvopp]')) return;
+    const k = e.target.closest('.rvgame').dataset.k, dr = RVUI.draft[k] || {};
+    RVUI.draft[k] = { ...dr, fields: { ...dr.fields, opponent: e.target.value } };
+    const g = RV.seen(REVIEW, rvGame(k), RVUI.draft[k]);
+    for (const b of e.target.closest('.rvgame').querySelectorAll('.rvbar button')) b.disabled = b.dataset.rv === 'publish' && !!RV.lack(g);
+  });
+  $('cards').addEventListener('toggle', e => { if (e.target.matches('.rvmonths')) RVUI.months = e.target.open; }, true);
+  window.addEventListener('beforeunload', e => { if (Object.values(RVUI.draft).some(d => !RV.empty(d))) e.preventDefault(); });
   $('cards').addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'postForm') savePost(e.target); if (e.target.id === 'vidForm') saveVideo(e.target); });
   $('adPosts').addEventListener('click', e => {
     const x = e.target.closest('[data-pact],[data-post]'); if (!x) return;
