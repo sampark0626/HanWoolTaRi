@@ -28,7 +28,7 @@
 
   const bay = (x, w, f) => `<rect x="${x}" y="34" width="${w}" height="244" fill="url(#${f})"/><path d="M${x} 34h${w}l-10 14H${x + 10}Z" fill="#0008"/>
     <path d="M${x} 34v244l10-10V48ZM${x + w} 34v244l-10-10V48Z" fill="#0005"/><path d="M${x + 10} 82h${w - 20}" stroke="#0a0e16" stroke-width="7"/><path d="M${x + 10} 78h${w - 20}" stroke="#5b6880" stroke-width="1.6"/>`;
-  // 메인의 내 라커. 참석이면 유니폼이 걸리고, 아직 답 전이면 벤치에 개어 두고, 불참이면 빈 옷걸이다.
+  // 메인의 내 라커. 참석이면 유니폼이 걸리고, 아직 답 전이면 걸릴 자리를 점선으로 보여주고(단장 요청 2026-12-29), 불참이면 빈 옷걸이다.
   // 상태는 바깥 요소의 data-s (yes·ask·no) 로만 바꾼다 — 다시 그리지 않아야 걸리는 움직임이 보인다.
   function hero(name, n) {
     const nm = String(name), fs = nm.length > 10 ? 11 : nm.length > 7 ? 13 : 16;
@@ -41,8 +41,8 @@
       <g class="lkon"><g transform="translate(103 108) scale(.92)">${shirt(n, true)}</g></g>
       <path d="M-400 278H800v14H-400Z" fill="#c9a57c"/><path d="M-400 292H800v9H-400Z" fill="#8d6c4a"/><path d="M-400 301H800v17H-400Z" fill="#080b11"/>
       <path d="M46 301h12v17H46ZM332 301h12v17h-12Z" fill="#2a3345"/>
-      <g class="lkfold"><path d="M148 252h94q5 0 5 5v21H143v-21q0-5 5-5Z" fill="url(#lkStripe)"/><path d="M143 265h104" stroke="#0a1030" stroke-width="2" opacity=".6"/>
-        <path d="M176 252h38q-4 9-19 9t-19-9Z" fill="#171d2c"/></g></svg>`;
+      <g class="lkslot" transform="translate(103 108) scale(.92)"><path d="${BODY}"/><path d="M68 11c10 12 54 12 64 0"/>
+        ${n == null ? '' : text(n, 124, String(n).length > 2 ? 56 : 76, 2)}<text class="lkhint" x="100" y="${n == null ? 112 : 156}" font-size="14">참석하면 걸려요</text></g></svg>`;
   }
 
   // 참석 명단. 나오는 분만 이름이 보인다 — 불참·답 전인 분의 이름은 서버가 주지 않는다 (event-routes.js).

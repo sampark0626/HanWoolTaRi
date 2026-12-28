@@ -1457,15 +1457,19 @@ body.acct { background: var(--hw-gray-0); }
 .hero.lkhero { padding: env(safe-area-inset-top) 0 0; }
 .lkhero .lead { padding: 10px 20px 14px; margin: 0; }
 #locker svg { display: block; width: 100%; height: clamp(250px, 78vw, 340px); }
-#locker .lkon, #locker .lkfold { transition: transform .45s cubic-bezier(.2,.8,.25,1), opacity .3s; }
+#locker .lkon, #locker .lkslot { transition: transform .45s cubic-bezier(.2,.8,.25,1), opacity .3s; }
 #locker:not([data-s=yes]) .lkon { transform: translateY(-46px); opacity: 0; }
-#locker:not([data-s=ask]) .lkfold { opacity: 0; }
+#locker:not([data-s=ask]) .lkslot { opacity: 0; }
+.lkslot path { fill: rgba(255, 255, 255, .06); stroke: #dde4ef; stroke-width: 1.3; stroke-dasharray: 5 4; stroke-linecap: round; stroke-linejoin: round; }
+.lkslot path + path { fill: none; }
+.lkslot text { fill: none; stroke: #aeb9ca; stroke-width: 1; stroke-dasharray: 3.5 3; }
+.lkslot .lkhint { font-family: inherit; font-weight: 700; fill: #fff; stroke: none; }
 .lkroom { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 4px; margin: -22px -20px 0; padding: 4px 12px 20px; background: var(--hw-black); }
 .lkroom svg { display: block; width: 100%; }
 .lkroom b { display: block; margin-top: 4px; font-size: 14px; font-weight: 500; line-height: 1.35; text-align: center; color: #dde2ea; overflow-wrap: anywhere; }
 .lkroom .off b { color: #98a2b3; }
 .lkroom .me b { color: #fff; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
-@media (prefers-reduced-motion: reduce) { #locker .lkon, #locker .lkfold { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #locker .lkon, #locker .lkslot { transition: none; } }
 
 /* 내정보: 카드 대신 한 줄씩 */
 .hero.sm { display: flex; align-items: center; gap: 16px; }
