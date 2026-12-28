@@ -969,11 +969,11 @@
     const hub = `<div class="b-adminblock"><h4>모든 화면 보기</h4><div class="b-adminrow">
         <a class="b-mini" href="/results.html">유니폼 투표 집계</a>
         <a class="b-mini" href="/">유니폼 투표 화면</a></div>
-        <p style="font-size:12px;color:var(--mute);line-height:1.6;margin-top:8px">이 보드의 ①②③ 탭은 총무에게 모두 열려 있고, 두 팀을 대신 조작할 수 있습니다.
+        <p style="font-size:13.5px;color:var(--mute);line-height:1.6;margin-top:8px">이 보드의 ①②③ 탭은 총무에게 모두 열려 있고, 두 팀을 대신 조작할 수 있습니다.
           팀 구성 탭에서는 연령대와 지금 차례인 팀의 선택 버튼이 보입니다.</p></div>`;
 
     const win = `<div class="b-adminblock b-form"><h4>회원 포지션 입력 기간 (토요일 하루)</h4>
-        <p style="font-size:13px;color:var(--mute);line-height:1.6">기간 밖에는 회원이 입력할 수 없습니다. 비워 두면 항상 열려 있습니다. 총무는 언제든 입력할 수 있습니다.</p>
+        <p style="font-size:13.5px;color:var(--mute);line-height:1.6">기간 밖에는 회원이 입력할 수 없습니다. 비워 두면 항상 열려 있습니다. 총무는 언제든 입력할 수 있습니다.</p>
         <div class="two stack"><div><label for="asWF">시작</label><input id="asWF" type="datetime-local" value="${w.from ? localInput(new Date(w.from)) : ''}"></div>
         <div><label for="asWT">마감</label><input id="asWT" type="datetime-local" value="${w.to ? localInput(new Date(w.to)) : ''}"></div></div>
         <div class="b-adminrow" style="margin-top:10px">
@@ -991,10 +991,10 @@
         <div class="two"><div><label for="asK0">팀 색</label><input id="asK0" type="color" value="${esc(d.colors[0])}"></div>
         <div><label for="asK1">팀 색</label><input id="asK1" type="color" value="${esc(d.colors[1])}"></div></div>
         <button type="button" class="primary" data-act="asSetup" style="margin-top:12px">감독 저장</button>
-        <p style="font-size:12px;color:var(--mute);line-height:1.6;margin-top:8px">지정된 감독은 본인 이름과 전화번호 뒷 4자리로 <b>감독 모드</b>에 들어옵니다.</p></div>
+        <p style="font-size:13.5px;color:var(--mute);line-height:1.6;margin-top:8px">지정된 감독은 본인 이름과 전화번호 뒷 4자리로 <b>감독 모드</b>에 들어옵니다.</p></div>
         <div class="b-adminblock b-form"><h4>일요일: 팀 구성 시작</h4>
         ${ageWarn}
-        <p style="font-size:13px;color:var(--mute);line-height:1.6;margin-bottom:10px">휴면이 아닌 회원 ${d.pool.length}명이 선택 대상입니다. 시작하면 감독을 바꿀 수 없습니다.</p>
+        <p style="font-size:13.5px;color:var(--mute);line-height:1.6;margin-bottom:10px">휴면이 아닌 회원 ${d.pool.length}명이 선택 대상입니다. 시작하면 감독을 바꿀 수 없습니다.</p>
         <label for="asFirst">선공</label>
         <select id="asFirst"><option value="">추첨 (기본)</option>
           <option value="0">${esc(d.names[0])}</option><option value="1">${esc(d.names[1])}</option></select>
@@ -1004,13 +1004,13 @@
         ${d.phase === 'draft' ? '<button type="button" class="b-mini" data-act="asFinish">여기서 선택 마감 (남은 선수는 팀 없음)</button>' : ''}
         ${d.phase === 'review' || d.phase === 'done' ? '<button type="button" class="b-mini" data-act="asReopen">한 단계 되돌리기</button>' : ''}
         <button type="button" class="b-mini danger" data-act="asReset">처음으로 되돌리기</button></div>
-        <p style="font-size:12px;color:var(--mute);line-height:1.6;margin-top:8px">팀 구성 탭에서 각 팀원의 <b>선택 취소</b>를 누르면 한 명씩 선수 목록으로 돌릴 수 있습니다. 지금 차례인 팀의 선택·되돌리기·확정은 총무가 대신할 수 있습니다.</p></div>`;
+        <p style="font-size:13.5px;color:var(--mute);line-height:1.6;margin-top:8px">팀 구성 탭에서 각 팀원의 <b>선택 취소</b>를 누르면 한 명씩 선수 목록으로 돌릴 수 있습니다. 지금 차례인 팀의 선택·되돌리기·확정은 총무가 대신할 수 있습니다.</p></div>`;
     }
     const bal = d.phase === 'setup' || d.phase === 'draft'
       ? `<div class="b-adminblock"><h4>연령대 비율 맞춤</h4><div class="b-adminrow">
           <button type="button" class="b-mini ${d.ageOn ? 'pri' : ''}" data-act="asBal" data-on="1">켜기</button>
           <button type="button" class="b-mini ${d.ageOn ? '' : 'pri'}" data-act="asBal" data-on="0">끄기</button></div></div>` : '';
-    return hub + win + flow + bal + `<div class="b-adminblock"><h4>번호가 달라 표시만 남은 포지션 입력</h4><p id="asFlags" style="font-size:13px;color:var(--mute)">확인 중…</p></div>
+    return hub + win + flow + bal + `<div class="b-adminblock"><h4>번호가 달라 표시만 남은 포지션 입력</h4><p id="asFlags" style="font-size:13.5px;color:var(--mute)">확인 중…</p></div>
       <div class="b-adminblock"><button type="button" class="ghost" data-act="asLogout" style="margin:0">총무 모드 끝내기</button></div>`;
   }
   async function openAdmin() {

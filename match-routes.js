@@ -23,6 +23,7 @@ const R = require('./match-rules');
 const Q = require('./quick-rules');
 const ER = require('./event-rules');
 const FLOW = require('./flow-rules');
+const RV = require('./review-rules');
 const C = require('./public/core');
 
 module.exports = function mountMatches(app, deps) {
@@ -49,7 +50,7 @@ module.exports = function mountMatches(app, deps) {
     res.set('Cache-Control', 'no-store');
     try { await fn(req, res); }
     catch (e) {
-      if (e instanceof R.MatchError || e instanceof Q.QuickError || e instanceof FLOW.FlowError) return res.status(e.status).json({ error: e.message });
+      if (e instanceof R.MatchError || e instanceof Q.QuickError || e instanceof FLOW.FlowError || e instanceof RV.ReviewError) return res.status(e.status).json({ error: e.message });
       console.error('[경기]', e);
       res.status(503).json({ error: '경기 기록을 불러오지 못했습니다. 잠시 뒤에 다시 해주세요.' });
     }
@@ -415,7 +416,7 @@ module.exports = function mountMatches(app, deps) {
     }
   }));
 
-  // ---------- 하이라이트 처리 상태 (단장 본인만) ----------
+  // ---------- 하이라이트 처리 상태와 영상 검토 (단장 본인만) ----------
   // 이름만으로는 열지 않는다. 가입할 때 이름은 본인이 적는 것이라, 번호까지 확인된 계정이어야 한다.
   async function isOwner(req) {
     if (!HL_OWNER || !accounts || !accounts.enabled) return false;
@@ -437,6 +438,35 @@ module.exports = function mountMatches(app, deps) {
     if (!(await isOwner(req))) return bad(res, '없는 주소입니다.', 404);
     const f = await readFlow();
     res.json({ state: f.state || null, notes: f.notes || null, post: FLOW.bandText(await store.all(), SITE || `${req.protocol}://${req.get('host')}`) });
+  }));
+
+  // 영상 검토 (review-rules.js). 목록과 요청을 한 칸에 적으므로 고치는 일은 차례로 한다
+  const readReview = async () => JSON.parse((await settings.get('hl_review')) || 'null') || {};
+  let reviewTurn = Promise.resolve();
+  const editReview = fn => {
+    const run = reviewTurn.then(async () => { const [st, out] = fn(await readReview()); await settings.set('hl_review', JSON.stringify(st)); return out; });
+    reviewTurn = run.catch(() => {});
+    return run;
+  };
+  // 검토할 경기가 있거나 일·월요일이면 5분마다, 아니면 한 시간마다 확인한다 (Code.gs syncReview_)
+  const reviewView = st => {
+    const day = new Date(Date.now() + 9 * 3600000).getUTCDay();
+    return { view: st.view || null, viewAt: st.viewAt || null, seenAt: st.seenAt || null, ops: st.ops || [], results: st.results || {},
+      soon: day < 2 || !!(st.view && st.view.games.some(g => ['pending', 'publish', 'running', 'failed'].includes(g.status))) };
+  };
+  app.post('/api/matches/review/sync', wrap(async (req, res) => {
+    if (!HL_KEY) return bad(res, '영상 연동이 설정되지 않았습니다 (HL_KEY).', 503);
+    if (!keyOk(req.get('x-hl-key'))) return bad(res, '연동 키가 맞지 않습니다.', 403);
+    res.json(await editReview(st => { const r = RV.sync(st, req.body, new Date().toISOString()); return [r.state, r.reply]; }));
+  }));
+  app.get('/api/matches/review', wrap(async (req, res) => {
+    if (!(await isOwner(req))) return bad(res, '없는 주소입니다.', 404);
+    res.json(reviewView(await readReview()));
+  }));
+  app.post('/api/matches/review', wrap(async (req, res) => {
+    if (!(await isOwner(req))) return bad(res, '없는 주소입니다.', 404);
+    const b = req.body || {};
+    res.json(await editReview(st => { const n = b.cancel ? RV.cancelOp(st, b.cancel) : RV.addOp(st, b, new Date().toISOString()); return [n, reviewView(n)]; }));
   }));
 
   // ---------- 간단 골·도움 기록 ----------
