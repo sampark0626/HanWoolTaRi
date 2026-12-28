@@ -15,7 +15,7 @@
 - CSP 때문에 HTML 안에 쓴 스크립트는 돌지 않는다(`results.html`만 예외). 코드는 `public/*.js`에 둔다.
 
 ## HLEditor와의 약속
-HLEditor 저장소의 `kaggle_runner/platform_sync.py`와 `apps_script/Code.gs`가 `x-hl-key` 헤더로 `POST /api/matches/video`와 `/api/matches/flow`를 부른다. 주소, 헤더, 필드 이름, 경기를 찾는 기준(날짜 + 경기 번호)을 바꾸면 양쪽을 함께 고쳐야 하므로 먼저 알린다.
+HLEditor 저장소의 `kaggle_runner/platform_sync.py`와 `apps_script/Code.gs`가 `x-hl-key` 헤더로 `POST /api/matches/video`, `/api/matches/flow`, `/api/matches/review/sync`를 부른다. 주소, 헤더, 필드 이름, 경기를 찾는 기준(날짜 + 경기 번호)을 바꾸면 양쪽을 함께 고쳐야 하므로 먼저 알린다.
 
 ## 코드 규칙
 - 기능마다 `*-rules.js`(입출력 없는 규칙), `*-store.js`(Postgres와 메모리 둘 다), `*-routes.js`(주소·권한)로 나눈다. 저장소를 고치면 두 구현을 모두 고친다.
