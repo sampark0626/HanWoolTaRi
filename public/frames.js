@@ -193,6 +193,12 @@
   const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   const goalish = s => s.ai === 'goal' || s.state === 'goal';
   const sceneLeft = m => (m.scenes || []).filter(s => goalish(s) && !s.done).length;
+  // 메인 「할 일」에 띄울 판독 요청. 최근 4주 경기만 본다. id = 아직 남은 가장 최근 경기
+  function sceneAsk(ms, today) {
+    const from = new Date(Date.parse(today) - 28 * 86400000).toISOString().slice(0, 10);
+    const list = (ms || []).filter(m => m.video && m.date >= from && sceneLeft(m)).sort((a, b) => b.date.localeCompare(a.date) || a.label - b.label);
+    return list.length ? { n: list.reduce((s, m) => s + sceneLeft(m), 0), id: list[0].id } : null;
+  }
   // ui: 지금 적고 있는 장면 { sid, step:'pick'|'scorer'|'assist', team, og, scorer, err, busy }
   function sceneRow(m, s, ui, roster) {
     const on = ui && ui.sid === s.id, b = (act, text, x = '') => `<button type="button" data-sc="${act}" data-sid="${s.id}"${on && ui.busy ? ' disabled' : ''}${x}>${text}</button>`;
@@ -222,11 +228,11 @@
   }
   function scenes(m, ui, roster = []) {
     const main = m.scenes.filter(goalish), rest = m.scenes.filter(s => !goalish(s)), left = sceneLeft(m), row = s => sceneRow(m, s, ui, roster);
-    return `<p class="frhelp">${main.length ? `골로 보이는 장면 ${main.length}개${left ? ` 중 ${left}개를 채워 주세요.` : '를 모두 채웠습니다. 고맙습니다.'}` : '자동으로 찾은 골 장면이 없습니다. 아래 슈팅 장면에서 골을 찾아 주세요.'} 시각을 누르면 그 장면이 나옵니다. 회원 누구나 적고 고칠 수 있습니다.</p>
+    return `<p class="frhelp">${main.length ? `골로 보이는 장면 ${main.length}개${left ? `${left < main.length ? ` 중 ${left}개` : ''}를 판독해 주세요.` : '를 모두 채웠습니다. 고맙습니다.'}` : '자동으로 찾은 골 장면이 없습니다. 아래 슈팅 장면에서 골을 찾아 주세요.'} 시각을 누르면 그 장면이 나옵니다. 회원 누구나 적고 고칠 수 있습니다.</p>
       ${main.length ? `<ol>${main.map(row).join('')}</ol>` : ''}
       ${rest.length ? `<details${!main.length || (ui && (ui.more || rest.some(s => s.id === ui.sid))) ? ' open' : ''} data-more><summary>빠진 골 찾기 · 다른 슈팅 장면 ${rest.length}개</summary><ol>${rest.map(row).join('')}</ol></details>` : ''}`;
   }
-  const sceneBtn = m => { const n = sceneLeft(m); return m.scenes.some(goalish) ? (n ? `골 기록 채우기 <b>${n}</b>` : '골 기록 보기') : '골 장면 찾기'; };
+  const sceneBtn = m => { const n = sceneLeft(m); return m.scenes.some(goalish) ? (n ? `골 판독하기 <b>${n}</b>` : '골 판독 보기') : '골 장면 찾기'; };
   function videos(ms, clips, show = 6, year = String(new Date().getFullYear())) {
     if (!ms) return '<p class="frhelp">불러오는 중…</p>';
     const ws = weeks(ms, clips);
@@ -270,7 +276,7 @@
       <p class="hintline">같은 날짜, 같은 번호의 영상이 이미 있으면 새 영상으로 바뀝니다.</p>
       <p class="err" role="alert" hidden></p><button class="primary" type="submit">올리기</button></form></details>`;
 
-  const api = { TABS, HREF, md, tabs, pageTabs, plainTitle, kindBadge, left, calendar, onDate, attendance, dues, duesLine, payLinks, payAmount, titles, rules, posts, postForm, weeks, videos, scenes, sceneBtn, sceneLeft, flow, videoForm, won, esc, ytId };
+  const api = { TABS, HREF, md, tabs, pageTabs, plainTitle, kindBadge, left, calendar, onDate, attendance, dues, duesLine, payLinks, payAmount, titles, rules, posts, postForm, weeks, videos, scenes, sceneBtn, sceneLeft, sceneAsk, flow, videoForm, won, esc, ytId };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.Frames = api;
 })();

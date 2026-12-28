@@ -94,11 +94,21 @@ test('API: 기록원이 아니어도 로그인한 회원이면 적는다. 로그
 test('화면: 골로 본 장면이 먼저, 나머지 슈팅은 접어 둔다', () => {
   const m0 = mk(), m = { id: 1, date: '2026-12-27', label: 1, kind: 'opponent', teams: ['한울타리', '<상대>'], squad: [[], []], video: m0.video.url, scenes: R.scenesOf(m0), score: [0, 0] };
   const ro = ROSTER.map(v => ({ v, label: v }));
-  assert.match(F.videos([m], [], 6, '2026'), /골 기록 채우기 <b>2<\/b>/);
+  assert.match(F.videos([m], [], 6, '2026'), /골 판독하기 <b>2<\/b>/);
   const h = F.scenes(m, null, ro);
   assert.ok(h.indexOf('1:23') < h.indexOf('빠진 골 찾기') && h.indexOf('빠진 골 찾기') < h.indexOf('0:08'));
   assert.ok(h.includes('&lt;상대&gt; 골') && !h.includes('<상대>'));
   assert.ok(F.scenes(m, { sid: 604, step: 'scorer', team: 0 }, ro).includes('data-n="김철수"'));
   assert.ok(!F.scenes(m, { sid: 604, step: 'scorer', team: 1 }, ro).includes('data-n='));
   assert.match(FLOW.bandText([m0], 'https://s.example').text, /득점자와 도움을 함께 채워 주세요/);
+});
+
+test('할 일: 최근 4주 경기의 남은 골 장면만 세고, 가장 최근 경기로 보낸다', () => {
+  const g = (id, date, label, ...done) => ({ id, date, label, video: 'https://youtu.be/abcdefghijk', scenes: done.map((d, i) => ({ id: i, t: i, ai: 'goal', state: d ? 'goal' : 'open', done: !!d })) });
+  const ms = [g(1, '2026-11-01', 1, 0, 0), g(2, '2026-12-20', 1, 0, 1), g(3, '2026-12-27', 2, 0), g(4, '2026-12-27', 1, 1), g(5, '2026-12-27', 3, 0, 0)];
+  assert.deepEqual(F.sceneAsk(ms, '2026-12-29'), { n: 4, id: 3 });
+  ms[2].scenes[0].ai = 'shot';                                   // 골로 보지 않은 슈팅은 요청하지 않는다
+  assert.deepEqual(F.sceneAsk(ms, '2026-12-29'), { n: 3, id: 5 });
+  assert.equal(F.sceneAsk([g(1, '2026-11-01', 1, 0)], '2026-12-29'), null);
+  assert.equal(F.sceneAsk(null, '2026-12-29'), null);
 });

@@ -647,6 +647,8 @@
     // 승인 대기는 관리 화면에서 하는 일이다. 메인의 「할 일」에만 뜨고 내정보 안에는 없다 — 메인( '') 탭에 점을 찍는다.
     if (PENDING && !VIEW_AS) todo.push({ sec: '', text: `가입 신청 ${PENDING}명이 승인을 기다립니다`, go: 'approve' });
     if (CFG.login && !VIEW_AS && LOGIN && LOGIN.me && !LOGIN.me.phoneOk && !LOGIN.me.phoneWait) todo.push({ sec: 'me', text: '전화번호를 한 번 확인해 주세요', go: 'phone' });
+    const ask = FR.sceneAsk(MATCHES, new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10));
+    if (ask) todo.push({ sec: 'video', text: `골 장면 ${ask.n}개의 득점자와 도움을 판독해 주세요`, go: 'scenes', id: ask.id });
     const kclosed = !KIT || KIT.open === false;
     const pclosed = BOARD && BOARD.positionsState === 'after';
 
@@ -986,7 +988,7 @@
         <div id="calDay">${day.map(e => EV.item(e, EVENTS, VIEW_AS, true)).join('')}</div>` : '';
       $('todo').hidden = !todo.length || VIEW_AS;
       $('todo').innerHTML = `<h3>할 일 ${todo.length}</h3>` + todo.map(t =>
-        `<button type="button" class="todoit" data-go="${t.go}"><span>${esc(t.text)}</span><i>›</i></button>`).join('');
+        `<button type="button" class="todoit" data-go="${t.go}"${t.id ? ` data-id="${t.id}"` : ''}><span>${esc(t.text)}</span><i>›</i></button>`).join('');
       drawManage();
       // 자주 보는 순서: 할 일 → 내 자리 · 회비 → 소식 → 달력 → 회비 안내
       const mt = myTeam();
@@ -1180,7 +1182,7 @@
   function drawScenes(art) {
     const m = MATCHES.find(x => x.id === SC.mid), box = art.querySelector('.frscenes');
     box.innerHTML = FR.scenes(m, SC.ui, CFG.roster);
-    art.querySelector('.frfill').innerHTML = box.hidden ? FR.sceneBtn(m) : '골 기록 닫기';
+    art.querySelector('.frfill').innerHTML = box.hidden ? FR.sceneBtn(m) : '골 판독 닫기';
   }
   function openScenes(b) {
     const art = b.closest('.frvid'), open = art.querySelector('.frscenes').hidden;
@@ -2160,6 +2162,10 @@
     if (b.dataset.go === 'kit') showNumbers();
     if (b.dataset.go === 'player') showPlayer();
     if (b.dataset.go === 'coach') setHomeTab('coach');
+    if (b.dataset.go === 'scenes') {
+      openSec('video');
+      const f = document.querySelector(`[data-fill="${b.dataset.id}"]`); if (f) openScenes(f);
+    }
     if (b.dataset.go === 'phone') location.href = '/account.html';
     if (b.dataset.go === 'approve') roleOpen('todo');
   });

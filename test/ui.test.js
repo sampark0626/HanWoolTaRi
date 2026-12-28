@@ -284,7 +284,7 @@ test('시나리오 3: 모바일(360px) 규칙·빈 저장·두 번 누르기·�
   assert.ok(!/\balert\(/.test(js), '브라우저 alert() 을 쓰지 않는다');
   assert.match(html, /matches\.js\?v=11/);
   assert.match(html, /matches\.css\?v=7/);
-  assert.match(html, /frames\.js\?v=14/);
+  assert.match(html, /frames\.js\?v=15/);
   // 경기 정보 고치기 2열 그리드가 390/360px 에서 넘치지 않게 — 트랙 minmax(0,1fr)·항목 min-width:0·입력 칸 width:100%
   assert.match(css, /\.m-grid \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\)/);
   assert.match(css, /\.m-grid > \* \{[^}]*min-width: 0/);
