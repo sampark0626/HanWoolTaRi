@@ -26,10 +26,10 @@
   // 둘을 다른 번호로 두면 같은 등번호가 둘이 되어 경기장에서 구분이 안 된다.
   function cleanNumber(v) {
     const s = String(v == null ? '' : v).trim();
-    if (!/^[0-9]{1,3}$/.test(s)) throw new Error('등번호는 0~999 사이의 숫자로 적어주세요.');
+    if (!/^[0-9]{1,3}$/.test(s)) throw new Error('등번호는 0~999 사이의 숫자로 입력해 주세요.');
     const n = parseInt(s, 10);
     if (!Number.isInteger(n) || n < 0 || n > NUM_MAX)
-      throw new Error('등번호는 0~999 사이로 골라주세요.');
+      throw new Error('등번호는 0~999 사이로 선택해 주세요.');
     return n;
   }
 
@@ -37,13 +37,13 @@
     const s = String(v == null ? '' : v).trim().toUpperCase();
     const hit = SIZE_IDS.find(id => id === s) ||
       ({ '2XL': 'XXL', '3XL': 'XXXL' })[s];     // 화면 표기로 보내와도 받아 준다
-    if (!hit) throw new Error('사이즈를 골라주세요.');
+    if (!hit) throw new Error('사이즈를 선택해 주세요.');
     return hit;
   }
 
   function cleanNote(v) {
     const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
-    if (s.length > NOTE_MAX) throw new Error(`남길 말씀은 ${NOTE_MAX}자까지 적어주세요.`);
+    if (s.length > NOTE_MAX) throw new Error(`요청 사항은 ${NOTE_MAX}자까지 입력해 주세요.`);
     return s;
   }
 

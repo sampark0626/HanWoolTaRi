@@ -53,7 +53,7 @@ function bandText(matches, site, labelOf = n => n) {
   }
   if (list.some(m => m.video.drive)) lines.push('원본 영상은 한울타리 사이트에 로그인하면 볼 수 있습니다.', site + '/#video');
   const left = list.reduce((n, m) => n + R.judgeOf(m).left, 0);
-  if (left) lines.push('', '골 장면의 득점자와 도움을 함께 채워 주세요. 사이트의 하이라이트에서 누구나 적을 수 있습니다.', ...(list.some(m => m.video.drive) ? [] : [site + '/#video']));
+  if (left) lines.push('', '골 장면의 득점자와 도움을 입력해 주세요. 사이트의 하이라이트에서 모든 회원이 입력할 수 있습니다.', ...(list.some(m => m.video.drive) ? [] : [site + '/#video']));
   return { date, count: list.length, left, text: lines.join('\n').trim() };
 }
 module.exports = { STAGES, FlowError, merge, bandText };

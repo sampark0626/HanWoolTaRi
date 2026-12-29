@@ -72,7 +72,7 @@ function setWindow(st, body, ctx) {
   const from = norm(body && body.from), to = norm(body && body.to);
   if (from && to && Date.parse(from) >= Date.parse(to)) fail('시작이 마감보다 늦습니다.');
   st.window = { from, to };
-  note(st, 'window', from || to ? '포지션 입력 기간을 바꿨습니다.' : '포지션 입력 기간 제한을 풀었습니다 (항상 열림).', ctx);
+  note(st, 'window', from || to ? '포지션 입력 기간을 변경했습니다.' : '포지션 입력 기간 제한을 해제했습니다 (항상 열림).', ctx);
   return st;
 }
 
@@ -126,9 +126,9 @@ function hasChoice(st, ctx, team) {
 // ---------- 진행 ----------
 function setup(st, body, ctx) {
   if (st.phase !== 'setup')
-    fail('팀 구성이 시작된 뒤에는 감독을 바꿀 수 없습니다. 먼저 처음으로 되돌려 주세요.', 409);
+    fail('팀 구성이 시작된 뒤에는 감독을 변경할 수 없습니다. 먼저 처음으로 되돌려 주세요.', 409);
   const c = body && body.coaches;
-  if (!Array.isArray(c) || c.length !== 2) fail('감독 두 명을 골라주세요.');
+  if (!Array.isArray(c) || c.length !== 2) fail('감독 두 명을 선택해 주세요.');
   if (c.some(n => !ctx.roster.includes(n))) fail('명부에 없는 이름입니다.');
   if (c[0] === c[1]) fail('감독 두 명은 서로 다른 사람이어야 합니다.');
   st.coaches = c.slice();
@@ -137,7 +137,7 @@ function setup(st, body, ctx) {
     const n = body.names;
     if (!Array.isArray(n) || n.length !== 2 ||
         n.some(s => typeof s !== 'string' || !s.trim() || s.trim().length > 12))
-      fail('팀 이름은 1~12자로 두 개를 적어주세요.');
+      fail('팀 이름은 1~12자로 두 개를 입력해 주세요.');
     if (n[0].trim() === n[1].trim()) fail('두 팀 이름이 같습니다.');
     st.names = n.map(s => s.trim());
   }
@@ -160,7 +160,7 @@ function setBalance(st, on, ctx) {
 // first: 0 | 1 | undefined(추첨)
 function start(st, ctx, first) {
   if (st.phase !== 'setup') fail('이미 시작했습니다.', 409);
-  if (!st.coaches[0] || !st.coaches[1]) fail('먼저 감독 두 명을 정해주세요.');
+  if (!st.coaches[0] || !st.coaches[1]) fail('먼저 감독 두 명을 정해 주세요.');
   if (first != null && first !== 0 && first !== 1) fail('선공 값이 올바르지 않습니다.');
   st.teams = [[st.coaches[0]], [st.coaches[1]]];
   st.picks = [];
@@ -191,8 +191,8 @@ function advance(st, ctx, last) {
   if (!poolOf(st, ctx).length) return toReview(st, ctx);
   let next = 1 - last;
   if (!hasChoice(st, ctx, next)) {
-    if (!hasChoice(st, ctx, last)) return toReview(st, ctx, '더 고를 수 있는 선수가 없어 확정 단계로 넘어갑니다.');
-    note(st, 'skip', `${st.names[next]}: 연령대 정원 때문에 고를 수 있는 선수가 없어 차례를 건너뜁니다.`, ctx);
+    if (!hasChoice(st, ctx, last)) return toReview(st, ctx, '더 선택할 수 있는 선수가 없어 확정 단계로 넘어갑니다.');
+    note(st, 'skip', `${st.names[next]}: 연령대 정원 때문에 선택할 수 있는 선수가 없어 차례를 건너뜁니다.`, ctx);
     next = last;
   }
   st.turn = next;
@@ -200,15 +200,15 @@ function advance(st, ctx, last) {
 }
 
 function pick(st, team, player, ctx) {
-  if (st.phase !== 'draft') fail('지금은 선수를 고를 수 없습니다.', 409);
+  if (st.phase !== 'draft') fail('현재 선수를 선택할 수 없습니다.', 409);
   if (st.turn !== team) fail('상대 감독 차례입니다.', 409);
   if (!poolOf(st, ctx).includes(player))
-    fail('고를 수 없는 선수입니다. (이미 팀이 정해졌거나 휴면 회원입니다)');
+    fail('선택할 수 없는 선수입니다. (이미 팀이 정해졌거나 휴면 회원입니다)');
   const why = whyNot(st, ctx, team, player);
   if (why === 'band')
-    fail(`${bandOf(ctx, player)}는 이미 정원만큼 데려가셨습니다. 연령대 비율을 맞추기 위해 이 선수는 상대 팀 몫입니다.`);
+    fail(`${bandOf(ctx, player)}는 이미 정원을 모두 채웠습니다. 연령대 비율을 맞추기 위해 이 선수는 상대 팀에서 선택합니다.`);
   if (why === 'extra')
-    fail(`${bandOf(ctx, player)}를 더 데려가면 팀 인원이 상대보다 한 명 넘게 많아질 수 있어 고를 수 없습니다. 다른 연령대를 골라주세요.`);
+    fail(`${bandOf(ctx, player)}를 더 선택하면 팀 인원이 상대보다 한 명 넘게 많아질 수 있어 선택할 수 없습니다. 다른 연령대를 선택해 주세요.`);
   st.teams[team].push(player);
   st.picks.push({ t: team, p: player, at: (ctx.now ? ctx.now() : new Date()).toISOString() });
   note(st, 'pick', `${st.picks.length}번째 · ${st.names[team]}: ${lab(ctx, player)}`, ctx);
@@ -222,7 +222,7 @@ function undo(st, team, ctx) {
   const last = st.picks[st.picks.length - 1];
   if (!last) fail('되돌릴 지명이 없습니다.');
   if (team != null && last.t !== team)
-    fail('방금 지명은 상대 감독이 한 것입니다. 본인이 마지막으로 고른 경우에만 되돌릴 수 있습니다.', 409);
+    fail('방금 지명은 상대 감독이 한 것입니다. 본인이 마지막으로 선택한 경우에만 되돌릴 수 있습니다.', 409);
   st.picks.pop();
   st.teams[last.t] = st.teams[last.t].filter(n => n !== last.p);
   dropPiece(st, last.t, last.p);
@@ -255,7 +255,7 @@ function reopen(st, ctx) {
   if (st.phase === 'done') {
     st.phase = 'review';
     st.confirmed = [false, false];
-    note(st, 'reopen', '확정을 풀었습니다.', ctx);
+    note(st, 'reopen', '확정을 취소했습니다.', ctx);
     return st;
   }
   if (st.phase === 'review') {
@@ -275,11 +275,11 @@ function release(st, player, ctx) {
   for (const t of [0, 1]) {
     const i = st.teams[t].indexOf(player);
     if (i < 0) continue;
-    if (st.coaches[t] === player) fail('감독은 팀에서 뺄 수 없습니다.');
+    if (st.coaches[t] === player) fail('감독은 팀에서 제외할 수 없습니다.');
     st.teams[t].splice(i, 1);
     st.picks = st.picks.filter(p => p.p !== player);
     dropPiece(st, t, player);
-    note(st, 'release', `${st.names[t]}에서 ${lab(ctx, player)} 제외 (풀로 돌아감)`, ctx);
+    note(st, 'release', `${st.names[t]}에서 ${lab(ctx, player)} 제외 (선수 목록으로 이동)`, ctx);
     if (st.phase === 'review' || st.phase === 'done') {
       st.phase = 'draft';
       st.confirmed = [false, false];
@@ -296,12 +296,12 @@ function release(st, player, ctx) {
 // to 가 0·1 이면 그 팀으로, null 이면 팀에서 뺀다. 확정한 뒤에도 되고, 확정이 풀리거나 다시 뽑기로 돌아가지 않는다.
 // 뽑는 순서(picks)는 건드리지 않는다 — 다만 옮긴 선수의 지명 기록은 지워서 「되돌리기」가 엉뚱한 팀을 고치지 않게 한다.
 function move(st, player, to, ctx) {
-  if (st.phase === 'setup') fail('팀 나누기를 시작한 뒤에 명단을 고칠 수 있습니다.', 409);
+  if (st.phase === 'setup') fail('팀 나누기를 시작한 뒤에 명단을 수정할 수 있습니다.', 409);
   if (to !== null && to !== 0 && to !== 1) fail('팀을 알 수 없습니다.');
   const from = [0, 1].find(t => st.teams[t].includes(player));
   if (from === to || (from === undefined && to === null)) return st;         // 이미 그 자리다
-  if (st.coaches.includes(player)) fail('감독은 팀을 옮기거나 뺄 수 없습니다.');
-  if (from === undefined && !poolOf(st, ctx).includes(player)) fail('활동 회원만 팀에 넣을 수 있습니다.');
+  if (st.coaches.includes(player)) fail('감독은 팀을 옮기거나 제외할 수 없습니다.');
+  if (from === undefined && !poolOf(st, ctx).includes(player)) fail('활동 회원만 팀에 추가할 수 있습니다.');
   if (from !== undefined) {
     st.teams[from] = st.teams[from].filter(n => n !== player);
     st.picks = st.picks.filter(p => p.p !== player);
@@ -309,7 +309,7 @@ function move(st, player, to, ctx) {
     if (st.delegates) st.delegates[from] = st.delegates[from].filter(n => n !== player);
   }
   if (to !== null) st.teams[to].push(player);
-  note(st, 'move', to === null ? `${st.names[from]}에서 ${lab(ctx, player)} 뺌`
+  note(st, 'move', to === null ? `${st.names[from]}에서 ${lab(ctx, player)} 제외`
     : `${lab(ctx, player)}: ${from === undefined ? '팀 없음' : st.names[from]} → ${st.names[to]}`, ctx);
   if (st.phase === 'draft') {
     if (!poolOf(st, ctx).length) return toReview(st, ctx);
@@ -374,7 +374,7 @@ function delegate(st, team, name, on, ctx) {
     const i = list.indexOf(name);
     if (i < 0) return st;
     list.splice(i, 1);
-    note(st, 'delegate', `${st.names[team]}: ${lab(ctx, name)} 님의 위임을 풀었습니다.`, ctx);
+    note(st, 'delegate', `${st.names[team]}: ${lab(ctx, name)} 님의 위임을 해제했습니다.`, ctx);
   }
   return st;
 }
@@ -384,7 +384,7 @@ function delegate(st, team, name, on, ctx) {
 function rename(st, team, name, ctx) {
   if (team !== 0 && team !== 1) fail('팀을 알 수 없습니다.');
   const s = typeof name === 'string' ? name.trim() : '';
-  if (!s || s.length > 12) fail('팀 이름은 1~12자로 적어주세요.');
+  if (!s || s.length > 12) fail('팀 이름은 1~12자로 입력해 주세요.');
   if (s === st.names[1 - team]) fail('상대 팀과 이름이 같습니다.');
   if (s === st.names[team]) return st;                       // 바뀐 것이 없다
   const before = st.names[team];
@@ -410,7 +410,7 @@ function dropPiece(st, t, name) {
 function publish(st, team, ctx) {
   const f = st.formation[team];
   if (st.phase === 'setup') fail('팀이 정해진 뒤에 게시할 수 있습니다.', 409);
-  if (!Object.keys(f.pieces).length) fail('선수를 한 명 이상 필드에 올린 뒤 게시해 주세요.');
+  if (!Object.keys(f.pieces).length) fail('선수를 한 명 이상 필드에 배치한 뒤 게시해 주세요.');
   st.published = publishedOf(st);
   st.published[team] = { ...copyForm(f), at: (ctx.now ? ctx.now() : new Date()).toISOString() };
   note(st, 'publish', `${st.names[team]}: 포메이션을 게시했습니다.`, ctx);
@@ -425,7 +425,7 @@ function publishState(st, team) {
 
 // 포메이션·말 위치·작전 메모 저장. 팀 구성 중에도 미리 짜 둘 수 있다.
 function setFormation(st, team, body, ctx) {
-  if (st.phase === 'setup') fail('팀이 정해진 뒤에 포메이션을 짤 수 있습니다.', 409);
+  if (st.phase === 'setup') fail('팀이 정해진 뒤에 포메이션을 구성할 수 있습니다.', 409);
   const cur = st.formation[team];
   const id = body.formation == null ? cur.id : String(body.formation);
   if (!FORMATION_BY_ID[id]) fail('없는 포메이션입니다.');

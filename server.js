@@ -131,7 +131,7 @@ function guard(req, res) {
   if (byRole !== null) return byRole;
   const ip = req.ip || '';
   if (adminBlocked(ip)) {
-    res.status(429).json({ error: '여러 번 틀렸습니다. 15분 뒤에 다시 해주세요.' });
+    res.status(429).json({ error: '입력 가능 횟수를 초과했습니다. 15분 후 다시 시도해 주세요.' });
     return false;
   }
   if (!isAdmin(req.query.key)) {
@@ -333,7 +333,7 @@ app.post('/api/vote', async (req, res) => {
   if (expired(await deadline()))
     return res.status(403).json({ error: '마감 시각이 지났습니다.' });
   if (process.env.RENDER && store.kind === 'memory')
-    return res.status(503).json({ error: '아직 준비 중입니다. 총무에게 알려주세요. (DB 미연결)' });
+    return res.status(503).json({ error: '아직 준비 중입니다. 총무에게 알려 주세요. (DB 미연결)' });
 
   // 구글 로그인이 켜져 있으면 로그인한 승인 회원이 곧 투표자다(번호 확인 없음).
   const viaLogin = login.on;
@@ -343,14 +343,14 @@ app.post('/api/vote', async (req, res) => {
   const want = Math.min(PICKS, BALLOT.length);
 
   if (voter.length < 2 || voter.length > 20)
-    return res.status(400).json({ error: '이름을 2~20자로 적어주세요.' });
+    return res.status(400).json({ error: '이름을 2~20자로 입력해 주세요.' });
   if (!viaLogin && ROSTER.length && !ROSTER.includes(voter))
     return res.status(400).json({ error: '명부에 없는 이름입니다. 총무에게 문의해 주세요.' });
 
   if (!Array.isArray(picks) || picks.length !== want)
-    return res.status(400).json({ error: `${want}개를 골라주세요.` });
+    return res.status(400).json({ error: `${want}개를 선택해 주세요.` });
   if (new Set(picks).size !== picks.length)
-    return res.status(400).json({ error: '같은 디자인을 두 번 고르셨습니다.' });
+    return res.status(400).json({ error: '같은 디자인을 두 번 선택하셨습니다.' });
   if (picks.some(id => !BALLOT_IDS.has(id)))
     return res.status(400).json({ error: '투표 내용이 올바르지 않습니다.' });
 
@@ -392,7 +392,7 @@ app.post('/api/vote', async (req, res) => {
 // 마감 뒤에도 확인은 되게 둔다 — 수정만 막히면 된다.
 app.post('/api/mine', async (req, res) => {
   if (process.env.RENDER && store.kind === 'memory')
-    return res.status(503).json({ error: '아직 준비 중입니다. 총무에게 알려주세요. (DB 미연결)' });
+    return res.status(503).json({ error: '아직 준비 중입니다. 총무에게 알려 주세요. (DB 미연결)' });
 
   let voter = String((req.body && req.body.voter) || '').trim().replace(/\s+/g, ' ');
   // 구글 로그인이 켜져 있으면 로그인한 본인 것만 돌려준다(총무 열쇠로 대신 볼 때는 고른 이름).
@@ -407,7 +407,7 @@ app.post('/api/mine', async (req, res) => {
   } else if (NEED_CODE && !login.on) {
     const bucket = 'mine|' + voter + '|' + (req.ip || '');
     if (tooMany(bucket))
-      return res.status(429).json({ error: '여러 번 틀렸습니다. 10분 뒤에 다시 해주세요.' });
+      return res.status(429).json({ error: '입력 가능 횟수를 초과했습니다. 10분 후 다시 시도해 주세요.' });
     const code = String((req.body && req.body.code) || '').replace(/\D/g, '');
     if (code.length !== 4 || !codeOk(voter, code)) {
       noteFail(bucket);
@@ -472,7 +472,7 @@ app.post('/api/admin/deadline', async (req, res) => {
 app.post('/api/admin/delete', async (req, res) => {
   if (!guard(req, res)) return;
   const voter = String((req.body && req.body.voter) || '').trim();
-  if (!voter) return res.status(400).json({ error: '누구를 지울지 알려주세요.' });
+  if (!voter) return res.status(400).json({ error: '삭제할 대상을 선택해 주세요.' });
   const n = await store.del(voter);
   res.json({ ok: true, deleted: n });
 });

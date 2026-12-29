@@ -87,7 +87,7 @@ test('화면: 누른 표시가 바로 보이고, 종류와 상대 이름이 있�
   assert.equal(press({ rv: 'side', idx: '3', v: 'attack' }).clips[2].conceded, false);
   press({ rv: 'removed', idx: '1' });
   const h = UI.html(data, { open: k, draft: { [k]: d } });
-  assert.match(h, /뺄 장면 1개 · 20초/); assert.match(h, /data-rv="publish" >유튜브에 게시/);
+  assert.match(h, /제외할 장면 1개 · 20초/); assert.match(h, /data-rv="publish" >유튜브에 게시/);
   assert.match(UI.html(data, { open: k, draft: {} }), /data-rv="publish" disabled/);
   assert.equal(UI.html(undefined, {}), ''); assert.match(UI.html(null, {}), /불러오지 못했습니다/);
   data.view.games[0].opponent = '<img>'; data.view.games[0].kind = 'opponent';

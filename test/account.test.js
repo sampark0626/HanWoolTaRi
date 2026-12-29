@@ -78,7 +78,7 @@ test('명단에 없거나 이미 다른 계정과 묶인 이름이면 총무 승
   assert.equal(r.auto, true);
 });
 
-test('동명이인: 본인을 골라야 승인', () => {
+test('동명이인: 본인을 선택해야 승인', () => {
   assert.throws(() => A.submitName(fresh(), { name: '임꺽정', phone: OKP }, ctx()),
     e => e.status === 409 && e.extra.needChoice.map(c => c.label).join() === '임꺽정 (동생),임꺽정 (형님)');
   assert.throws(() => A.submitName(fresh(), { name: '임꺽정', phone: OKP, member: '김철수' }, ctx()), e => e.status === 409);
@@ -103,7 +103,7 @@ test('이름: 띄어 적어도 명부와 맞고, 휴면 회원도 본인 이름�
   assert.equal(A.submitName(fresh(), { name: '이영희', phone: OKP }, { ...ctx(), dormant: new Set(['이영희']) }).auto, true);
 });
 
-test('이름 미리 채우기: 한글 실명 꼴일 때만', () => {
+test('이름 미리 입력: 한글 실명 꼴일 때만', () => {
   assert.equal(A.nameHint({ family_name: '김', given_name: '철수', name: '철수 김' }), '김철수');
   assert.equal(A.nameHint({ name: '김 철수' }), '김철수');
   for (const name of ['Chulsoo Kim', '축구왕123', '', undefined]) assert.equal(A.nameHint({ name }), '');
@@ -150,7 +150,7 @@ test('API: 구글 이름은 채워 주기만 하고 저장하거나 승인에 �
   assert.ok(!JSON.stringify(r.body).includes('김철수'));
 });
 
-test('승인된 계정은 스스로 활동명을 바꿀 수 없다', () => {
+test('승인된 계정은 스스로 활동명을 변경할 수 없다', () => {
   const a = A.submitName(fresh(), { name: '김철수', phone: OKP }, ctx()).account;
   assert.throws(() => A.submitName(a, { name: '홍길동', phone: OKP }, ctx()), /이미 승인/);
 });
@@ -230,7 +230,7 @@ test('API: 로그인 → 활동명 → 자동 승인, 로그인한 기록원은 
   assert.equal(r.status, 200);
 });
 
-test('API: 명단 밖 회원은 대기 → 총무 승인 뒤 경기 라인업에 넣을 수 있다', async t => {
+test('API: 명단 밖 회원은 대기 → 총무 승인 뒤 경기 라인업에 추가할 수 있다', async t => {
   const { srv, client } = await serve();
   t.after(() => srv.close());
   const newbie = client(), admin = client(), kim = client();
@@ -256,7 +256,7 @@ test('API: 명단 밖 회원은 대기 → 총무 승인 뒤 경기 라인업에
   assert.equal(r.body.apps, 1);
 });
 
-test('API: 고친 쿠키·남의 토큰은 통하지 않는다', async t => {
+test('API: 수정한 쿠키·남의 토큰은 통하지 않는다', async t => {
   const { srv, client } = await serve();
   t.after(() => srv.close());
   const c = client();
@@ -371,7 +371,7 @@ test('가입 결과: 자동 승인 여부와 직책, 번호 상태를 알려준�
   const { result } = require('../public/signin');
   const base = { status: 'approved', name: '김철수', roles: [], phoneOk: true };
   const t = (o, j) => result({ ...base, ...o }, j);
-  assert.match(t({ roles: ['운영단'] }, 'auto'), /자동 승인됐습니다[^]*운영단[^]*관리[^]*확인됐습니다/);
+  assert.match(t({ roles: ['운영단'] }, 'auto'), /자동 승인되었습니다[^]*운영단[^]*관리[^]*확인되었습니다/);
   assert.match(t({}, 'auto'), /일반 회원/);
   assert.match(t({}, 'approved'), /임원진이 승인했습니다/);
   assert.doesNotMatch(t({}), /자동/);
@@ -379,5 +379,5 @@ test('가입 결과: 자동 승인 여부와 직책, 번호 상태를 알려준�
   assert.match(t({ roles: ['감독'], phoneOk: false, phoneWait: true }, 'auto'), /번호가 확인되면 관리 메뉴가 열립니다[^]*명부와 다릅니다/);
   // 기다리는 분에게는 직책을 미리 말하지 않는다
   const w = t({ status: 'pending', roles: ['회장'], reason: '<b>' });
-  assert.match(w, /승인을 기다리는 중/); assert.doesNotMatch(w, /회장|<b>/);
+  assert.match(w, /승인 대기 중/); assert.doesNotMatch(w, /회장|<b>/);
 });

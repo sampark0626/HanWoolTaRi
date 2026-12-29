@@ -9,7 +9,7 @@
 const R = require('./match-rules');
 
 const dup = () => new R.MatchError('같은 날짜에 같은 번호 경기가 이미 있습니다.', 409);
-const nf = () => new R.MatchError('그 경기가 없습니다.', 404);
+const nf = () => new R.MatchError('해당 경기가 없습니다.', 404);
 
 module.exports = function createMatchStore(pool) {
   if (!pool) {

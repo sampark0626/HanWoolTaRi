@@ -47,7 +47,7 @@ async function serve(t, { loginOn = false } = {}) {
   };
 }
 
-test('게시판: 임원진과 총무만 쓰고, 임원진은 자기 글만 고친다', async t => {
+test('게시판: 임원진과 총무만 쓰고, 임원진은 자기 글만 수정한다', async t => {
   const call = await serve(t), who = (name, code = '1234') => ({ who: { name, code } }), post = { kind: 'event', title: '신년회', body: '6시' };
   assert.equal((await call('/posts/save', { ...post, ...who('김철수') })).status, 403);
   assert.equal((await call('/roles', { roles: { officer: ['김철수'] } })).status, 403);
@@ -75,7 +75,7 @@ test('게시판: 로그인이 켜져 있으면 몸통의 이름을 믿지 않는
   assert.equal((await call('/posts/save', b, '김철수')).status, 200);
 });
 
-test('게시판 사진: 붙이고, 고쳐도 남고, 빼거나 글을 지우면 사라진다. JPEG가 아니면 받지 않는다', async t => {
+test('게시판 사진: 붙이고, 수정해도 남고, 빼거나 글을 삭제하면 사라진다. JPEG가 아니면 받지 않는다', async t => {
   const call = await serve(t), jpg = 'data:image/jpeg;base64,/9j/' + 'A'.repeat(60000);
   const img = async id => { try { return (await call('/posts/' + id + '/image')).status; } catch (e) { return 'jpeg'; } };   // 사진은 JSON이 아니다
   for (const image of ['data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,PHN2Zz4=', 'x', 'data:image/jpeg;base64,/9j/' + 'A'.repeat(90000) + '"'])
@@ -95,7 +95,7 @@ test('게시판 사진: 붙이고, 고쳐도 남고, 빼거나 글을 지우면 
   assert.equal(await img(id), 404);
 });
 
-test('게시판 파일: 본인 글에만 붙이고, 고쳐도 남고, 떼거나 글을 지우면 사라진다', async t => {
+test('게시판 파일: 본인 글에만 붙이고, 수정해도 남고, 떼거나 글을 삭제하면 사라진다', async t => {
   const call = await serve(t), who = n => ({ who: { name: n, code: '1234' } }), pdf = Buffer.from('%PDF-1.7 시험').toString('base64');
   await call('/roles?key=K', { roles: { officer: ['김철수', '이영희'] } });
   const { id } = (await call('/posts/save', { title: '결산', ...who('김철수') })).body;
@@ -109,7 +109,7 @@ test('게시판 파일: 본인 글에만 붙이고, 고쳐도 남고, 떼거나 
   const one = (await add('../폴더/결산 "보고".pdf', pdf)).body.id;
   assert.deepEqual((await files()).map(f => [f.name, f.size]), [['결산 보고.pdf', Buffer.from(pdf, 'base64').length]]);
   assert.equal(await got(one), 'file');
-  await call('/posts/save', { id, title: '결산 고침', ...who('김철수') });
+  await call('/posts/save', { id, title: '결산 수정', ...who('김철수') });
   assert.equal((await files()).length, 1);
   await add('b.pdf', pdf); await add('c.pdf', pdf);
   assert.equal((await add('d.pdf', pdf)).status, 400);
@@ -122,7 +122,7 @@ test('게시판 파일: 본인 글에만 붙이고, 고쳐도 남고, 떼거나 
   assert.throws(() => require('../post-rules').cleanFile({ name: 'a.pdf', data: 'A'.repeat(4194308) }), /너무 큽니다/);
 });
 
-test('회비 안내: 기본 글이 있고 총무가 고치면 바뀐다', async t => {
+test('회비 안내: 기본 글이 있고 총무가 수정하면 바뀐다', async t => {
   const call = await serve(t);
   assert.match((await call('/posts')).body.rules.lines[0], /36만원/);
   assert.equal((await call('/posts/admin/rules', { text: '바꿈' })).status, 403);
@@ -205,9 +205,9 @@ test('회비 화면: 남은 돈과 내역을 말로 보여준다', () => {
   assert.match(show('김철수'), /납부 내역<span>12월 6일 기준[\s\S]*2월 1일/);
   assert.match(show('이영희'), /납부 내역/);
   assert.doesNotMatch(show('이영희'), /연말까지/);
-  assert.match(show('이영희'), /다 내셨습니다/);
-  assert.match(show('이영희'), /작년에 미리 냄/);
-  assert.match(F.dues({ state: 'ok', year: '2026', asOf: '2026-12-06', me: { target: 0, paid: 0, unpaid: 0, state: '면제', rows: [] } }), /내지 않으셔도/);
+  assert.match(show('이영희'), /납부 완료/);
+  assert.match(show('이영희'), /전년도 선납/);
+  assert.match(F.dues({ state: 'ok', year: '2026', asOf: '2026-12-06', me: { target: 0, paid: 0, unpaid: 0, state: '면제', rows: [] } }), /면제입니다/);
   assert.equal(F.duesLine({ state: 'login-off' }), '');
 });
 
@@ -215,7 +215,7 @@ const ctx = { roster: ROSTER, isActive: () => true, label: n => n, ageOn: false 
 const drafted = () => { const s = D.initial(); D.setup(s, { coaches: ['김철수', '이영희'] }, ctx); D.start(s, ctx, 0); D.pick(s, 0, '박민수', ctx); return s; };
 const at = (x, y) => ({ 박민수: { x, y } });
 
-test('팀 게시: 게시한 모습만 보이고, 고친 것은 다시 게시해야 보인다', () => {
+test('팀 게시: 게시한 모습만 보이고, 수정한 것은 다시 게시해야 보인다', () => {
   const s = drafted();
   assert.throws(() => D.publish(s, 0, ctx), /한 명 이상/);
   D.setFormation(s, 0, { pieces: at(.5, .2) }, ctx);
@@ -255,7 +255,7 @@ test('팀 게시 API: 짜는 중인 포메이션은 그 팀 감독과 총무에�
   assert.equal((await call('/board')).body.formation[0].pieces.박민수.x, .5);
 });
 
-test('매주 일요일: 4주치를 만들고, 이미 있는 날과 지운 날은 다시 만들지 않는다', async t => {
+test('매주 일요일: 4주치를 만들고, 이미 있는 날과 삭제한 날은 다시 만들지 않는다', async t => {
   const now = kst('2026-12-24T10:00:00');
   const list = E.sundaysToMake(E.WEEKLY_DEFAULT, [{ date: '2027-01-03', kind: 'match' }, { date: '2027-01-10', kind: 'event' }], now);
   assert.deepEqual(list.map(x => [x.date, x.make]), [['2026-12-27', true], ['2027-01-03', false], ['2027-01-10', true], ['2027-01-17', true]]);

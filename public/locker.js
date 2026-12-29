@@ -42,7 +42,7 @@
       <path d="M-400 278H800v14H-400Z" fill="#c9a57c"/><path d="M-400 292H800v9H-400Z" fill="#8d6c4a"/><path d="M-400 301H800v17H-400Z" fill="#080b11"/>
       <path d="M46 301h12v17H46ZM332 301h12v17h-12Z" fill="#2a3345"/>
       <g class="lkslot" transform="translate(103 108) scale(.92)"><path d="${BODY}"/><path d="M68 11c10 12 54 12 64 0"/>
-        ${n == null ? '' : text(n, 124, String(n).length > 2 ? 56 : 76, 2)}<text class="lkhint" x="100" y="${n == null ? 112 : 156}" font-size="14">참석하면 걸려요</text></g></svg>`;
+        ${n == null ? '' : text(n, 124, String(n).length > 2 ? 56 : 76, 2)}<text class="lkhint" x="100" y="${n == null ? 112 : 156}" font-size="14">참석 시 표시</text></g></svg>`;
   }
 
   // 참석 명단. 나오는 분만 이름이 보인다 — 불참·답 전인 분의 이름은 서버가 주지 않는다 (event-routes.js).

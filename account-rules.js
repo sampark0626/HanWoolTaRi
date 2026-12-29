@@ -23,10 +23,10 @@
 const STATUSES = ['new', 'pending', 'approved', 'rejected'];
 const REASONS = {
   // 아래 둘은 번호까지 맞아야 했던 때(2026-12-24)의 신청에만 남아 있다
-  phone_differs: '적으신 전화번호가 명부와 달라 총무가 확인합니다. 확인되면 새 번호로 바뀝니다.',
+  phone_differs: '입력하신 전화번호가 명부와 달라 총무가 확인합니다. 확인되면 새 번호로 바뀝니다.',
   phone_missing: '명부에 전화번호가 없어 총무가 확인합니다.',
-  not_in_roster: '명부에 없는 이름이라 신규 회원으로 신청됐습니다. 임원진이 승인하면 가입됩니다.',
-  taken: '이 이름은 이미 다른 구글 계정과 연결돼 있어 관리자가 확인합니다.',
+  not_in_roster: '명부에 없는 이름이라 신규 회원으로 신청되었습니다. 임원진이 승인하면 가입됩니다.',
+  taken: '이 이름은 이미 다른 구글 계정과 연결되어 있어 관리자가 확인합니다.',
   homonym: '이름이 같은 회원이 있어 관리자가 확인합니다.',
   name_taken: '같은 활동명의 회원이 이미 있어 관리자가 확인합니다.',
 };
@@ -39,15 +39,15 @@ const fail = (msg, status, extra) => { throw new AccountError(msg, status, extra
 // 활동명은 실명이다: 한글·영문과 띄어쓰기만, 2~20자.
 function cleanName(raw) {
   const s = String(raw == null ? '' : raw).normalize('NFC').replace(/\s+/g, ' ').trim();
-  if (s.length < 2 || s.length > 20) fail('활동명(실명)을 2~20자로 적어 주세요.');
-  if (!/^[가-힣a-zA-Z ]+$/.test(s)) fail('활동명은 실명으로, 한글이나 영문만 적어 주세요.');
+  if (s.length < 2 || s.length > 20) fail('활동명(실명)을 2~20자로 입력해 주세요.');
+  if (!/^[가-힣a-zA-Z ]+$/.test(s)) fail('활동명은 실명으로, 한글이나 영문만 입력해 주세요.');
   return s;
 }
 
 // 휴대전화 번호 → 숫자만. +82 로 적어도 받는다.
 function cleanPhone(raw) {
   const d = String(raw == null ? '' : raw).replace(/\D/g, '').replace(/^82(?=1)/, '0');
-  if (!/^01\d{8,9}$/.test(d)) fail('휴대전화 번호를 010부터 모두 적어 주세요.');
+  if (!/^01\d{8,9}$/.test(d)) fail('휴대전화 번호를 010부터 모두 입력해 주세요.');
   return d;
 }
 const MAX_TRIES = 5;                       // 이만큼 틀리면 맞는 번호를 적어도 번호는 총무가 확인한다
@@ -89,7 +89,7 @@ function submitName(account, input, ctx) {
   if (byPhone.length !== 1 && matches.length > 1 && active.length !== 1) {
     const choices = active.length ? active : matches;
     if (!input.member || !choices.includes(input.member)) {
-      fail('같은 이름의 회원이 여럿입니다. 본인을 골라 주세요.', 409, {
+      fail('같은 이름의 회원이 여럿입니다. 본인을 선택해 주세요.', 409, {
         needChoice: choices.map(v => ({ v, label: (ctx.labels && ctx.labels[v]) || v })),
       });
     }
@@ -134,9 +134,9 @@ function decide(account, action, opts, ctx) {
     if (!account.name) fail('활동명을 아직 정하지 않은 계정입니다.');
     let member = opts.member === undefined ? account.member : (opts.member || null);
     if (member && !ctx.roster.includes(member)) fail('명부에 없는 이름입니다.');
-    if (member && ctx.linkedSub(member, account.sub)) fail('그 명부 회원은 이미 다른 계정과 연결돼 있습니다. 먼저 그 계정을 해제해 주세요.', 409);
+    if (member && ctx.linkedSub(member, account.sub)) fail('그 명부 회원은 이미 다른 계정과 연결되어 있습니다. 먼저 그 계정을 해제해 주세요.', 409);
     if (!member && ctx.roster.includes(account.name)) member = account.name;
-    if (!member && ctx.nameTaken(account.name, account.sub)) fail('같은 활동명의 회원이 이미 있습니다. 활동명을 구분해 달라고 요청해 주세요.', 409);
+    if (!member && ctx.nameTaken(account.name, account.sub)) fail('같은 활동명의 회원이 이미 있습니다. 활동명을 구분하도록 요청해 주세요.', 409);
     delete account.trusted;                 // 다른 이름으로 다시 승인되면 본인 확인도 다시 받는다
     Object.assign(account, { member, status: 'approved', reason: null, phone_ok: !!account.phone, decided_at: at, decided_by: opts.by || 'admin' });
   } else if (action === 'reject') {

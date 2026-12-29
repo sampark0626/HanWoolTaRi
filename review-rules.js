@@ -46,9 +46,9 @@ function cleanOp(b) {
     if (!MONTH.test(b.month)) throw new ReviewError('월이 맞지 않습니다.');
     return { type: 'month', month: b.month };
   }
-  if (!b || !DATE.test(b.date) || !LABEL.test(b.label)) throw new ReviewError('경기를 다시 골라 주세요.');
+  if (!b || !DATE.test(b.date) || !LABEL.test(b.label)) throw new ReviewError('경기를 다시 선택해 주세요.');
   const op = { type: 'game', date: b.date, label: b.label, fields: {}, clips: {}, publish: b.publish === true };
-  const f = b.fields || {}, bad = () => { throw new ReviewError('고른 값이 맞지 않습니다. 새로고침한 뒤 다시 해주세요.'); };
+  const f = b.fields || {}, bad = () => { throw new ReviewError('선택한 값이 맞지 않습니다. 새로고침한 뒤 다시 시도해 주세요.'); };
   const pick = (from, to, k, ok) => { if (k in from) { if (from[k] !== null && !ok(from[k])) bad(); to[k] = from[k]; } };
   pick(f, op.fields, 'kind', v => ['scrimmage', 'opponent'].includes(v));
   if ('opponent' in f) op.fields.opponent = String(f.opponent || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
@@ -74,11 +74,11 @@ function addOp(st, b, now) {
   if (op.type === 'game') {
     const g = v.games.find(x => keyOf({ ...x, type: 'game' }) === keyOf(op));
     if (!g) throw new ReviewError('목록에 없는 경기입니다. 새로고침해 주세요.', 409);
-    if (!g.editable) throw new ReviewError('게시하는 중이라 지금은 고칠 수 없습니다.', 409);
+    if (!g.editable) throw new ReviewError('게시하는 중이라 현재 수정할 수 없습니다.', 409);
     if (op.publish && !g.publishable) throw new ReviewError('이미 게시한 경기입니다.', 409);
   } else {
     const m = v.months.find(x => x.month === op.month);
-    if (!m || !m.canBuild) throw new ReviewError('지금은 만들 수 없는 달입니다.', 409);
+    if (!m || !m.canBuild) throw new ReviewError('현재 만들 수 없는 달입니다.', 409);
   }
   const i = ops.findIndex(o => !o.takenAt && keyOf(o) === keyOf(op));
   let next = { id: crypto.randomUUID(), at: now, ...op };
@@ -88,7 +88,7 @@ function addOp(st, b, now) {
     next = { ...next, fields: { ...old.fields, ...op.fields }, clips, publish: old.publish || op.publish };
   }
   const rest = ops.filter((o, n) => n !== i);
-  if (rest.length >= 20) throw new ReviewError('기다리는 요청이 너무 많습니다. 반영된 뒤에 다시 해주세요.', 409);
+  if (rest.length >= 20) throw new ReviewError('대기 중인 요청이 너무 많습니다. 반영된 뒤에 다시 시도해 주세요.', 409);
   const results = { ...(st.results || {}) }; delete results[keyOf(op)];
   return { ...st, ops: [...rest, next], results };
 }

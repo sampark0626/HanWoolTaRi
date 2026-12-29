@@ -33,7 +33,7 @@ const count = v => {
 // 화면·저장에 쓰는 간단 기록. roster 는 Set 또는 배열 — 명부에 없는 이름은 막는다.
 function cleanDoc(b, roster) {
   const date = String((b && b.date) || '').trim();
-  if (!isDate(date)) fail('날짜를 YYYY-MM-DD로 적어 주세요.');
+  if (!isDate(date)) fail('날짜를 YYYY-MM-DD로 입력해 주세요.');
   if (!Array.isArray(b.players)) fail('선수 목록이 맞지 않습니다.');
   if (b.players.length > MAX_PLAYERS) fail('선수 목록이 너무 많습니다.');
   const known = roster instanceof Set ? roster : new Set(roster);
@@ -44,8 +44,8 @@ function cleanDoc(b, roster) {
     if (seen.has(member)) fail(`${member}: 같은 선수가 두 번 있습니다.`);
     seen.add(member);
     const goals = count(p.goals), assists = count(p.assists);
-    if (!Number.isInteger(goals) || goals < 0 || goals > MAX_COUNT) fail(`${member}: 골은 0~${MAX_COUNT} 사이의 수로 적어 주세요.`);
-    if (!Number.isInteger(assists) || assists < 0 || assists > MAX_COUNT) fail(`${member}: 도움은 0~${MAX_COUNT} 사이의 수로 적어 주세요.`);
+    if (!Number.isInteger(goals) || goals < 0 || goals > MAX_COUNT) fail(`${member}: 골은 0~${MAX_COUNT} 사이의 수로 입력해 주세요.`);
+    if (!Number.isInteger(assists) || assists < 0 || assists > MAX_COUNT) fail(`${member}: 도움은 0~${MAX_COUNT} 사이의 수로 입력해 주세요.`);
     players.push({ member, goals, assists });
   }
   return { date, players };

@@ -169,16 +169,16 @@
   // 서버가 받은 말 위치를 검증한다. 팀원이 아닌 이름·범위 밖 좌표는 거부한다.
   function cleanPieces(pieces, members) {
     if (!pieces || typeof pieces !== 'object' || Array.isArray(pieces))
-      throw new Error('말 위치 형식이 올바르지 않습니다.');
+      throw new Error('선수 위치 형식이 올바르지 않습니다.');
     const set = new Set(members), out = {};
     const keys = Object.keys(pieces);
-    if (keys.length > FIELD_MAX) throw new Error(`필드에는 ${FIELD_MAX}명까지 올릴 수 있습니다.`);
+    if (keys.length > FIELD_MAX) throw new Error(`필드에는 ${FIELD_MAX}명까지 배치할 수 있습니다.`);
     for (const k of keys) {
-      if (!set.has(k)) throw new Error('팀원이 아닌 선수는 올릴 수 없습니다.');
+      if (!set.has(k)) throw new Error('팀원이 아닌 선수는 배치할 수 없습니다.');
       const p = pieces[k];
       if (!p || typeof p.x !== 'number' || typeof p.y !== 'number' ||
           !Number.isFinite(p.x) || !Number.isFinite(p.y))
-        throw new Error('말 위치 형식이 올바르지 않습니다.');
+        throw new Error('선수 위치 형식이 올바르지 않습니다.');
       out[k] = { x: round3(clamp01(p.x)), y: round3(clamp01(p.y)) };
     }
     return out;
@@ -187,10 +187,10 @@
   // 회원이 낸 포지션 목록 검증: 1~3개, 중복 없음, 정해진 id만.
   // SB·WG 는 전에 적어 둔 값이다. 다른 것만 고치고 저장해도 막히지 않게 받아 준다.
   function cleanPositions(list) {
-    if (!Array.isArray(list)) throw new Error('포지션을 골라주세요.');
+    if (!Array.isArray(list)) throw new Error('포지션을 선택해 주세요.');
     if (list.length < 1 || list.length > MAX_POS)
-      throw new Error(`포지션은 1~${MAX_POS}개를 골라주세요.`);
-    if (new Set(list).size !== list.length) throw new Error('같은 포지션을 두 번 고르셨습니다.');
+      throw new Error(`포지션은 1~${MAX_POS}개를 선택해 주세요.`);
+    if (new Set(list).size !== list.length) throw new Error('같은 포지션을 두 번 선택하셨습니다.');
     for (const p of list)
       if (typeof p !== 'string' || !Object.prototype.hasOwnProperty.call(POS_BY, p)) throw new Error('포지션 값이 올바르지 않습니다.');
     return list.slice();

@@ -56,7 +56,7 @@ async function seedVote(eventStore, date) {
   return ev;
 }
 
-test('API: 경기 정보 고치기 — 날짜·종류·상대·메모를 고치면 남고, 겹치면 409, 없으면 404', async t => {
+test('API: 경기 정보 수정 — 날짜·종류·상대·메모를 수정하면 남고, 겹치면 409, 없으면 404', async t => {
   const { call } = await serve(t);
   const who = { name: '가' };
   let r = await call('POST', '/api/matches', { who, date: '2026-12-20', label: 1, fromBoard: true });
@@ -91,7 +91,7 @@ test('API: 경기 정보 고치기 — 날짜·종류·상대·메모를 고치�
   assert.equal((await call('POST', '/api/matches/99999/delete?key=K')).status, 404);
 });
 
-test('API: 경기 지우기 — 총무는 골이 있어도 지우고 순위표·목록에서 빠진다, 기록원은 빈 경기만, 다시 지우면 404', async t => {
+test('API: 경기 삭제 — 총무는 골이 있어도 지우고 순위표·목록에서 빠진다, 기록원은 빈 경기만, 다시 삭제하면 404', async t => {
   const { call } = await serve(t);
   const who = { name: '가' };
   const m = (await call('POST', '/api/matches', { who, date: '2026-12-20', label: 1, fromBoard: true })).body.match;
@@ -117,7 +117,7 @@ test('API: 경기 지우기 — 총무는 골이 있어도 지우고 순위표·
   assert.equal(r.body.deleted, 1);
 });
 
-test('API: 경기 지우기 권한(로그인 모드) — 회장·운영단은 골·점수·영상이 있어도 지우고, 기록원은 빈 경기만, 감독·임원 직책과 일반 회원은 막힌다', async t => {
+test('API: 경기 삭제 권한(로그인 모드) — 회장·운영단은 골·점수·영상이 있어도 지우고, 기록원은 빈 경기만, 감독·임원 직책과 일반 회원은 막힌다', async t => {
   const { call } = await serve(t, {
     loginOn: true,
     // 보드 감독 '가' = 기록원, '라' = 운영단, '마' = 회장, '다' = 감독(직책), '나' = 임원(직책)
@@ -168,7 +168,7 @@ test('API: 경기 지우기 권한(로그인 모드) — 회장·운영단은 �
   assert.equal(r.body.deleted, 1);
 });
 
-test('API: 경기 목록에 간단 기록 요약이 함께 온다 (연도·종류 거르기, 지우면 사라짐)', async t => {
+test('API: 경기 목록에 간단 기록 요약이 함께 온다 (연도·종류 거르기, 삭제하면 사라짐)', async t => {
   const { call, eventStore } = await serve(t);
   const who = { name: '가' };
   await seedVote(eventStore, '2026-12-13');

@@ -16,7 +16,7 @@
   function buttons(e, canAnswer) {
     if (e.status === 'cancelled') return '<p class="evcancel">취소되었습니다</p>';
     if (!canAnswer) {
-      return `<p class="evclosed">${e.mine === 'yes' ? '참석으로 답하셨습니다.' : e.mine === 'no' ? '불참으로 답하셨습니다.' : '답을 받지 않는 일정입니다.'}</p>`;
+      return `<p class="evclosed">${e.mine === 'yes' ? '참석으로 응답하셨습니다.' : e.mine === 'no' ? '불참으로 응답하셨습니다.' : '참석 여부를 받지 않는 일정입니다.'}</p>`;
     }
     const b = (s, t) => `<button type="button" class="evbtn ev-${s}${e.mine === s ? ' on' : ''}" data-ev="${e.id}" data-s="${s}"
       aria-pressed="${e.mine === s}">${e.mine === s ? '✓ ' : ''}${t}</button>`;
@@ -27,7 +27,7 @@
   // 홈 맨 위 — 가장 가까운 일정 하나
   function homeCard(j, admin) {
     if (j === undefined) return '<section class="evnext evwait"><p>일정을 불러오는 중…</p></section>';
-    if (!j) return '<section class="evnext evwait"><p>일정을 불러오지 못했습니다. 잠시 뒤에 다시 열어주세요.</p></section>';
+    if (!j) return '<section class="evnext evwait"><p>일정을 불러오지 못했습니다. 잠시 후 다시 열어 주세요.</p></section>';
     if (!j.upcoming.length) return '';
     // 취소된 것은 그다음 일정이 있으면 건너뛰지 않는다 — 취소 소식이 제일 먼저 보여야 한다
     const e = j.upcoming[0];
@@ -58,9 +58,9 @@
   }
   function list(j, admin) {
     if (j === undefined) return ['<p class="note">일정을 불러오는 중…</p>'];
-    if (!j) return ['<p class="note">일정을 불러오지 못했습니다. 잠시 뒤에 다시 열어주세요.</p>'];
+    if (!j) return ['<p class="note">일정을 불러오지 못했습니다. 잠시 후 다시 열어 주세요.</p>'];
     const out = j.upcoming.length ? j.upcoming.map(e => item(e, j, admin))
-      : ['<p class="note">올라온 일정이 없습니다. 총무가 일정을 올리면 여기에 보입니다.</p>'];
+      : ['<p class="note">등록된 일정이 없습니다. 총무가 일정을 등록하면 여기에 표시됩니다.</p>'];
     if (j.past.length) out.push('<h3 class="sub">지난 일정</h3>', ...j.past.map(e => item(e, j, admin)));
     return out;
   }
@@ -78,18 +78,18 @@
     const v = e || { kind: 'practice', date: nextSunday(j.today), time: last ? last.time : '', place: last ? last.place : '', rawTitle: '', note: '', status: 'open' };
     const answered = e ? e.yes + e.no : 0;
     return `<form id="evForm" class="evform" data-id="${e ? e.id : ''}" data-status="${v.status}">
-      <h3 class="sub">${e ? '일정 고치기' : '새 일정'}</h3>
+      <h3 class="sub">${e ? '일정 수정' : '새 일정'}</h3>
       <label>종류<select name="kind">${Object.entries(j.kinds).map(([k, t]) =>
         `<option value="${k}"${k === v.kind ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label id="evTitleRow"><span>제목</span><input name="title" maxlength="40" autocomplete="off" value="${esc(v.rawTitle)}"></label>
       <div class="evrow"><label>날짜<input name="date" type="date" required value="${esc(v.date)}"></label>
         <label>시작 시간<input name="time" type="time" value="${esc(v.time)}"></label></div>
       <label>장소<input name="place" maxlength="40" autocomplete="off" value="${esc(v.place)}"></label>
-      <label>안내 <small>안 적으셔도 됩니다</small><textarea name="note" rows="2" maxlength="200">${esc(v.note)}</textarea></label>
-      <p class="hintline">시작 시간이 되면 회원 답을 닫습니다. 시간을 비우면 그날 밤까지 받습니다.</p>
-      ${answered ? `<p class="kitwarn">이미 ${answered}명이 답했습니다. 날짜나 시간을 바꿔도 그 답은 그대로 남습니다.</p>` : ''}
+      <label>안내 <small>선택 입력</small><textarea name="note" rows="2" maxlength="200">${esc(v.note)}</textarea></label>
+      <p class="hintline">시작 시간이 되면 회원 응답을 마감합니다. 시간을 비워 두면 당일 밤까지 응답을 받습니다.</p>
+      ${answered ? `<p class="kitwarn">이미 ${answered}명이 응답했습니다. 날짜나 시간을 변경해도 응답은 유지됩니다.</p>` : ''}
       <p class="err" id="evFormErr" role="alert" hidden></p>
-      <button class="primary" type="submit">${e ? '고친 내용 저장' : '일정 올리기'}</button>
+      <button class="primary" type="submit">${e ? '수정한 내용 저장' : '일정 등록'}</button>
       <button class="plainlink" type="button" data-act="close">닫기</button></form>`;
   }
   function adminItem(e, j, opened) {
@@ -108,23 +108,23 @@
     return `<section class="evitem${e.status === 'cancelled' ? ' off' : ''}" data-id="${e.id}">
       <header><div class="evinfo"><h3>${esc(e.title)}</h3><p>${when(e)}${e.place ? ' · ' + esc(e.place) : ''}</p></div>
         <span class="evleft">${e.status === 'cancelled' ? '취소됨' : left(e, j.today)}</span></header>
-      <p class="evcount">${counts(e)} · 아직 답 안 한 활동 회원 <b>${none}</b>명</p>
-      <details class="evwho evroster" data-id="${e.id}"${opened ? ' open' : ''}><summary>회원별로 보기 · 대신 답하기</summary>
+      <p class="evcount">${counts(e)} · 미응답 활동 회원 <b>${none}</b>명</p>
+      <details class="evwho evroster" data-id="${e.id}"${opened ? ' open' : ''}><summary>회원별 보기 · 대리 응답</summary>
         <ul>${ms.map(row).join('')}</ul></details>
       <div class="evacts">
         <button type="button" data-act="copy" data-id="${e.id}"${e.yes ? '' : ' disabled'}>참석자 복사</button>
-        <button type="button" data-act="edit" data-id="${e.id}">고치기</button>
+        <button type="button" data-act="edit" data-id="${e.id}">수정</button>
         ${past ? '' : `<button type="button" data-act="cancel" data-id="${e.id}">${e.status === 'cancelled' ? '취소 되돌리기' : '일정 취소'}</button>`}
-        <button type="button" data-act="del" data-id="${e.id}">지우기</button></div></section>`;
+        <button type="button" data-act="del" data-id="${e.id}">삭제</button></div></section>`;
   }
   // 매주 일요일 자동 일정 설정
   function weeklyForm(w) {
     if (!w) return '';
-    return `<details class="frvform"><summary>매주 일요일 자동 올리기 · ${w.on ? '켜짐' : '꺼짐'}</summary><form id="evWeekly" class="evform">
-      <label class="frcheck"><input type="checkbox" name="on"${w.on ? ' checked' : ''}> 4주 앞까지 일요일 자체전을 미리 올립니다</label>
+    return `<details class="frvform"><summary>매주 일요일 자동 등록 · ${w.on ? '켜짐' : '꺼짐'}</summary><form id="evWeekly" class="evform">
+      <label class="frcheck"><input type="checkbox" name="on"${w.on ? ' checked' : ''}> 4주 앞까지 일요일 자체전을 미리 등록합니다</label>
       <div class="evrow"><label>시작 시간<input name="time" type="time" value="${esc(w.time)}"></label>
         <label>장소<input name="place" maxlength="40" autocomplete="off" value="${esc(w.place)}"></label></div>
-      <p class="hintline">쉬는 주는 그 일정만 취소하거나 지우시면 됩니다. 다시 생기지 않습니다.</p>
+      <p class="hintline">쉬는 주는 해당 일정만 취소하거나 삭제해 주세요. 다시 등록되지 않습니다.</p>
       <p class="err" role="alert" hidden></p><button class="primary" type="submit">저장</button></form></details>`;
   }
   // opened: 펼쳐 둔 명단의 일정 번호들. 대신 답할 때마다 접히지 않게.

@@ -48,7 +48,7 @@ test('선공은 추첨이고, 총무가 정할 수도 있다', () => {
   assert.throws(() => started(mkctx(), 2), /선공/);
 });
 
-test('한 명씩 번갈아 고른다 — 차례가 아니면 거부', () => {
+test('한 명씩 번갈아 선택한다 — 차례가 아니면 거부', () => {
   const ctx = mkctx({ ageOn: false });
   const st = started(ctx, 0);
   assert.throws(() => D.pick(st, 1, '가', ctx), /상대 감독 차례/);
@@ -60,14 +60,14 @@ test('한 명씩 번갈아 고른다 — 차례가 아니면 거부', () => {
   assert.deepEqual(st.teams, [['감독가', '가'], ['감독나', '나']]);
 });
 
-test('같은 선수·팀이 있는 선수·휴면은 고를 수 없다', () => {
+test('같은 선수·팀이 있는 선수·휴면은 선택할 수 없다', () => {
   const ctx = mkctx({ ageOn: false });
   const st = started(ctx, 0);
   D.pick(st, 0, '가', ctx);
-  assert.throws(() => D.pick(st, 1, '가', ctx), /고를 수 없는/);
-  assert.throws(() => D.pick(st, 1, '휴면1', ctx), /고를 수 없는/);
-  assert.throws(() => D.pick(st, 1, '감독가', ctx), /고를 수 없는/);
-  assert.throws(() => D.pick(st, 1, '없는사람', ctx), /고를 수 없는/);
+  assert.throws(() => D.pick(st, 1, '가', ctx), /선택할 수 없는/);
+  assert.throws(() => D.pick(st, 1, '휴면1', ctx), /선택할 수 없는/);
+  assert.throws(() => D.pick(st, 1, '감독가', ctx), /선택할 수 없는/);
+  assert.throws(() => D.pick(st, 1, '없는사람', ctx), /선택할 수 없는/);
 });
 
 test('연령대 정원: 활동 회원의 절반(홀수면 올림)을 넘겨 가져갈 수 없다', () => {
@@ -89,7 +89,7 @@ test('연령대 정원: 활동 회원의 절반(홀수면 올림)을 넘겨 가�
   assert.equal(D.canTake(st, ctx, 1, '바'), true);
 });
 
-test('정원이 찬 연령대를 고르면 거부한다', () => {
+test('정원이 찬 연령대를 선택하면 거부한다', () => {
   const bands = { 감독가: '20대', 감독나: '20대', a: '20대', b: '20대', c: '20대', d: '20대', e: '30대', f: '30대', g: '30대', h: '30대' };
   const ctx = mkctx({ roster: Object.keys(bands), band: n => bands[n] });
   const st = started(ctx, 0);
@@ -99,7 +99,7 @@ test('정원이 찬 연령대를 고르면 거부한다', () => {
   assert.equal(D.canTake(st, ctx, 1, 'c'), true);
 });
 
-test('고를 선수가 없는 팀은 차례를 건너뛴다', () => {
+test('선택할 선수가 없는 팀은 차례를 건너뛴다', () => {
   const ctx = mkctx({
     roster: ['감독가', '감독나', '가', '나'],
     band: n => ({ 감독가: '30대', 감독나: '30대', 가: '30대', 나: '30대' })[n],
@@ -112,7 +112,7 @@ test('고를 선수가 없는 팀은 차례를 건너뛴다', () => {
   assert.equal(st.phase, 'review');
 });
 
-test('건너뛰기: 상대만 남은 선수를 가져갈 수 있으면 같은 팀이 이어서 고른다', () => {
+test('건너뛰기: 상대만 남은 선수를 가져갈 수 있으면 같은 팀이 이어서 선택한다', () => {
   const ctx = mkctx({
     roster: ['감독가', '감독나', '가', '나', '다'],
     band: n => ({ 감독가: '30대', 감독나: '20대', 가: '30대', 나: '20대', 다: '20대' })[n],
@@ -145,7 +145,7 @@ test('연령대 정보가 없으면(ageOn=false) 맞춤이 꺼진다', () => {
   assert.equal(D.balanceOn(st, ctx), false);
 });
 
-test('모두 고르면 확정 단계로, 두 감독이 모두 확정해야 잠긴다', () => {
+test('모두 선택하면 확정 단계로, 두 감독이 모두 확정해야 잠긴다', () => {
   const ctx = mkctx({ ageOn: false, isActive: (s, n) => n === '가' || n === '나' });
   const st = started(ctx, 0);
   D.pick(st, 0, '가', ctx);
@@ -153,7 +153,7 @@ test('모두 고르면 확정 단계로, 두 감독이 모두 확정해야 잠�
   D.pick(st, 1, '나', ctx);
   assert.equal(st.phase, 'review');
   assert.equal(st.turn, null);
-  assert.throws(() => D.pick(st, 0, '가', ctx), /고를 수 없/);
+  assert.throws(() => D.pick(st, 0, '가', ctx), /선택할 수 없/);
   D.confirm(st, 0, true, ctx);
   assert.equal(st.phase, 'review');
   D.confirm(st, 0, false, ctx);
@@ -174,7 +174,7 @@ test('총무가 마감하면 남은 선수가 있어도 확정 단계로 간다'
   assert.throws(() => D.finish(st, ctx), /진행 중/);
 });
 
-test('되돌리기: 본인이 마지막으로 고른 경우에만, 상대가 고르면 못 한다', () => {
+test('되돌리기: 본인이 마지막으로 선택한 경우에만, 상대가 선택하면 못 한다', () => {
   const ctx = mkctx({ ageOn: false });
   const st = started(ctx, 0);
   assert.throws(() => D.undo(st, 0, ctx), /되돌릴 지명이 없/);
@@ -219,7 +219,7 @@ test('총무: 팀원 제외·한 단계씩 되돌리기', () => {
   assert.throws(() => D.release(st, '아무나', ctx), /팀에 없는/);
 });
 
-test('총무가 휴면 회원을 활동으로 바꾸면 풀과 정원 계산에 들어온다', () => {
+test('총무가 휴면 회원을 활동으로 변경하면 풀과 정원 계산에 들어온다', () => {
   const ctx = mkctx();
   const st = D.initial();
   D.setup(st, { coaches: ['감독가', '감독나'] }, ctx);
@@ -278,7 +278,7 @@ test('팀 구성 전에는 포메이션을 저장할 수 없다', () => {
 });
 
 // 실제 인원 분포(활동 39명)로 끝까지 돌려, 어떤 순서로 골라도 연령대 차이가 1명 이하인지 본다.
-test('무작위로 끝까지 골라도 연령대별 차이는 1명 이하이고 인원은 같다', () => {
+test('무작위로 끝까지 선택해도 연령대별 차이는 1명 이하이고 인원은 같다', () => {
   const bands = [...Array(3).fill('10대'), ...Array(9).fill('20대'), ...Array(11).fill('30대'),
     ...Array(5).fill('40대'), ...Array(9).fill('50대'), '60대', '미상'];     // 39명
   const names = bands.map((_, i) => 'm' + i);
@@ -328,7 +328,7 @@ test('자동 배치: 골키퍼는 GK 자리, 주 포지션이 맞는 자리에 �
   assert.ok(out.s.y < .3 && out.s2.y < .3);
 });
 
-test('자동 배치: 12명 이상이면 11명만 올린다', () => {
+test('자동 배치: 12명 이상이면 11명만 등록한다', () => {
   const names = Array.from({ length: 16 }, (_, i) => `p${i}`);
   assert.equal(Object.keys(C.autoLayout('4-3-3', names, () => [])).length, 11);
 });
@@ -354,13 +354,13 @@ test('좌우를 나눠 받고, 전에 적은 풀백·윙어는 그대로 둔다'
   assert.deepEqual([C.posIndex(['CB', 'SB'], 'RB'), C.posIndex(['LB'], 'RB'), C.posIndex(null, 'RB')], [1, -1, -1]);
 });
 
-test('자동 배치: 고른 쪽에 세운다', () => {
+test('자동 배치: 선택한 쪽에 세운다', () => {
   const pos = { r: ['RB'], l: ['LB'], rw: ['RW'], lw: ['LW'] };
   const out = C.autoLayout('4-3-3', Object.keys(pos), n => pos[n], () => 'R');
   assert.ok(out.l.x < .5 && out.r.x > .5 && out.lw.x < .5 && out.rw.x > .5);
 });
 
-test('주발 검증: 안 골라도 되고, 엉뚱한 값은 거부한다', () => {
+test('주발 검증: 안 선택해도 되고, 엉뚱한 값은 거부한다', () => {
   assert.equal(C.cleanFoot('l'), 'L');
   assert.equal(C.cleanFoot('B'), 'B');
   assert.equal(C.cleanFoot(''), null);
@@ -391,7 +391,7 @@ test('포지션 검증: 1~3개, 중복·미정의 거부', () => {
   assert.throws(() => C.cleanPositions(['CB', 'DM', 'CM', 'ST']), /1~3개/);
   assert.throws(() => C.cleanPositions(['CB', 'CB']), /두 번/);
   assert.throws(() => C.cleanPositions(['XX']), /올바르지/);
-  assert.throws(() => C.cleanPositions('CB'), /골라주세요/);
+  assert.throws(() => C.cleanPositions('CB'), /선택해 주세요/);
 });
 
 test('가까운 포지션이 먼 포지션보다 어색함이 작다', () => {
@@ -418,7 +418,7 @@ test('감독이 자기 팀 이름을 바꾼다 — 시작 뒤에도, 상대와 �
   assert.equal(st.log.length, n);
 });
 
-test('팀 이름은 확정된 뒤에도 바꿀 수 있다', () => {
+test('팀 이름은 확정된 뒤에도 변경할 수 있다', () => {
   const ctx = mkctx({ ageOn: false });
   const st = started(ctx, 0);
   for (const [t, n] of [[0, '가'], [1, '나'], [0, '다'], [1, '라'], [0, '마'], [1, '바']]) D.pick(st, t, n, ctx);
@@ -441,7 +441,7 @@ test('감독 위임: 위임받은 사람도 그 팀의 감독 권한을 갖는�
   assert.deepEqual(st.delegates[1], ['라']);
   D.delegate(st, 1, '라', false, ctx);
   assert.equal(D.coachTeam(st, '라'), -1);
-  assert.match(st.log.at(-1).text, /위임을 풀었습니다/);
+  assert.match(st.log.at(-1).text, /위임을 해제했습니다/);
   D.delegate(st, 1, '라', false, ctx);                         // 없는 사람을 풀어도 조용히 지나간다
 });
 

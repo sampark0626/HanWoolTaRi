@@ -22,7 +22,7 @@
     const say = s => {
       if (s.state === 'open') return '확인 중';
       if (s.state === 'no') return '골 아님';
-      if (!s.scorer) return `${esc(m.teams[s.team])} 골${s.og ? ' (자책골)' : ''}${s.done ? '' : ', 득점자 모름'}`;
+      if (!s.scorer) return `${esc(m.teams[s.team])} 골${s.og ? ' (자책골)' : ''}${s.done ? '' : ', 득점자 미확인'}`;
       return `${esc(s.scorerLabel || s.scorer)} ${s.og ? '자책골' : '골'}${s.assist ? `, 도움 ${esc(s.assistLabel || s.assist)}` : ''}`;
     };
     return `<details class="jres"${open ? ' open' : ''}><summary><span>${m.label}경기</span><b>${esc(m.teams[0])} ${m.score[0]} : ${m.score[1]} ${esc(m.teams[1])}</b>${wait ? `<small>확인 중 ${wait}장면</small>` : ''}</summary>
@@ -37,11 +37,11 @@
       return mine.length ? grid(mine) + `<details><summary>명단에 없는 회원</summary>${grid(rest)}</details>` : grid(rest);
     };
     // 앞서 모르겠다고 한 사람 수. 지금 묻는 것이 그때 물은 것과 같을 때만 보여준다
-    const n = s.dunno, same = ui.step === firstStep(s).step, hint = n && same ? `<p class="jhint">${n}명이 모르겠다고 했습니다. 아시나요?</p>` : '';
+    const n = s.dunno, same = ui.step === firstStep(s).step, hint = n && same ? `<p class="jhint">${n}명이 확인 불가로 답했습니다</p>` : '';
     const err = hint + (ui.err ? `<p class="err" role="alert">${esc(ui.err)}</p>` : '');
-    if (ui.step === 'scorer') return `<h3>${ui.og ? '자책골을 넣은 선수는 누구인가요?' : '누가 넣었나요?'}</h3>${err}<div class="jrow">${btn('unknown', '모르겠음')}${btn('back', '뒤로')}</div>${names(ui.og ? 1 - ui.team : ui.team)}`;
-    if (ui.step === 'assist') return `<h3>${lab(ui.scorer)} 골, 누가 도왔나요?</h3>${err}<div class="jrow">${btn('noassist', '도움 없음')}${btn('unknown', '모르겠음')}${btn('back', '뒤로')}</div>${names(ui.team, ui.scorer)}`;
-    return `<h3>골이 들어갔나요?</h3>${err}<div class="jpick">${btn('team', `${esc(m.teams[0])} 골`, ' data-t="0"', 'goal')}${btn('team', `${esc(m.teams[1])} 골`, ' data-t="1"', 'goal')}${btn('no', '골 아님')}${fix ? btn('keep', '그대로 두기') : btn('skip', '모르겠음')}</div>`;
+    if (ui.step === 'scorer') return `<h3>${ui.og ? '자책골 선수 선택' : '득점자 선택'}</h3>${err}<div class="jrow">${btn('unknown', '확인 불가')}${btn('back', '뒤로')}</div>${names(ui.og ? 1 - ui.team : ui.team)}`;
+    if (ui.step === 'assist') return `<h3>${lab(ui.scorer)} 골 · 도움 선수 선택</h3>${err}<div class="jrow">${btn('noassist', '도움 없음')}${btn('unknown', '확인 불가')}${btn('back', '뒤로')}</div>${names(ui.team, ui.scorer)}`;
+    return `<h3>골 여부 확인</h3>${err}<div class="jpick">${btn('team', `${esc(m.teams[0])} 골`, ' data-t="0"', 'goal')}${btn('team', `${esc(m.teams[1])} 골`, ' data-t="1"', 'goal')}${btn('no', '골 아님')}${fix ? btn('keep', '그대로 두기') : btn('skip', '확인 불가')}</div>`;
   }
   const api = { queue, ask, result, firstStep, key };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
@@ -94,8 +94,8 @@
         video.pause(); $('.jvid').hidden = true; $('header p').textContent = '골 판독';
         const left = [...ms.values()].reduce((n, m) => n + (m.scenes || []).filter(s => s.clip && goalish(s) && !s.done && skipped.has(key(m.id, s))).length, 0);
         const done = [...ms.values()].filter(m => seen.has(m.id)).sort((a, b) => b.date.localeCompare(a.date) || a.label - b.label);
-        $('.jask').innerHTML = `<div class="jend"><h3>${saved ? `${saved}개를 판독했습니다. 고맙습니다.` : seen.size ? '모두 보셨습니다. 고맙습니다.' : '지금 판독할 장면이 없습니다.'}</h3>${done.length ? `<p>결과가 맞나요? 틀린 장면은 「다시 보기」에서 고쳐 주세요.</p>${done.map(m => result(m, done.length === 1 || m.id === shut)).join('')}` : ''}${
-          left ? `<p>모르겠다고 하신 ${left}개는 다른 회원에게 이어서 묻습니다.</p>` : ''}${btn('close', done.length ? '맞아요, 메인으로' : '메인으로', '', 'goal')}${left ? btn('again', '모르겠다고 한 장면 다시 보기') : ''}</div>`;
+        $('.jask').innerHTML = `<div class="jend"><h3>${saved ? `${saved}개를 판독했습니다. 감사합니다.` : seen.size ? '모든 장면을 확인하셨습니다. 감사합니다.' : '지금 판독할 장면이 없습니다.'}</h3>${done.length ? `<p>판독 결과를 확인해 주세요. 잘못된 장면은 「다시 보기」에서 수정할 수 있습니다.</p>${done.map(m => result(m, done.length === 1 || m.id === shut)).join('')}` : ''}${
+          left ? `<p>확인 불가로 답하신 ${left}개는 다른 회원이 이어서 판독합니다.</p>` : ''}${btn('close', done.length ? '확인 완료' : '메인으로', '', 'goal')}${left ? btn('again', '확인 불가 장면 다시 보기') : ''}</div>`;
         return;
       }
       const m = M();
@@ -144,7 +144,7 @@
       if (act === 'keep') { at++; return show(); }
       if (act === 'big') { const f = video.requestFullscreen || video.webkitEnterFullscreen; if (f) f.call(video); return; }
       if (act === 'no') return put({ result: 'no' }, '골 아님');
-      if (act === 'skip') return put({ result: 'dunno' }, '모르겠음');
+      if (act === 'skip') return put({ result: 'dunno' }, '확인 불가');
       if (act === 'back') { ui = ui.step === 'assist' ? { step: 'scorer', team: ui.team, og: ui.og } : { step: 'pick' }; return draw(); }
       if (act === 'team') {
         const t = +b.dataset.t;
@@ -155,13 +155,13 @@
       // 이미 적힌 골의 빈칸을 모르는 것이면 기록은 두고 모른다는 것만 남긴다
       const same = was.state === 'goal' && was.team === ui.team && !!was.og === !!ui.og;
       if (ui.step === 'scorer') {
-        if (act === 'unknown') return same && !was.scorer ? put({ result: 'dunno' }, '모르겠음') : put({ ...goal, dunno: true }, `${tn} 골`);
+        if (act === 'unknown') return same && !was.scorer ? put({ result: 'dunno' }, '확인 불가') : put({ ...goal, dunno: true }, `${tn} 골`);
         if (ui.og) return put({ ...goal, scorer: b.dataset.n }, `${who(b.dataset.n)} 자책골`);
         ui = { step: 'assist', team: ui.team, scorer: b.dataset.n }; return draw();
       }
       const g = { ...goal, scorer: ui.scorer }, say = `${who(ui.scorer)} 골`;
       if (act === 'noassist') return put({ ...g, noAssist: true }, say);
-      if (act === 'unknown') return same && was.scorer === ui.scorer && !was.done ? put({ result: 'dunno' }, '모르겠음') : put({ ...g, dunno: true }, say);
+      if (act === 'unknown') return same && was.scorer === ui.scorer && !was.done ? put({ result: 'dunno' }, '확인 불가') : put({ ...g, dunno: true }, say);
       if (act === 'name') return put({ ...g, assist: b.dataset.n }, `${say}, 도움 ${who(b.dataset.n)}`);
     });
     // 폰의 「뒤로」로도 닫힌다

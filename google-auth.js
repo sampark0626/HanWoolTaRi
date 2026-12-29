@@ -24,7 +24,7 @@ function keyCache(fetchImpl = globalThis.fetch) {
   return async function getKey(kid) {
     if (!keys || Date.now() > until || !keys[kid]) {
       const r = await fetchImpl(CERTS_URL);
-      if (!r.ok) throw new AuthError('구글 공개키를 받지 못했습니다. 잠시 뒤에 다시 해주세요.', 503);
+      if (!r.ok) throw new AuthError('구글 공개키를 받지 못했습니다. 잠시 후 다시 시도해 주세요.', 503);
       const j = await r.json();
       const m = /max-age=(\d+)/.exec((r.headers && r.headers.get && r.headers.get('cache-control')) || '');
       until = Date.now() + (m ? Number(m[1]) : 3600) * 1000;
@@ -54,10 +54,10 @@ async function verifyIdToken(token, { clientId, getKey, now = () => Date.now() }
   if (!ISSUERS.has(claims.iss)) throw new AuthError('구글 로그인 발급자가 맞지 않습니다.');
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   if (!aud.includes(clientId)) throw new AuthError('이 사이트용 구글 로그인이 아닙니다.');
-  if (!(claims.exp > t - SKEW_SEC)) throw new AuthError('구글 로그인이 만료됐습니다. 다시 로그인해 주세요.');
+  if (!(claims.exp > t - SKEW_SEC)) throw new AuthError('구글 로그인이 만료되었습니다. 다시 로그인해 주세요.');
   if (claims.iat && claims.iat > t + SKEW_SEC) throw new AuthError('구글 로그인 시각이 맞지 않습니다.');
   if (!claims.sub) throw new AuthError('구글 계정 정보가 없습니다.');
-  if (claims.email && claims.email_verified === false) throw new AuthError('구글 계정 이메일 확인이 안 된 계정입니다.');
+  if (claims.email && claims.email_verified === false) throw new AuthError('구글 계정 이메일 확인이 완료되지 않은 계정입니다.');
   return claims;
 }
 

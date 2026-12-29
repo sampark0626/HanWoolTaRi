@@ -80,14 +80,14 @@
 
   // ---------- 내 회비 ----------
   // 연중 미납은 정상이다(회비는 연말까지 받는다). 재촉하는 말을 쓰지 않는다.
-  const NOTDUE = { 면제: '올해 회비를 내지 않으셔도 됩니다', 휴면: '올해 회비 대상이 아닙니다', 객원: '객원회원은 회비가 없습니다', 가족: '회비 대상이 아닙니다' };
-  const left = m => (NOTDUE[m.state] && !m.target ? NOTDUE[m.state] : m.unpaid ? `${won(m.unpaid)} 남았습니다` : '다 내셨습니다');
+  const NOTDUE = { 면제: '올해 회비는 면제입니다', 휴면: '올해 회비 대상이 아닙니다', 객원: '객원회원은 회비가 없습니다', 가족: '회비 대상이 아닙니다' };
+  const left = m => (NOTDUE[m.state] && !m.target ? NOTDUE[m.state] : m.unpaid ? `${won(m.unpaid)} 남았습니다` : '납부 완료');
   function dues(d) {
     if (d === undefined) return card('내 회비', '<p class="frhelp">불러오는 중…</p>');
-    const say = !d ? '회비를 불러오지 못했습니다. 잠시 뒤에 다시 열어주세요.'
-      : { phone: '본인 확인을 위해 전화번호를 한 번만 확인해 주세요.', 'phone-wait': '적으신 새 전화번호를 총무가 명부에 옮기면 회비가 보입니다.',
-        'login-off': '구글 로그인이 열리면 본인 회비를 여기서 볼 수 있습니다.', empty: '아직 회비 내역이 올라오지 않았습니다.',
-        none: '장부에서 회원님을 찾지 못했습니다. 총무에게 말씀해 주세요.' }[d.state];
+    const say = !d ? '회비를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.'
+      : { phone: '본인 확인을 위해 전화번호를 한 번만 확인해 주세요.', 'phone-wait': '입력하신 새 전화번호를 총무가 명부에 옮기면 회비가 보입니다.',
+        'login-off': '구글 로그인이 열리면 본인 회비를 여기서 볼 수 있습니다.', empty: '아직 회비 내역이 등록되지 않았습니다.',
+        none: '장부에서 회원님을 찾지 못했습니다. 총무에게 문의해 주세요.' }[d.state];
     if (say) return card('내 회비', `<p class="frhelp">${say}</p>${d && d.state === 'phone' ? '<a class="primary linkbtn" href="/account.html">전화번호 확인하기</a>' : ''}`);
     const t = left(d.me), side = !!d.me.target;
     return card(`${d.year}년 회비`, (side ? '' : `<p class="frhelp">${t}</p>`) + duesBody(d), side ? `<b class="frside">${t}</b>` : '');
@@ -95,13 +95,13 @@
   // 얼마 중 얼마를, 언제 냈는지
   function duesBody(d) {
     const m = d.me, pct = m.target ? Math.min(100, Math.round(m.paid / m.target * 100)) : 0;
-    return `${m.target ? `<div class="frbar" role="img" aria-label="${pct}퍼센트 냄"><i style="width:${pct}%"></i></div>
-        <p class="frsum"><span>낸 돈 <b>${won(m.paid)}</b></span><span>${m.state === '직책' ? '상조비' : '올해 회비'} <b>${won(m.target)}</b></span></p>` : ''}
+    return `${m.target ? `<div class="frbar" role="img" aria-label="${pct}퍼센트 납부"><i style="width:${pct}%"></i></div>
+        <p class="frsum"><span>납부액 <b>${won(m.paid)}</b></span><span>${m.state === '직책' ? '상조비' : '올해 회비'} <b>${won(m.target)}</b></span></p>` : ''}
       ${m.rows.length || m.target ? `<h4 class="frsub">납부 내역<span>${md(d.asOf)} 기준</span></h4>` : ''}
-      ${m.rows.length ? `<ul class="frrows">${m.rows.map(r => `<li><span>${r.date ? md(r.date) : '작년에 미리 냄'}</span><b>${won(r.amount)}</b></li>`).join('')}</ul>`
-        : m.target ? '<p class="frhelp">올해 낸 내역이 없습니다.</p>' : ''}
+      ${m.rows.length ? `<ul class="frrows">${m.rows.map(r => `<li><span>${r.date ? md(r.date) : '전년도 선납'}</span><b>${won(r.amount)}</b></li>`).join('')}</ul>`
+        : m.target ? '<p class="frhelp">올해 납부 내역이 없습니다.</p>' : ''}
       ${d.pay && m.unpaid ? '<button type="button" class="primary" data-pay>이체하기</button>' : ''}
-      ${m.unpaid ? '<p class="frhelp">연말까지 내시면 됩니다</p>' : ''}`;
+      ${m.unpaid ? '<p class="frhelp">납부 기한은 연말까지입니다</p>' : ''}`;
   }
   // 송금 앱을 받는 계좌와 금액이 채워진 채로 연다. 보내는 것은 회원이 앱에서 한다.
   //   카카오페이: 공식 「계좌송금 앱링크 가이드」의 money/to/bank 를 카카오톡 안에서 연다
@@ -122,7 +122,7 @@
     return card('새 소식', !P ? '<p class="frhelp">소식을 불러오지 못했습니다.</p>'
       : list.length ? `<ul class="frtitles">${list.map(p => `<li><button type="button" data-post="${p.id}">
           ${kindBadge(p.kind, P.kinds[p.kind])}<span>${esc(plainTitle(p.title))}</span><time>${day(p.at)}</time></button></li>`).join('')}</ul>`
-        : '<p class="frhelp">올라온 소식이 없습니다.</p>',
+        : '<p class="frhelp">등록된 소식이 없습니다.</p>',
     P && P.posts.length > n ? '<button type="button" class="frmore" data-tab="event">전체 보기</button>' : '');
   };
   const rules = P => (P ? card('회비 안내', `<ul class="frrules">${P.rules.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`) : '');
@@ -130,20 +130,20 @@
   // admin: 총무 열쇠로 보는 중 — 모든 글을 고칠 수 있다
   function posts(P, open, admin) {
     if (P === undefined) return '<p class="frhelp">불러오는 중…</p>';
-    if (!P) return '<p class="frhelp">게시판을 불러오지 못했습니다. 잠시 뒤에 다시 열어주세요.</p>';
+    if (!P) return '<p class="frhelp">게시판을 불러오지 못했습니다. 잠시 후 다시 열어 주세요.</p>';
     const btn = '<button type="button" class="primary" data-pact="new">글쓰기</button>';
     const write = admin ? `<header class="adtop"><h3 class="sub">소식</h3>${btn}</header>` : P.canWrite ? btn : '';
-    if (!P.posts.length) return write + '<p class="frhelp frempty">아직 올라온 글이 없습니다.</p>';
+    if (!P.posts.length) return write + '<p class="frhelp frempty">아직 등록된 글이 없습니다.</p>';
     return write + `<div class="frposts">${P.posts.map(p => {
       const on = p.id === open;
       return `<article class="frpost${on ? ' on' : ''}" id="post${p.id}">
         <button type="button" class="frphead" data-post="${p.id}" aria-expanded="${on}">
-          <span class="frpmeta">${kindBadge(p.kind, P.kinds[p.kind])}${p.pin ? '<em class="k-pin">고정</em>' : ''}<time>${esc(p.author)} · ${day(p.at)}${p.edited ? ' · 고침' : ''}</time></span>
+          <span class="frpmeta">${kindBadge(p.kind, P.kinds[p.kind])}${p.pin ? '<em class="k-pin">고정</em>' : ''}<time>${esc(p.author)} · ${day(p.at)}${p.edited ? ' · 수정됨' : ''}</time></span>
           <b>${esc(plainTitle(p.title))}</b></button>
         ${on && p.img ? `<a class="frpimg" href="/api/posts/${p.id}/image?v=${p.img}" target="_blank" rel="noopener"><img src="/api/posts/${p.id}/image?v=${p.img}" alt="${esc(p.title)} 사진. 누르면 크게 봅니다"></a>` : ''}
         ${on && (p.files || []).length ? `<ul class="frfiles">${p.files.map(f => `<li><a href="/api/posts/${p.id}/file/${f.id}" download="${esc(f.name)}"><b>${esc(f.name)}</b><span>${size(f.size)} · 내려받기</span></a></li>`).join('')}</ul>` : ''}
-        ${on ? `<div class="frbody">${p.body ? link(esc(p.body)) : p.img || (p.files || []).length ? '' : '<span class="frhelp">내용이 없는 글입니다.</span>'}</div>
-          ${admin || (p.mine && P.canWrite) ? `<div class="evacts"><button type="button" data-pact="edit" data-id="${p.id}">고치기</button><button type="button" data-pact="del" data-id="${p.id}">지우기</button></div>` : ''}` : ''}
+        ${on ? `<div class="frbody">${p.body ? link(esc(p.body)) : p.img || (p.files || []).length ? '' : '<span class="frhelp">본문이 없는 글입니다.</span>'}</div>
+          ${admin || (p.mine && P.canWrite) ? `<div class="evacts"><button type="button" data-pact="edit" data-id="${p.id}">수정</button><button type="button" data-pact="del" data-id="${p.id}">삭제</button></div>` : ''}` : ''}
       </article>`;
     }).join('')}</div>`;
   }
@@ -152,17 +152,17 @@
   const link = s => s.replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
   function postForm(P, p) {
     const v = p || { kind: 'notice', title: '', body: '', pin: false };
-    return `<form class="evform" id="postForm" data-id="${p ? p.id : ''}"><h3 class="sub">${p ? '글 고치기' : '새 글'}</h3>
+    return `<form class="evform" id="postForm" data-id="${p ? p.id : ''}"><h3 class="sub">${p ? '글 수정' : '새 글'}</h3>
       <label>종류<select name="kind">${Object.entries(P.kinds).map(([k, t]) => `<option value="${k}"${k === v.kind ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>제목 <small>메인 화면에 보입니다</small><input name="title" maxlength="60" required autocomplete="off" value="${esc(v.title)}"></label>
       <label>내용<textarea name="body" rows="8" maxlength="3000">${esc(v.body)}</textarea></label>
-      <label>사진 <small>${v.img ? '새로 고르면 지금 사진이 바뀝니다' : '한 장까지 붙일 수 있습니다'}</small><input type="file" name="photo" accept="image/*"></label>
-      ${v.img ? '<label class="frcheck"><input type="checkbox" name="noimg"> 지금 사진 빼기</label>' : ''}
+      <label>사진 <small>${v.img ? '새로 선택하면 현재 사진이 바뀝니다' : '한 장까지 첨부할 수 있습니다'}</small><input type="file" name="photo" accept="image/*"></label>
+      ${v.img ? '<label class="frcheck"><input type="checkbox" name="noimg"> 현재 사진 삭제</label>' : ''}
       <label>첨부 파일 <small>PDF·워드·엑셀·한글 등 3개까지, 하나에 3MB까지</small><input type="file" name="files" multiple accept=".pdf,.docx,.xlsx,.pptx,.hwp,.hwpx,.jpg,.jpeg,.png"></label>
-      ${(v.files || []).map(f => `<label class="frcheck"><input type="checkbox" name="delfile" value="${f.id}"> 「${esc(f.name)}」 빼기</label>`).join('')}
-      <label class="frcheck"><input type="checkbox" name="pin"${v.pin ? ' checked' : ''}> 맨 위에 고정</label>
+      ${(v.files || []).map(f => `<label class="frcheck"><input type="checkbox" name="delfile" value="${f.id}"> 「${esc(f.name)}」 삭제</label>`).join('')}
+      <label class="frcheck"><input type="checkbox" name="pin"${v.pin ? ' checked' : ''}> 상단 고정</label>
       <p class="err" role="alert" hidden></p>
-      <button class="primary" type="submit">${p ? '고친 내용 저장' : '올리기'}</button>
+      <button class="primary" type="submit">${p ? '수정한 내용 저장' : '등록'}</button>
       <button class="plainlink" type="button" data-pact="close">닫기</button></form>`;
   }
 
@@ -215,33 +215,33 @@
     let body;
     if (on && ui.step === 'scorer') {
       const side = ui.og ? 1 - ui.team : ui.team;
-      body = `<p>${esc(m.teams[ui.team])} 골입니다. ${ui.og ? '자책골을 넣은' : '골을 넣은'} 선수를 눌러 주세요.</p>
-        <div class="fracts">${b('unknown', has(side) ? '누군지 모름' : '이대로 저장')}${b('og', ui.og ? '자책골 아님' : '자책골')}${b('back', '뒤로')}</div>${has(side) ? names(side) : ''}`;
+      body = `<p>${esc(m.teams[ui.team])} 골입니다. ${ui.og ? '자책골을 기록한' : '득점한'} 선수를 눌러 주세요.</p>
+        <div class="fracts">${b('unknown', has(side) ? '득점자 확인 불가' : '이대로 저장')}${b('og', ui.og ? '자책골 아님' : '자책골')}${b('back', '뒤로')}</div>${has(side) ? names(side) : ''}`;
     } else if (on && ui.step === 'assist') {
-      body = `<p>${lab(ui.scorer)} 골입니다. 도움을 준 선수를 눌러 주세요.</p>
-        <div class="fracts">${b('noassist', '도움 없음')}${b('noidea', '도움은 모름')}${b('back', '뒤로')}</div>${names(ui.team, ui.scorer)}`;
+      body = `<p>${lab(ui.scorer)} 골입니다. 도움을 기록한 선수를 눌러 주세요.</p>
+        <div class="fracts">${b('noassist', '도움 없음')}${b('noidea', '도움 확인 불가')}${b('back', '뒤로')}</div>${names(ui.team, ui.scorer)}`;
     } else if (s.state === 'open' || (on && ui.step === 'pick')) {
-      body = `<div class="fracts">${b('team', esc(m.teams[0]) + ' 골', ' data-t="0"')}${b('team', esc(m.teams[1]) + ' 골', ' data-t="1"')}${b('no', '골 아님')}${s.state === 'open' ? '' : b('undo', '기록 지우기') + b('back', '닫기')}</div>`;
+      body = `<div class="fracts">${b('team', esc(m.teams[0]) + ' 골', ' data-t="0"')}${b('team', esc(m.teams[1]) + ' 골', ' data-t="1"')}${b('no', '골 아님')}${s.state === 'open' ? '' : b('undo', '기록 삭제') + b('back', '닫기')}</div>`;
     } else {
       const who = s.state === 'no' ? '골 아님' : !has(s.og ? 1 - s.team : s.team) ? `${esc(m.teams[s.team])} 골${s.og ? ' (상대 자책골)' : ''}`
-        : s.scorer ? `${esc(s.scorerLabel)} ${s.og ? '자책골' : '골'}${s.assist ? ` · 도움 ${esc(s.assistLabel)}` : s.noAssist || s.og ? '' : ' · 도움을 채워 주세요'}` : `${esc(m.teams[s.team])} ${s.og ? '상대 자책골' : '골'} · 득점자를 채워 주세요`;
-      body = `<p class="frgoal"><b>${who}</b>${s.byLabel ? `<small>${esc(s.byLabel)} 님이 적음</small>` : ''}${b('edit', s.done ? '고치기' : '채우기')}</p>`;
+        : s.scorer ? `${esc(s.scorerLabel)} ${s.og ? '자책골' : '골'}${s.assist ? ` · 도움 ${esc(s.assistLabel)}` : s.noAssist || s.og ? '' : ' · 도움 입력 필요'}` : `${esc(m.teams[s.team])} ${s.og ? '상대 자책골' : '골'} · 득점자 입력 필요`;
+      body = `<p class="frgoal"><b>${who}</b>${s.byLabel ? `<small>${esc(s.byLabel)} 님 입력</small>` : ''}${b('edit', s.done ? '수정' : '입력')}</p>`;
     }
-    if (s.dunno && !(on && ui.step)) body += `<p class="frdunno">${s.dunno}명이 모르겠다고 했습니다. 아시면 적어 주세요.</p>`;
+    if (s.dunno && !(on && ui.step)) body += `<p class="frdunno">${s.dunno}명이 확인 불가로 답했습니다. 알고 계시면 입력해 주세요.</p>`;
     return `<li class="${s.done ? 'done' : ''}${on && /scorer|assist/.test(ui.step) ? ' on' : ''}"><button type="button" class="frplay" data-sc="play" data-sid="${s.id}" aria-label="${mmss(s.t)} 장면 보기">▶ ${mmss(s.t)}</button>
       <div>${body}${on && ui.err ? `<p class="err" role="alert">${esc(ui.err)}</p>` : ''}</div></li>`;
   }
   function scenes(m, ui, roster = []) {
     const main = m.scenes.filter(goalish), rest = m.scenes.filter(s => !goalish(s)), left = sceneLeft(m), row = s => sceneRow(m, s, ui, roster);
-    return `<p class="frhelp">${main.length ? `골로 보이는 장면 ${main.length}개${left ? `${left < main.length ? ` 중 ${left}개` : ''}를 판독해 주세요.` : '를 모두 채웠습니다. 고맙습니다.'}` : '자동으로 찾은 골 장면이 없습니다. 아래 슈팅 장면에서 골을 찾아 주세요.'} 시각을 누르면 그 장면이 나옵니다. 회원 누구나 적고 고칠 수 있습니다.</p>
+    return `<p class="frhelp">${main.length ? `골로 보이는 장면 ${main.length}개${left ? `${left < main.length ? ` 중 ${left}개` : ''}를 판독해 주세요.` : '의 판독을 모두 마쳤습니다. 감사합니다.'}` : '자동으로 찾은 골 장면이 없습니다. 아래 슈팅 장면을 확인해 주세요.'} 시각을 누르면 해당 장면이 재생됩니다. 모든 회원이 입력하고 수정할 수 있습니다.</p>
       ${main.length ? `<ol>${main.map(row).join('')}</ol>` : ''}
-      ${rest.length ? `<details${!main.length || (ui && (ui.more || rest.some(s => s.id === ui.sid))) ? ' open' : ''} data-more><summary>빠진 골 찾기 · 다른 슈팅 장면 ${rest.length}개</summary><ol>${rest.map(row).join('')}</ol></details>` : ''}`;
+      ${rest.length ? `<details${!main.length || (ui && (ui.more || rest.some(s => s.id === ui.sid))) ? ' open' : ''} data-more><summary>누락된 골 확인 · 다른 슈팅 장면 ${rest.length}개</summary><ol>${rest.map(row).join('')}</ol></details>` : ''}`;
   }
   const sceneBtn = m => { const n = sceneLeft(m); return m.scenes.some(goalish) ? (n ? `골 판독하기 <b>${n}</b>` : '골 판독 보기') : '골 장면 찾기'; };
   function videos(ms, clips, show = 6, year = String(new Date().getFullYear())) {
     if (!ms) return '<p class="frhelp">불러오는 중…</p>';
     const ws = weeks(ms, clips);
-    if (!ws.length) return '<p class="frhelp frempty">아직 올라온 하이라이트가 없습니다.</p>';
+    if (!ws.length) return '<p class="frhelp frempty">아직 등록된 하이라이트가 없습니다.</p>';
     return ws.slice(0, show).map(w => `<section class="frweek"><header><h3>${weekName(w, year)}</h3><span>${w.items.length}편</span></header>
       <div class="frvids">${w.items.map(x => `<article class="frvid"><button type="button" class="frthumb" ${x.yt ? `data-yt="${x.yt}"` : ''} aria-label="${esc(md(x.date) + ' ' + x.part)} 재생">
           ${x.yt ? `<img src="https://i.ytimg.com/vi/${x.yt}/mqdefault.jpg" width="320" height="180" alt="" loading="lazy">` : ''}<i></i></button>
@@ -255,31 +255,31 @@
   const when = iso => `${day(iso)} ${hm(iso)}`;
   function flow(f, now = Date.now()) {
     if (f === undefined) return '';
-    const head = '<header><h3>하이라이트 처리 상태</h3><span>나만 보임</span></header>';
+    const head = '<header><h3>하이라이트 처리 상태</h3><span>본인만 보임</span></header>';
     if (!f) return `<section class="frcard frflow">${head}<p class="frhelp">처리 상태를 불러오지 못했습니다.</p><button type="button" class="ghost" data-flow="reload">다시 불러오기</button></section>`;
     const s = f.state, n = s ? s.videos : 0, vids = n ? `영상 ${n}개` : '영상';
     const say = !s ? ['아직 받은 소식이 없습니다', '다음 확인 때부터 보입니다.'] : {
-      idle: ['처리할 영상이 없습니다', '00_upload에 영상을 올리면 여기에 보입니다.'],
+      idle: ['처리할 영상이 없습니다', '00_upload에 영상을 업로드하면 여기에 표시됩니다.'],
       upload: [`${vids} 업로드됨`, s.startAt ? (Date.parse(s.startAt) > now ? `새 영상이 더 없으면 ${hm(s.startAt)} 이후에 자동으로 시작합니다.` : '곧 자동으로 시작합니다.') : '01_inbox로 옮기면 시작합니다.'],
       queued: [`${vids} 시작 대기 중`, '곧 하이라이트 제작을 시작합니다.'],
-      working: ['하이라이트 제작 중', '끝나면 알림이 갑니다. 화면을 닫아도 계속됩니다.'],
-      error: ['처리가 멈췄습니다', '다시 시도하는 중일 수 있습니다. 한 시간 넘게 그대로면 Kaggle의 실행 기록을 확인해 주세요.'],
+      working: ['하이라이트 제작 중', '완료되면 알림을 보내 드립니다. 화면을 닫아도 계속됩니다.'],
+      error: ['처리가 중단되었습니다', '다시 시도하는 중일 수 있습니다. 한 시간 이상 지속되면 Kaggle의 실행 기록을 확인해 주세요.'],
     }[s.stage];
-    // 한 시간마다 소식이 온다. 두 시간 넘게 없으면 위의 단계를 믿을 수 없다
+    // 한 시간마다 소식이 온다. 두 시간 이상 없으면 위의 단계를 믿을 수 없다
     const stale = s && now - Date.parse(s.at) > 2 * 3600000;
     const notes = f.notes && f.notes.items.length ? `<h4>확인할 일 <small>${when(f.notes.at)}</small></h4><ul class="frnotes">${f.notes.items.map(x => `<li>${esc(x.replace(/^※\s*/, ''))}</li>`).join('')}</ul>` : '';
-    const post = f.post ? `<h4>밴드에 붙일 글 <small>${esc(md(f.post.date))} ${f.post.count}경기</small></h4>${f.post.left ? `<p class="frhelp">판독할 골 장면이 ${f.post.left}개 남았습니다. 골인지 모두 고르거나 게시 3일이 지나면 점수와 득점자가 글에 들어갑니다.</p>` : ''}<pre class="frband" id="flowPost">${esc(f.post.text)}</pre><button type="button" class="primary" data-flow="copy">글 복사</button>` : '';
+    const post = f.post ? `<h4>밴드 게시용 글 <small>${esc(md(f.post.date))} ${f.post.count}경기</small></h4>${f.post.left ? `<p class="frhelp">판독할 골 장면이 ${f.post.left}개 남았습니다. 골 여부를 모두 선택하거나 게시 3일이 지나면 점수와 득점자가 글에 들어갑니다.</p>` : ''}<pre class="frband" id="flowPost">${esc(f.post.text)}</pre><button type="button" class="primary" data-flow="copy">글 복사</button>` : '';
     return `<section class="frcard frflow s-${s ? s.stage : 'none'}">${head}<p class="frstage"><b>${esc(say[0])}</b>${esc(say[1])}</p>
-      ${s ? `<p class="frhelp">${stale ? '두 시간 넘게 새 소식이 없습니다. ' : ''}마지막 소식 ${when(s.at)} <button type="button" class="plainlink" data-flow="reload">새로고침</button></p>` : ''}${notes}${post}</section>`;
+      ${s ? `<p class="frhelp">${stale ? '두 시간 이상 새 소식이 없습니다. ' : ''}마지막 소식 ${when(s.at)} <button type="button" class="plainlink" data-flow="reload">새로고침</button></p>` : ''}${notes}${post}</section>`;
   }
-  const videoForm = today => `<details class="frvform"><summary>영상 올리기</summary><form class="evform" id="vidForm">
+  const videoForm = today => `<details class="frvform"><summary>영상 등록</summary><form class="evform" id="vidForm">
       <div class="evrow"><label>경기 날짜<input type="date" name="date" required value="${today || ''}"></label>
         <label>몇 번째 경기<input type="number" name="label" min="1" max="20" required value="1"></label></div>
       <label>유튜브 주소<input name="url" type="url" required autocomplete="off" placeholder="https://youtu.be/…"></label>
       <label>원본 구글 드라이브 주소 <small>없으면 비워 두세요</small><input name="drive" type="url" autocomplete="off" placeholder="https://drive.google.com/…"></label>
       <label>제목 <small>비우면 날짜와 경기 번호로 보입니다</small><input name="title" maxlength="80" autocomplete="off"></label>
       <p class="hintline">같은 날짜, 같은 번호의 영상이 이미 있으면 새 영상으로 바뀝니다.</p>
-      <p class="err" role="alert" hidden></p><button class="primary" type="submit">올리기</button></form></details>`;
+      <p class="err" role="alert" hidden></p><button class="primary" type="submit">등록</button></form></details>`;
 
   const api = { TABS, HREF, md, tabs, pageTabs, plainTitle, kindBadge, left, calendar, onDate, attendance, dues, duesLine, payLinks, payAmount, titles, rules, posts, postForm, weeks, videos, scenes, sceneBtn, sceneLeft, sceneAsk, flow, videoForm, won, esc, ytId };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -52,7 +52,7 @@ module.exports = function mountRoster(app, deps) {
   }
 
   // 켤 때 한 번 덧댄다. 그 전에 온 요청은 잠깐 기다렸다 처리한다(DB가 늦어도 3초를 넘기지 않는다).
-  const first = load().then(apply).catch(e => console.error('[명부] 고친 값을 읽지 못했습니다:', e.message));
+  const first = load().then(apply).catch(e => console.error('[명부] 수정한 값을 읽지 못했습니다:', e.message));
   const ready = Promise.race([first, new Promise(r => setTimeout(r, 3000).unref())]);
 
   // 한 번에 하나씩 고친다. 두 분이 동시에 눌러도 앞사람 것을 덮지 않게.
@@ -77,7 +77,7 @@ module.exports = function mountRoster(app, deps) {
     catch (e) {
       if (e instanceof RosterError) return res.status(e.status).json({ error: e.message });
       console.error('[명부]', e);
-      res.status(503).json({ error: '명부를 불러오지 못했습니다. 잠시 뒤에 다시 해주세요.' });
+      res.status(503).json({ error: '명부를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' });
     }
   };
   const byOf = req => (req.role && req.role.name ? labelOf(req.role.name) : '총무');
@@ -90,7 +90,7 @@ module.exports = function mountRoster(app, deps) {
       if (b.size) size = K.cleanSize(b.size);
     } catch (e) { fail(e.message); }
     const age = b.age ? String(b.age) : null;
-    if (age && !AGES.includes(age)) fail('연령대를 골라주세요.');
+    if (age && !AGES.includes(age)) fail('연령대를 선택해 주세요.');
     return { number, size, age, active: b.active !== false && b.active !== 'false' };
   }
   const say = v => [v.number == null ? '번호 없음' : v.number + '번', v.size ? K.SIZES.find(s => s.id === v.size).name : '사이즈 없음', v.age || '연령대 없음', v.active ? '활동' : '휴면'];
@@ -100,7 +100,7 @@ module.exports = function mountRoster(app, deps) {
     if (v.number == null || !v.active) return;
     const c = K.claimsOf({ roster, base: BASE, orders, isActive: n => !DORMANT.has(n) });
     if (!K.canTake(c, v.number, member))
-      fail(`${v.number}번은 ${c.get(v.number).hard.filter(n => n !== member).map(labelOf).join(', ')} 님이 쓰고 있습니다.`, 409);
+      fail(`${v.number}번은 ${c.get(v.number).hard.filter(n => n !== member).map(labelOf).join(', ')} 님이 사용하고 있습니다.`, 409);
   }
 
   async function list() {
@@ -161,7 +161,7 @@ module.exports = function mountRoster(app, deps) {
   app.post('/api/roster/bulk', wrap(async (req, res) => {
     const b = req.body || {}, active = b.active === true, by = byOf(req);
     const names = [...new Set(Array.isArray(b.members) ? b.members.map(String) : [])];
-    if (!names.length) fail('회원을 골라주세요.');
+    if (!names.length) fail('회원을 선택해 주세요.');
     await change(async doc => {
       if (names.some(n => !ROSTER.includes(n))) fail('명부에 없는 이름이 있습니다.');
       const orders = await ordersNow(), list = names.filter(n => now(doc, n).active !== active);
@@ -169,7 +169,7 @@ module.exports = function mountRoster(app, deps) {
       if (active) {
         const c = K.claimsOf({ roster: ROSTER, base: BASE, orders, isActive: on });
         const hit = [...c].filter(([, x]) => x.hard.length > 1 && x.hard.some(n => list.includes(n)));
-        if (hit.length) fail(hit.map(([n, x]) => `${n}번이 겹칩니다: ${x.hard.map(labelOf).join(', ')}`).join(' / ') + '. 번호를 먼저 고쳐주세요.', 409);
+        if (hit.length) fail(hit.map(([n, x]) => `${n}번이 겹칩니다: ${x.hard.map(labelOf).join(', ')}`).join(' / ') + '. 번호를 먼저 수정해 주세요.', 409);
       }
       for (const n of list) {
         const e = { ...(doc.edits[n] || {}), active };
@@ -184,7 +184,7 @@ module.exports = function mountRoster(app, deps) {
 
   app.post('/api/roster/add', wrap(async (req, res) => {
     const b = req.body || {}, name = String(b.name || '').normalize('NFC').trim().replace(/\s+/g, ' '), v = readFields(b), by = byOf(req);
-    if (!/^[가-힣A-Za-z][가-힣A-Za-z ]{1,19}$/.test(name)) fail('이름을 한글이나 영문 2~20자로 적어주세요.');
+    if (!/^[가-힣A-Za-z][가-힣A-Za-z ]{1,19}$/.test(name)) fail('이름을 한글이나 영문 2~20자로 입력해 주세요.');
     await change(async doc => {
       if (ROSTER.includes(name) || ROSTER.some(n => labelOf(n) === name)) fail('이미 명부에 있는 이름입니다. 동명이인이면 이름 뒤에 A·B처럼 붙여 주세요.', 409);
       checkNumber(await ordersNow(), name, v, [...ROSTER, name]);

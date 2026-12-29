@@ -27,7 +27,7 @@ test('묻는 화면: 빈칸부터 묻고, 상대 이름은 그대로 글자로�
   assert.ok(a.includes('data-n="나"') && !a.includes('data-n="가"'));
 });
 
-test('짧은 영상: 열쇠가 있어야 올리고, mp4만 받고, 올린 장면에 표시가 붙는다', async t => {
+test('짧은 영상: 열쇠가 있어야 올리고, mp4만 받고, 등록한 장면에 표시가 붙는다', async t => {
   const app = express(), json = express.json(), kv = new Map();
   app.use((q, r, n) => (q.path.endsWith('/clip') ? n() : json(q, r, n)));
   require('../match-routes')(app, { accounts: null, HL_KEY: 'HL', settings: { get: async k => kv.get(k) ?? null, set: async () => {} },
@@ -67,7 +67,7 @@ async function site(t, clipStore = require('../clip-store')(null)) {
 }
 const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(50)]);
 
-test('처리기 할 일: 짧은 영상이 필요한 장면, 다 고른 뒤에만 유튜브. 회원 이름은 주지 않고, 적은 뒤에는 빠지고, 고치면 다시 나온다', async t => {
+test('처리기 할 일: 짧은 영상이 필요한 장면, 다 선택한 뒤에만 유튜브. 회원 이름은 주지 않고, 적은 뒤에는 빠지고, 수정하면 다시 나온다', async t => {
   const s = await site(t), todo = async () => (await s.call('/judge')).body.matches;
   assert.equal((await s.call('/judge', null, {})).status, 403);
   assert.equal((await s.call(`/${s.id}/judge`, { sig: 'x' }, {})).status, 403);
@@ -96,7 +96,7 @@ test('처리기 깨우기: 30분 동안 더 고치지 않았을 때만, 같은 �
   assert.equal(await judged(), false);
 });
 
-test('짧은 영상 지우기: 다 판독했고 게시 3일이 지난 뒤, 또는 4주 뒤. 그 전에는 둔다. 자리가 없으면 받지 않는다', async t => {
+test('짧은 영상 삭제: 다 판독했고 게시 3일이 지난 뒤, 또는 4주 뒤. 그 전에는 둔다. 자리가 없으면 받지 않는다', async t => {
   const s = await site(t), have = async () => !!(await s.clipStore.get(s.id, 5));
   await s.call(`/${s.id}/scenes/5/clip`, MP4);
   await s.mark(5, { result: 'no' }); await s.mark(60, { result: 'goal', team: 0 });
@@ -116,7 +116,7 @@ test('짧은 영상 지우기: 다 판독했고 게시 3일이 지난 뒤, 또�
   assert.equal((await full.call(`/${full.id}/scenes/5/clip`, MP4)).status, 507);
 });
 
-test('밴드 글: 골인지 다 고른 경기만 점수와 득점자를 적고, 남은 장면이 있을 때만 판독을 부탁한다', () => {
+test('밴드 글: 골인지 다 선택한 경기만 점수와 득점자를 적고, 남은 장면이 있을 때만 판독을 부탁한다', () => {
   const m = R.setMeta(R.blank(), { date: '2026-12-27', label: 1, kind: 'opponent', opponent: '상대A' });
   m.video = { url: 'https://youtu.be/a', at: new Date().toISOString(), scenes: R.cleanScenes([{ id: 5, t: 1, ai: 'goal' }, { id: 60, t: 20, ai: 'goal' }]) };
   const mark = (id, b) => R.markScene(m, id, { rev: R.scenesOf(m).find(s => s.id === id).rev, ...b }, '가', ['가', '나']);
@@ -151,7 +151,7 @@ test('3일 마감: 아무도 모르는 장면이 남아도 확인된 골은 내�
   assert.ok(R.youtubeDue(await s.store.get(s.id)));
 });
 
-test('모르겠음: 사람 수만 세고 기록은 바꾸지 않는다. 두 번 눌러도 한 명, 되돌릴 수 있고, 묻는 것이 바뀌면 새로 센다', async t => {
+test('확인 불가: 사람 수만 세고 기록은 바꾸지 않는다. 두 번 눌러도 한 명, 되돌릴 수 있고, 묻는 것이 바뀌면 새로 센다', async t => {
   const s = await site(t), sc5 = async () => R.scenesOf(await s.store.get(s.id))[0];
   await s.mark(5, { result: 'dunno' }); await s.mark(5, { result: 'dunno' }); await s.mark(5, { result: 'dunno' }, '나');
   assert.deepEqual([(await sc5()).dunno, (await sc5()).state], [2, 'open']);
@@ -180,15 +180,15 @@ test('자리가 모자라면 마감이 지난 오래된 경기의 영상부터 �
 
 test('판독 화면 글: 모른다고 한 사람 수, 자책골, 끝에 보여주는 결과', () => {
   const m = { ...mk(1, '2026-12-27', 1, []), score: [1, 0] }, ro = ['가', '나'].map(v => ({ v, label: v }));
-  assert.ok(J.ask(m, { step: 'pick' }, ro, sc(1, { dunno: 2 })).includes('2명이 모르겠다고 했습니다'));
-  assert.ok(!J.ask(m, { step: 'scorer', team: 0 }, ro, sc(1, { dunno: 2 })).includes('모르겠다고 했습니다'));
+  assert.ok(J.ask(m, { step: 'pick' }, ro, sc(1, { dunno: 2 })).includes('2명이 확인 불가로 답했습니다'));
+  assert.ok(!J.ask(m, { step: 'scorer', team: 0 }, ro, sc(1, { dunno: 2 })).includes('확인 불가로 답했습니다'));
   assert.equal(J.firstStep(sc(1, { state: 'goal', team: 0, og: true })).og, true);
   const fix = J.ask(m, { step: 'pick' }, ro, sc(1), true);
-  assert.ok(fix.includes('그대로 두기') && !fix.includes('모르겠음'));
+  assert.ok(fix.includes('그대로 두기') && !fix.includes('확인 불가'));
   m.scenes = [sc(1, { state: 'goal', team: 0, scorer: '가', assist: '나', done: true }), sc(2, { state: 'no', done: true }), sc(3), sc(4, { ai: 'shot' })];
   const h = J.result(m, true);
   assert.ok(h.includes('&lt;상대&gt;') && h.includes('1. 가 골, 도움 나') && h.includes('2. 골 아님') && h.includes('3. 확인 중') && h.includes('확인 중 1장면') && !h.includes('4. '));
-  assert.ok(J.result({ ...m, scenes: [sc(1, { state: 'goal', team: 0 })] }, true).includes('1. 한울타리 골, 득점자 모름'));
+  assert.ok(J.result({ ...m, scenes: [sc(1, { state: 'goal', team: 0 })] }, true).includes('1. 한울타리 골, 득점자 미확인'));
   assert.ok(!J.result({ ...m, scenes: [sc(1, { state: 'goal', team: 1, done: true })] }, true).includes('득점자'));
 });
 

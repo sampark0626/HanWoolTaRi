@@ -205,7 +205,7 @@
     if (d.positionsState === 'before')
       return `<div class="b-strip warn"><span>아직 입력 기간이 아닙니다. <b>${range}</b>${isFull() ? ' (총무는 지금도 입력할 수 있습니다)' : ''}</span></div>`;
     if (d.positionsState === 'after')
-      return `<div class="b-strip warn"><span>포지션 입력이 마감되었습니다. (${range})${isFull() ? ' 총무는 지금도 고칠 수 있습니다.' : ''}</span></div>`;
+      return `<div class="b-strip warn"><span>포지션 입력이 마감되었습니다. (${range})${isFull() ? ' 총무는 지금도 수정할 수 있습니다.' : ''}</span></div>`;
     return range ? `<div class="b-strip"><span>지금 입력할 수 있습니다. 마감 <b>${w.to ? dayLabel(w.to) : '없음'}</b></span></div>` : '';
   }
 
@@ -225,12 +225,12 @@
 
     $('pane-pos').innerHTML = windowBanner(d) + `
       <div class="b-card">
-        <h2>내 포지션 알리기</h2>
-        <p>아래에서 <b>본인 아이콘</b>을 눌러 뛸 수 있는 자리를 1~3개 골라주세요.
-           감독들이 일요일에 이 결과를 보고 팀을 꾸립니다. 다시 눌러 고치면 마지막 선택이 반영됩니다.</p>
+        <h2>내 포지션 입력</h2>
+        <p>아래에서 <b>본인 아이콘</b>을 눌러 가능한 포지션을 1~3개 선택해 주세요.
+           감독들이 일요일에 이 결과를 보고 팀을 구성합니다. 다시 눌러 수정하면 마지막 선택이 반영됩니다.</p>
         <div class="b-legend">
           <span><i class="dot on"></i>활동 회원 (밝게)</span><span><i class="dot off"></i>휴면 (어둡게 · 지명 대상 아님)</span>
-          <span><i class="dot none"></i>아직 안 적음</span>
+          <span><i class="dot none"></i>미입력</span>
         </div>
         <p class="b-keys">밝은 아이콘의 색은 <b style="background:var(--gk)">GK</b><b style="background:var(--df)">수비</b><b style="background:var(--mf)">미드</b><b style="background:var(--fw)">공격</b> 주 포지션을 뜻합니다.</p>
       </div>
@@ -255,8 +255,8 @@
     const m = S.byV[v]; if (!m) return;
     if (!S.data.positionsOpen && !isFull()) { toast(S.data.positionsState === 'before' ? '아직 입력 기간이 아닙니다.' : '포지션 입력이 마감되었습니다.'); return; }
     if (loginOn() && !isFull()) {
-      if (!S.loginMe) { toast('구글로 로그인한 뒤 본인 포지션을 고를 수 있습니다.'); return; }
-      if (v !== S.loginMe) { toast('본인 포지션만 고를 수 있습니다.'); return; }
+      if (!S.loginMe) { toast('구글로 로그인한 뒤 본인 포지션을 선택할 수 있습니다.'); return; }
+      if (v !== S.loginMe) { toast('본인 포지션만 선택할 수 있습니다.'); return; }
     }
     ps = { v, sel: (m.pos || []).filter(p => !C.isEither(p)), split: (m.pos || []).filter(C.isEither), foot: m.foot || '' };
     $('psTitle').textContent = `${m.label} 님의 포지션`;
@@ -274,7 +274,7 @@
     $('posSheet').hidden = true; document.body.style.overflow = ''; S.busy = Math.max(0, S.busy - 1); ps = null;
   }
   function buildPosGrid() {
-    $('psGrid').innerHTML = (ps.split.length ? `<p class="b-split">전에 고른 ${ps.split.map(p => POS[p].name).join('·')} 자리가 좌우로 나뉘었습니다. 다시 골라주세요.</p>` : '') + GROUPS.map(g => `<div class="b-pg"><h5>${g}</h5><div>
+    $('psGrid').innerHTML = (ps.split.length ? `<p class="b-split">전에 선택한 ${ps.split.map(p => POS[p].name).join('·')} 자리가 좌우로 나뉘었습니다. 다시 선택해 주세요.</p>` : '') + GROUPS.map(g => `<div class="b-pg"><h5>${g}</h5><div>
       ${C.POSITIONS.filter(p => p.group === g).map(p => {
         const at = ps.sel.indexOf(p.id);
         return `<button type="button" class="b-pbtn ${gOf(p.id)}${at >= 0 ? ' on' : ''}" data-p="${p.id}">
@@ -286,15 +286,15 @@
   }
   function psError(msg) { $('psErr').textContent = msg; $('psErr').hidden = !msg; }
   async function savePos(force) {
-    if (!ps.sel.length) return psError('포지션을 1개 이상 골라주세요.');
+    if (!ps.sel.length) return psError('포지션을 1개 이상 선택해 주세요.');
     const code = $('psCode').value.trim();
-    if (S.data.needCode && !isFull() && !/^\d{4}$/.test(code)) return psError('전화번호 뒷 4자리를 넣어주세요.');
+    if (S.data.needCode && !isFull() && !/^\d{4}$/.test(code)) return psError('전화번호 뒷 4자리를 입력해 주세요.');
     psError(''); $('psSave').disabled = true; $('psForce').disabled = true;
     try {
       const j = await api('/api/board/positions' + (isFull() ? kq() : ''),
         { member: ps.v, positions: ps.sel, foot: ps.foot || null, code, confirm: force === true });
       if (j.mismatch) {
-        psError('입력하신 번호가 기존 기록과 다릅니다. 오타인지 봐주세요. 맞는 번호라면 아래 버튼으로 그대로 저장할 수 있습니다.');
+        psError('입력하신 번호가 기존 기록과 다릅니다. 다시 확인해 주세요. 맞는 번호라면 아래 버튼으로 그대로 저장할 수 있습니다.');
         $('psForce').hidden = false;
         return;
       }
@@ -306,19 +306,19 @@
 
   // ===== ② 팀 구성 =====
   const ruleHtml = d => `
-    <details class="b-card b-rule"><summary>어떻게 고르나요? (규칙)</summary><ol>
-      <li>일요일 경기에서 두 감독이 <b>감독 모드</b>로 들어와 <b>한 명씩 번갈아</b> 고릅니다. 선공은 추첨(또는 총무 지정)입니다.</li>
+    <details class="b-card b-rule"><summary>선택 규칙 안내</summary><ol>
+      <li>일요일 경기에서 두 감독이 <b>감독 모드</b>로 들어와 <b>한 명씩 번갈아</b> 선택합니다. 선공은 추첨(또는 총무 지정)입니다.</li>
       ${d.ageOn ? `<li><b>연령대 비율</b>을 맞춥니다. 활동 회원 전체의 연령대 비율을 두 팀이 똑같이 나눠 갖도록, 한 팀이 한 연령대에서
         가져갈 수 있는 인원은 그 연령대 활동 회원의 절반(홀수면 올림)까지입니다. 팀 인원도 한 명 넘게 차이 나지 않게 같이 맞춥니다.</li>
-      <li>고를 수 있는 선수가 없는 감독은 차례를 건너뜁니다.</li>` : ''}
-      <li>모두 고르면 두 감독이 각각 <b>최종 확정</b>을 누릅니다. 둘 다 확정하면 팀이 잠깁니다.</li>
-      <li>방금 고른 선수는 상대 감독이 고르기 전이면 되돌릴 수 있습니다.</li>
+      <li>선택할 수 있는 선수가 없는 감독은 차례를 건너뜁니다.</li>` : ''}
+      <li>모두 선택하면 두 감독이 각각 <b>최종 확정</b>을 누릅니다. 둘 다 확정하면 팀이 잠깁니다.</li>
+      <li>방금 선택한 선수는 상대 감독이 선택하기 전이면 되돌릴 수 있습니다.</li>
     </ol></details>`;
 
   function coachStrip(d) {
     if (!d.coaches[0]) return '';
     if (isAdmin() && !isFull())
-      return `<div class="b-strip coach"><span>감독 모드 · 두 팀의 선수 명단과 포메이션을 고칠 수 있습니다</span></div>`;
+      return `<div class="b-strip coach"><span>감독 모드 · 두 팀의 선수 명단과 포메이션을 수정할 수 있습니다</span></div>`;
     if (isAdmin()) {
       const note = d.phase === 'draft' ? `지금 ${d.names[d.turn]} 차례를 대신 조작합니다` : '모든 화면을 볼 수 있고 두 팀을 대신 조작할 수 있습니다';
       return `<div class="b-strip warn"><span>${S.as} 모드 — ${esc(note)}</span></div>`;
@@ -330,10 +330,10 @@
     }
     if (EMBED) return '';          // 임베드에서는 감독 로그인을 다시 묻지 않는다
     if (d.login) {
-      return S.loginMe ? '' : `<div class="b-strip"><span>감독이나 본인 포지션은 구글로 로그인한 뒤 바꿀 수 있습니다.</span>
+      return S.loginMe ? '' : `<div class="b-strip"><span>감독이나 본인 포지션은 구글로 로그인한 뒤 변경할 수 있습니다.</span>
       <button type="button" class="b-mini pri" data-act="googleLogin">로그인</button></div>`;
     }
-    return `<div class="b-strip"><span>감독이신가요? 감독 모드로 들어가세요.</span>
+    return `<div class="b-strip"><span>감독 모드로 들어가기</span>
       <button type="button" class="b-mini pri" data-act="coachLogin">감독 모드</button></div>`;
   }
 
@@ -384,16 +384,16 @@
         <p>${d.coaches[0]
           ? `감독이 정해졌습니다. <b>${esc(d.names[0])}</b> ${esc(d.coaches[0].label)} · <b>${esc(d.names[1])}</b> ${esc(d.coaches[1].label)}.`
           : '아직 감독이 정해지지 않았습니다.'}
-           일요일 경기에서 두 감독이 감독 모드로 들어와 한 명씩 번갈아 팀을 꾸립니다.</p>
-        <p>그 전에 <b>① 내 포지션</b>에서 각자 자리를 알려주세요. 활동 회원 ${activeN}명 중 ${d.members.filter(m => m.active && m.pos).length}명이 입력했습니다.</p></div>`;
+           일요일 경기에서 두 감독이 감독 모드로 들어와 한 명씩 번갈아 팀을 구성합니다.</p>
+        <p>그 전에 <b>① 내 포지션</b>에서 포지션을 입력해 주세요. 활동 회원 ${activeN}명 중 ${d.members.filter(m => m.active && m.pos).length}명이 입력했습니다.</p></div>`;
     } else if (d.phase === 'draft') {
       const mt = mine && mine.myTurn;
       status = `<div class="b-card turn${mt ? ' myturn' : ''}"><h2>${d.picks + 1}번째 선택 — ${esc(d.names[d.turn])} 차례</h2>
-        <p>${mt ? '<b>지금 내 차례입니다.</b> 아래 남은 선수에서 한 명을 골라주세요.'
-          : `${esc(d.coaches[d.turn].label)} 감독이 고르는 중입니다. 남은 선수 ${poolSet.length}명.`}</p>
+        <p>${mt ? '<b>지금 내 차례입니다.</b> 아래 남은 선수에서 한 명을 선택해 주세요.'
+          : `${esc(d.coaches[d.turn].label)} 감독이 선택하는 중입니다. 남은 선수 ${poolSet.length}명.`}</p>
         <div class="b-round">${[0, 1].map(i => `<div class="b-co${d.turn === i ? ' ok' : ''}" style="--tc:${d.colors[i]}"><small>${esc(d.names[i])}${d.first === i ? ' · 선공' : ''}</small>
           <b>${esc(d.coaches[i].label)}</b><em>${d.turn === i ? '선택 중' : '대기'} · ${d.teams[i].length}명</em></div>`).join('')}</div>
-        ${mine && mine.canUndo ? `<button type="button" class="ghost" data-act="undo" style="margin-top:12px">방금 고른 선수 되돌리기</button>` : ''}</div>`;
+        ${mine && mine.canUndo ? `<button type="button" class="ghost" data-act="undo" style="margin-top:12px">방금 선택한 선수 되돌리기</button>` : ''}</div>`;
     } else if (d.phase === 'review') {
       const btns = [0, 1].map(i => {
         const can = isFull() || coachTeam() === i;
@@ -401,14 +401,14 @@
           <b>${esc(d.coaches[i].label)}</b><em>${d.confirmed[i] ? '확정 ✓' : '확정 전'} · ${d.teams[i].length}명</em>
           ${can ? `<button type="button" class="b-mini ${d.confirmed[i] ? '' : 'pri'}" data-act="confirm" data-t="${i}" data-v="${d.confirmed[i] ? 0 : 1}" style="margin-top:8px">${d.confirmed[i] ? '확정 취소' : '최종 확정'}</button>` : ''}</div>`;
       }).join('');
-      status = `<div class="b-card turn"><h2>선택이 끝났습니다</h2>
+      status = `<div class="b-card turn"><h2>선택이 완료되었습니다</h2>
         <p>팀을 확인하고 두 감독이 각각 <b>최종 확정</b>을 누르면 팀이 잠깁니다.${poolSet.length ? ` (팀이 없는 활동 회원 ${poolSet.length}명)` : ''}</p>
         <div class="b-round">${btns}</div>
-        ${mine && mine.canUndo ? `<button type="button" class="ghost" data-act="undo" style="margin-top:12px">방금 고른 선수 되돌리기</button>` : ''}</div>`;
+        ${mine && mine.canUndo ? `<button type="button" class="ghost" data-act="undo" style="margin-top:12px">방금 선택한 선수 되돌리기</button>` : ''}</div>`;
     } else {
       status = `<div class="b-card"><h2>팀이 확정되었습니다</h2>
         <p>${esc(d.names[0])} ${d.teams[0].length}명 · ${esc(d.names[1])} ${d.teams[1].length}명.
-           <b>③ 포메이션</b> 탭에서 감독이 짠 라인업을 볼 수 있습니다.</p></div>`;
+           <b>③ 포메이션</b> 탭에서 감독이 구성한 라인업을 볼 수 있습니다.</p></div>`;
     }
 
     if (S.roster && isAdmin() && d.phase !== 'setup') {
@@ -468,10 +468,10 @@
     const to = (v, t, txt) => `<button type="button" class="b-mini" data-act="move" data-v="${esc(v)}" data-to="${t}"${t === '' ? '' : ` style="border-color:${d.colors[t]}"`}>${esc(txt)}</button>`;
     const sec = t => `<h2 class="b-h">${esc(d.names[t])} <small>${d.teams[t].length}명</small></h2><div class="b-pool">${
       d.teams[t].map(v => row(v, d.coaches[t] && d.coaches[t].v === v ? '<span class="nopos">감독</span>'
-        : to(v, 1 - t, '→ ' + d.names[1 - t]) + to(v, '', '빼기'))).join('')}</div>`;
+        : to(v, 1 - t, '→ ' + d.names[1 - t]) + to(v, '', '제외'))).join('')}</div>`;
     const by = (a, b) => lab(a).localeCompare(lab(b), 'ko');
     return `<div class="b-card"><h2>선수 명단 수정</h2><p>누르는 즉시 저장되고 회원 화면의 명단도 바뀝니다. 팀을 옮긴 선수는 후보로 들어가니, 포메이션에서 자리를 정하고 다시 게시해 주세요.</p>
-        <button type="button" class="primary b-editbtn" data-act="roster" data-on="0">다 고쳤습니다</button></div>`
+        <button type="button" class="primary b-editbtn" data-act="roster" data-on="0">수정 완료</button></div>`
       + sec(0) + sec(1) + `<h2 class="b-h">팀이 없는 활동 회원 <small>${d.pool.length}명</small></h2>${
         d.pool.length ? `<div class="b-pool">${[...d.pool].sort(by).map(v => row(v, to(v, 0, d.names[0]) + to(v, 1, d.names[1]))).join('')}</div>`
           : '<p class="b-empty">모두 팀에 들어가 있습니다.</p>'}`;
@@ -479,7 +479,7 @@
   async function movePlayer(v, to) {
     try {
       await api('/api/board/admin/move' + kq(), { player: v, to: to === '' ? null : +to });
-      toast(to === '' ? `${lab(v)} 님을 팀에서 뺐습니다.` : `${lab(v)} 님을 ${S.data.names[+to]}에 넣었습니다.`);
+      toast(to === '' ? `${lab(v)} 님을 팀에서 제외했습니다.` : `${lab(v)} 님을 ${S.data.names[+to]}에 추가했습니다.`);
     } catch (e) { toast(e.message); }
     S.sig = null;
     await load();
@@ -519,8 +519,8 @@
   async function coachLogin() {
     const code = $('csCode').value.trim();
     const err = m => { $('csErr').textContent = m; $('csErr').hidden = false; };
-    if (!csPick) return err('감독 이름을 골라주세요.');
-    if (!/^\d{4}$/.test(code)) return err('전화번호 뒷 4자리를 넣어주세요.');
+    if (!csPick) return err('감독 이름을 선택해 주세요.');
+    if (!/^\d{4}$/.test(code)) return err('전화번호 뒷 4자리를 입력해 주세요.');
     $('csGo').disabled = true;
     try {
       await api('/api/board/mine', { name: csPick, code });
@@ -594,9 +594,9 @@
             `<option value="${x.id}"${x.id === f.id ? ' selected' : ''}>${x.id}</option>`).join('')}</select>
           <button type="button" class="b-mini" data-act="auto">자동 배치</button>
           <button type="button" class="b-mini" data-act="clear">초기화</button></div>
-        <p class="b-fhint">말이나 빈 자리, 후보 선수를 <b>누르면</b> 어울리는 순서로 목록이 뜹니다. 끌어서 아무 데나 옮길 수도 있어요.
-          선수를 고른 뒤 아래 화살표로 <b>조금씩</b> 옮깁니다.</p>`
-      : `<div class="b-fhead"><b>${esc(f.id)}</b><span>감독이 짠 라인업입니다</span></div>`;
+        <p class="b-fhint">선수나 빈 자리를 <b>누르면</b> 적합한 순서로 목록이 표시됩니다. 끌어서 원하는 위치로 옮길 수도 있습니다.
+          선수를 선택한 뒤 아래 화살표로 <b>조금씩</b> 옮깁니다.</p>`
+      : `<div class="b-fhead"><b>${esc(f.id)}</b><span>감독이 구성한 라인업입니다</span></div>`;
     const shareRow = `<div class="b-sharerow">${isAdmin() ? '<button type="button" class="b-mini" data-act="roster" data-on="1">선수 명단 수정</button>' : ''}<button type="button" class="b-mini" data-act="share">라인업 이미지 공유</button></div>`;
     const chips = '';
 
@@ -605,28 +605,28 @@
     const toks = Object.entries(f.pieces).map(([n, p]) => tokHtml(n, p, t)).join('');
     const pitch = `<div class="b-pitch${edit ? '' : ' ro'}" id="pitch" style="--tc:${color}">${LINES}${slots}${toks}</div>`;
 
-    let sel = '<div class="b-sel hint">말이나 후보 선수를 누르면 정보가 나옵니다.</div>';
+    let sel = '<div class="b-sel hint">선수를 누르면 정보가 나옵니다.</div>';
     if (S.sel) {
       const m = S.byV[S.sel], on = S.sel in f.pieces;
       sel = `<div class="b-sel"><div class="who"><b>${esc(m.label)}</b>${badges(m.pos)}</div>
         ${edit ? (on ? `<button type="button" class="b-mini" data-act="tobench">후보로</button>`
-          : `<button type="button" class="b-mini pri" data-act="tofield">필드에 올리기</button>`) : ''}${edit && on ? NUDGE : ''}</div>`;
+          : `<button type="button" class="b-mini pri" data-act="tofield">필드에 배치</button>`) : ''}${edit && on ? NUDGE : ''}</div>`;
     }
 
-    const benchHtml = `<div class="b-bench" id="bench"><h4>후보 ${bench.length}명${edit ? ' (끌어서 필드에 올리고, 필드의 말을 여기로 끌면 후보로)' : ''}</h4>
+    const benchHtml = `<div class="b-bench" id="bench"><h4>후보 ${bench.length}명${edit ? ' (끌어서 필드에 배치하고, 필드의 선수를 여기로 끌면 후보로)' : ''}</h4>
       <div class="bl">${bench.map(v => `<span class="bn${S.sel === v ? ' sel' : ''}" data-n="${esc(v)}">${esc(lab(v))}${badges(posOf(v))}</span>`).join('') ||
         '<span class="nopos">후보 선수가 없습니다</span>'}</div></div>`;
 
     const note = edit
       ? `<textarea id="fmNote" class="b-note" maxlength="300" placeholder="작전 메모 — 예) 좌측 풀백은 오버래핑, 세트피스는 ○○가 맡기">${esc(f.note)}</textarea>`
       : (f.note ? `<div class="b-notero">${esc(f.note)}</div>` : '');
-    const saved = `<div class="b-save" id="saveState">${f.at ? '마지막 저장 ' + hm(f.at) : (edit ? '아직 저장된 라인업이 없습니다.' : '감독이 아직 라인업을 올리지 않았습니다.')}</div>`;
+    const saved = `<div class="b-save" id="saveState">${f.at ? '마지막 저장 ' + hm(f.at) : (edit ? '아직 저장된 라인업이 없습니다.' : '감독이 아직 라인업을 게시하지 않았습니다.')}</div>`;
 
     // 팀 이름은 감독이 직접 바꾼다 (총무는 어느 팀이든). 읽기만 하는 사람에게는 보이지 않는다.
     const nameRow = edit
       ? `<div class="b-rename"><label for="fmName">팀 이름</label>
           <input id="fmName" type="text" maxlength="12" autocomplete="off" value="${esc(d.names[t])}">
-          <button type="button" class="b-mini pri" data-act="rename">바꾸기</button></div>` : '';
+          <button type="button" class="b-mini pri" data-act="rename">변경</button></div>` : '';
 
     // 감독 위임 — 진짜 감독과 총무에게만 보인다. 위임받은 분은 다시 위임하지 못한다.
     let deleg = '';
@@ -636,11 +636,11 @@
       deleg = `<details class="b-deleg"${dl.length ? ' open' : ''}>
         <summary>감독 위임 <em>${dl.length ? dl.length + '명' : '없음'}</em></summary>
         <p>감독이 오지 못하거나 도움이 필요할 때 <b>팀원에게 감독 기능</b>(선수 선택·확정·포메이션·팀 이름)을 넘깁니다.
-           위임받은 분은 「팀정보」에 <b>「팀 구성」</b>이 생깁니다. 언제든 해제할 수 있어요.</p>
+           위임받은 분은 「팀정보」에 <b>「팀 구성」</b>이 생깁니다. 언제든 해제할 수 있습니다.</p>
         <ul class="b-dlist">${dl.map(x => `<li><b>${esc(x.label)}</b>
           <button type="button" class="b-mini" data-act="undeleg" data-v="${esc(x.v)}">해제</button></li>`).join('') ||
           '<li class="none">아직 위임한 분이 없습니다.</li>'}</ul>
-        <div class="b-dadd"><select id="dgSel"><option value="">팀원에서 고르기</option>${cands.map(v =>
+        <div class="b-dadd"><select id="dgSel"><option value="">팀원에서 선택</option>${cands.map(v =>
           `<option value="${esc(v)}">${esc(lab(v))}</option>`).join('')}</select>
           <button type="button" class="b-mini pri" data-act="deleg">위임</button></div></details>`;
     }
@@ -658,7 +658,7 @@
     const p = ((S.mine && S.mine.drafts && S.mine.drafts[t]) || {}).pub || { at: null, changed: false };
     const changed = p.changed || (p.at && S.dirty[t]);
     if (p.at && !changed) return `<p><b>게시했습니다</b><span>${hm(p.at)} · 회원에게 이 모습이 보입니다</span></p>`;
-    return `<p><b>${p.at ? '고친 내용을 아직 게시하지 않았습니다' : '아직 게시하지 않았습니다'}</b>
+    return `<p><b>${p.at ? '수정한 내용을 아직 게시하지 않았습니다' : '아직 게시하지 않았습니다'}</b>
       <span>${p.at ? '회원에게는 전에 게시한 모습이 보입니다' : '회원에게는 보이지 않습니다'}</span></p>
       <button type="button" class="b-mini pri" data-act="publish">${p.at ? '다시 게시' : '게시하기'}</button>`;
   }
@@ -669,7 +669,7 @@
     if (!canEdit(t)) return;
     if (S.dirty[t]) { clearTimeout(S.timers[t]); flush(t); }
     await S.chain[t];                              // 방금 옮긴 말까지 저장된 뒤에 게시한다
-    if (S.dirty[t]) return toast('저장이 끝나지 않았습니다. 잠시 뒤에 다시 눌러주세요.');
+    if (S.dirty[t]) return toast('저장이 완료되지 않았습니다. 잠시 후 다시 눌러 주세요.');
     try {
       const j = await coachCall('/api/board/publish', {}, t);
       setPub(t, j.pub);
@@ -725,7 +725,7 @@
   function placeBest(t, name) {
     const f = S.fm[t];
     if (onField(t).length >= C.FIELD_MAX) {
-      toast('필드가 가득 찼습니다. 선수를 후보로 보내거나, 후보 선수를 필드의 말 위로 끌어 교체하세요.');
+      toast('필드가 가득 찼습니다. 선수를 후보로 보내거나, 후보 선수를 필드의 선수 위로 끌어 교체해 주세요.');
       return;
     }
     const taken = Object.values(f.pieces);
@@ -753,7 +753,7 @@
     const t = S.team;
     if (!canEdit(t)) return;
     if (!onField(t).length) return toast('비울 선수가 없습니다.');
-    if (!confirm('라인업을 모두 비울까요?\n선수는 전부 후보로 갑니다. (포메이션과 메모는 그대로입니다)')) return;
+    if (!confirm('라인업을 모두 비우시겠습니까?\n선수는 모두 후보로 이동합니다. (포메이션과 메모는 그대로입니다)')) return;
     S.fm[t].pieces = {}; S.sel = null; touch(t); renderForm();
     toast('라인업을 비웠습니다.');
   }
@@ -779,7 +779,7 @@
     if (c < 1.5) return ['부 포지션', 'good'];
     if (c < 2.5) return ['3순위 포지션', 'good'];
     if (c < 5) return ['비슷한 자리', 'ok'];
-    return ['낯선 자리', 'weak'];
+    return ['경험 없는 자리', 'weak'];
   }
   function showSlotSheet() {
     if (!sh.shown) { sh.shown = true; S.busy++; }
@@ -804,7 +804,7 @@
       return k >= 0 ? `필드 · ${C.POS_CODE[slotsOf(t)[k].role]}` : '필드';
     };
     $('slTitle').textContent = `${C.POS_CODE[slot.role]} 자리`;
-    $('slHelp').textContent = '이 자리에 어울리는 순서입니다. 누르면 바로 앉습니다. 이미 필드에 있는 선수는 서로 자리를 바꿉니다.';
+    $('slHelp').textContent = '이 자리에 적합한 순서입니다. 누르면 바로 배치됩니다. 이미 필드에 있는 선수는 서로 자리를 바꿉니다.';
     $('slList').innerHTML = rows.map(({ n, c }) => {
       const [tx, cl] = fitTag(n, c);
       return `<button type="button" class="b-srow${n === occ ? ' cur' : ''}" data-n="${esc(n)}">
@@ -824,8 +824,8 @@
     const mine = f.pieces[name] ? nearestSlot(t, f.pieces[name]) : -1;
     const rows = slotsOf(t).map((s, i) => ({ i, s, c: C.fitCost(posOf(name), s.role, footOf(name)), occ: occupantAt(t, s, name) }))
       .sort((a, b) => a.c - b.c || (!!a.occ - !!b.occ) || a.i - b.i);
-    $('slTitle').textContent = `${lab(name)} 님을 어디에 세울까요?`;
-    $('slHelp').textContent = '이 선수에게 어울리는 자리 순서입니다. 이미 누가 서 있는 자리는 서로 바꿉니다.';
+    $('slTitle').textContent = `${lab(name)} 님의 자리를 선택해 주세요`;
+    $('slHelp').textContent = '이 선수에게 적합한 자리 순서입니다. 이미 배치된 선수가 있으면 자리를 서로 바꿉니다.';
     $('slList').innerHTML = rows.map(({ i, s, c, occ }) => {
       const [tx, cl] = fitTag(name, c);
       return `<button type="button" class="b-srow${i === mine ? ' cur' : ''}" data-si="${i}">
@@ -954,7 +954,7 @@
   function adminHtml() {
     const d = S.data;
     if (!isAdmin()) {
-      return `<p>비밀번호를 넣으면 총무 기능이 열립니다. (유니폼 투표 집계 화면과 같은 비밀번호)</p>
+      return `<p>비밀번호를 입력하면 총무 기능이 열립니다. (유니폼 투표 집계 화면과 같은 비밀번호)</p>
         <div class="b-form"><label for="asKey">비밀번호</label><input id="asKey" type="password" autocomplete="off"></div>
         <p id="asErr" class="err" hidden></p>
         <button type="button" class="primary" data-act="asLogin" style="margin-top:12px">열기</button>`;
@@ -994,7 +994,7 @@
         <p style="font-size:13.5px;color:var(--mute);line-height:1.6;margin-top:8px">지정된 감독은 본인 이름과 전화번호 뒷 4자리로 <b>감독 모드</b>에 들어옵니다.</p></div>
         <div class="b-adminblock b-form"><h4>일요일: 팀 구성 시작</h4>
         ${ageWarn}
-        <p style="font-size:13.5px;color:var(--mute);line-height:1.6;margin-bottom:10px">휴면이 아닌 회원 ${d.pool.length}명이 선택 대상입니다. 시작하면 감독을 바꿀 수 없습니다.</p>
+        <p style="font-size:13.5px;color:var(--mute);line-height:1.6;margin-bottom:10px">휴면이 아닌 회원 ${d.pool.length}명이 선택 대상입니다. 시작하면 감독을 변경할 수 없습니다.</p>
         <label for="asFirst">선공</label>
         <select id="asFirst"><option value="">추첨 (기본)</option>
           <option value="0">${esc(d.names[0])}</option><option value="1">${esc(d.names[1])}</option></select>
@@ -1074,15 +1074,15 @@
       S.sig = null; load();
     }
     else if (a === 'release') {
-      if (!confirm(`${lab(el.dataset.v)} 님의 선택을 취소하고 선수 목록으로 돌릴까요?`)) return;
-      adminDo('/api/board/admin/release', { player: el.dataset.v }, '풀로 돌렸습니다.');
+      if (!confirm(`${lab(el.dataset.v)} 님의 선택을 취소하고 선수 목록으로 되돌리시겠습니까?`)) return;
+      adminDo('/api/board/admin/release', { player: el.dataset.v }, '선수 목록으로 되돌렸습니다.');
     }
     else if (a === 'roster') { S.roster = el.dataset.on === '1'; S.tab = S.roster ? 'draft' : 'form'; render(); window.scrollTo(0, 0); }
     else if (a === 'move') { el.disabled = true; movePlayer(el.dataset.v, el.dataset.to); }
     else if (a === 'nudge') nudge(+el.dataset.x, +el.dataset.y);
     else if (a === 'team') { S.team = +el.dataset.t; S.sel = null; renderForm(); }
     else if (a === 'fm') { if (canEdit(S.team)) { changeFormation(S.team, el.dataset.f); renderForm(); } }
-    else if (a === 'auto') { if (canEdit(S.team)) { autoAll(S.team); renderForm(); toast('포지션을 보고 자동으로 앉혔습니다. 끌어서 고쳐 주세요.'); } }
+    else if (a === 'auto') { if (canEdit(S.team)) { autoAll(S.team); renderForm(); toast('포지션에 따라 자동으로 배치했습니다. 끌어서 조정해 주세요.'); } }
     else if (a === 'rename') renameTeam();
     else if (a === 'clear') clearLineup();
     else if (a === 'publish') publishTeam();
@@ -1117,7 +1117,7 @@
       }, '감독을 저장했습니다.');
     } else if (a === 'asStart') {
       const fv = $('asFirst').value;
-      if (confirm(`${d.pool.length}명을 대상으로 팀 구성을 시작할까요?\n시작하면 감독을 바꿀 수 없습니다.`))
+      if (confirm(`${d.pool.length}명을 대상으로 팀 구성을 시작하시겠습니까?\n시작하면 감독을 변경할 수 없습니다.`))
         adminDo('/api/board/admin/start', fv === '' ? {} : { first: +fv }, '팀 구성을 시작했습니다.');
     } else if (a === 'asWin') {
       const iso = v => (v ? new Date(v).toISOString() : null);
@@ -1126,15 +1126,15 @@
       const sat = nextSaturday();
       adminDo('/api/board/admin/window', { from: sat.from.toISOString(), to: sat.to.toISOString() }, '토요일 하루로 정했습니다.');
     } else if (a === 'asWinOpen') {
-      adminDo('/api/board/admin/window', {}, '입력 기간 제한을 풀었습니다.');
+      adminDo('/api/board/admin/window', {}, '입력 기간 제한을 해제했습니다.');
     } else if (a === 'asBal') {
       adminDo('/api/board/admin/balance', { on: el.dataset.on === '1' }, el.dataset.on === '1' ? '연령대 비율 맞춤을 켰습니다.' : '연령대 비율 맞춤을 껐습니다.');
     } else if (a === 'asFinish') {
-      if (confirm('지금 마감할까요? 남은 선수는 팀이 없는 채로 끝납니다. (나중에 다시 열 수 있습니다)'))
+      if (confirm('지금 마감하시겠습니까? 남은 선수는 팀이 없는 채로 끝납니다. (나중에 다시 열 수 있습니다)'))
         adminDo('/api/board/admin/finish', {}, '마감했습니다.');
     } else if (a === 'asReopen') adminDo('/api/board/admin/reopen', {}, '다시 열었습니다.');
     else if (a === 'asReset') {
-      if (confirm('팀 구성과 포메이션을 모두 지우고 처음으로 되돌릴까요?\n회원이 입력한 포지션은 남습니다.'))
+      if (confirm('팀 구성과 포메이션을 모두 삭제하고 처음으로 되돌리시겠습니까?\n회원이 입력한 포지션은 남습니다.'))
         adminDo('/api/board/admin/reset', {}, '처음으로 되돌렸습니다.', '&confirm=yes');
     }
   });
@@ -1166,8 +1166,8 @@
     catch (e) { psError(e.message); }
   });
   $('psClear').addEventListener('click', async () => {
-    if (!confirm(`${lab(ps.v)} 님의 포지션 입력을 지울까요?`)) return;
-    try { await api('/api/board/admin/position-delete' + kq(), { member: ps.v }); toast('지웠습니다.'); closePos(); load(); }
+    if (!confirm(`${lab(ps.v)} 님의 포지션 입력을 삭제하시겠습니까?`)) return;
+    try { await api('/api/board/admin/position-delete' + kq(), { member: ps.v }); toast('삭제했습니다.'); closePos(); load(); }
     catch (e) { psError(e.message); }
   });
 
@@ -1192,14 +1192,14 @@
   async function delegateTo(on, who) {
     const t = S.team;
     if (!canEdit(t) || !(isAdmin() || isRealCoach())) return;
-    if (!who) return toast('위임할 팀원을 골라주세요.');
+    if (!who) return toast('위임할 팀원을 선택해 주세요.');
     const msg = on
-      ? `${lab(who)} 님에게 감독 기능을 위임할까요?\n선수 선택·확정·포메이션·팀 이름을 같이 할 수 있게 됩니다.`
-      : `${lab(who)} 님의 위임을 풀까요?`;
+      ? `${lab(who)} 님에게 감독 기능을 위임하시겠습니까?\n선수 선택·확정·포메이션·팀 이름을 같이 할 수 있게 됩니다.`
+      : `${lab(who)} 님의 위임을 해제하시겠습니까?`;
     if (!confirm(msg)) return;
     try {
       await coachCall('/api/board/delegate', { who, on }, t);
-      toast(on ? `${lab(who)} 님에게 위임했습니다.` : '위임을 풀었습니다.');
+      toast(on ? `${lab(who)} 님에게 위임했습니다.` : '위임을 해제했습니다.');
       S.sig = null; await load();
     } catch (e) { toast(e.message); }
   }
@@ -1209,12 +1209,12 @@
     const t = S.team;
     if (!canEdit(t) || !$('fmName')) return;
     const v = $('fmName').value.trim();
-    if (!v) return toast('팀 이름을 적어주세요.');
-    if (v === S.data.names[t]) return toast('이름이 그대로입니다.');
+    if (!v) return toast('팀 이름을 입력해 주세요.');
+    if (v === S.data.names[t]) return toast('변경된 이름이 없습니다.');
     try {
       await coachCall('/api/board/name', { teamName: v }, t);
       $('fmName').blur();
-      toast('팀 이름을 바꿨습니다.');
+      toast('팀 이름을 변경했습니다.');
       S.sig = null;
       await load();
     } catch (e) { toast(e.message); }

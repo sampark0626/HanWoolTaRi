@@ -71,12 +71,12 @@ test('화면: 단계별 안내, 오래된 소식 표시, 글은 이스케이프'
   assert.match(F.flow(null), /불러오지 못했습니다/);
   assert.match(F.flow(f('upload'), now), /영상 3개 업로드됨<\/b>새 영상이 더 없으면 14:00 이후에 자동으로 시작합니다/);
   assert.ok(!F.flow(f('working'), now).includes('새 소식이 없습니다'));
-  assert.match(F.flow(f('working', { at: '2026-12-27T01:00:00Z' }), now), /두 시간 넘게 새 소식이 없습니다/);
+  assert.match(F.flow(f('working', { at: '2026-12-27T01:00:00Z' }), now), /두 시간 이상 새 소식이 없습니다/);
   const h = F.flow({ state: null, notes: { items: ['※ <b>확인</b>'], at: '2026-12-27T03:00:00Z' }, post: { date: '2026-12-27', count: 1, text: '<script>' } }, now);
   assert.ok(h.includes('&lt;b&gt;확인') && h.includes('&lt;script&gt;') && !h.includes('※'));
 });
 
-test('골을 적은 시각이 남고, 고쳐도 처음 시각을 지킨다', () => {
+test('골을 적은 시각이 남고, 수정해도 처음 시각을 지킨다', () => {
   const m = R.blank ? R.blank() : { kind: 'scrimmage', names: ['A', 'B'], events: [], lineup: [] };
   R.addEvent(m, { team: 0, scorer: '김철수', at: '1999-01-01T00:00:00Z' }, ['김철수', '이영희']);
   const { id, at } = m.events[0];

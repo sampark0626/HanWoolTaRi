@@ -75,7 +75,7 @@ function gate({ login, guard, prod, secret, HL_KEY }) {
     if (!login().on) {
       // 로컬에서 로그인 설정 없이 볼 때만 연다. 운영에서 로그인이 꺼졌으면 여는 대신 멈춘다.
       if (!prod) return next();
-      return res.status(503).json({ error: '로그인을 준비하고 있습니다. 잠시 뒤에 다시 해주세요.' });
+      return res.status(503).json({ error: '로그인을 준비하고 있습니다. 잠시 후 다시 시도해 주세요.' });
     }
     // HLEditor: 경기 기록만
     const hl = req.headers['x-hl-key'];

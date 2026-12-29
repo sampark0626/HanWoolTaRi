@@ -25,7 +25,7 @@ test('직책마다 열리는 주소가 다르다', () => {
   }
 });
 
-test('선수 명단 고치기: 확정 뒤에도 옮기고, 말과 게시본에서 빠지고, 감독은 못 옮긴다', () => {
+test('선수 명단 수정: 확정 뒤에도 옮기고, 말과 게시본에서 빠지고, 감독은 못 옮긴다', () => {
   const roster = ['A', 'B', 'c', 'd', 'e', 'f'], ctx = { roster, isActive: (s, n) => n !== 'f', label: n => n };
   const st = D.initial();
   assert.throws(() => D.move(st, 'c', 0, ctx), /시작한 뒤/);

@@ -38,7 +38,7 @@ module.exports = function mountBoard(app, deps) {
     catch (e) {
       if (e instanceof D.RuleError) return res.status(e.status).json({ error: e.message });
       console.error('[보드]', e);
-      res.status(503).json({ error: '보드를 불러오지 못했습니다. 잠시 뒤에 다시 해주세요.' });
+      res.status(503).json({ error: '보드를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' });
     }
   };
   const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
@@ -103,7 +103,7 @@ module.exports = function mountBoard(app, deps) {
         return null;
       }
       const bucket = 'coach|' + name + '|' + (req.ip || '');
-      if (tooMany(bucket)) { bad(res, '여러 번 틀렸습니다. 10분 뒤에 다시 해주세요.', 429); return null; }
+      if (tooMany(bucket)) { bad(res, '입력 가능 횟수를 초과했습니다. 10분 후 다시 시도해 주세요.', 429); return null; }
       const code = String(body.code || '').replace(/\D/g, '');
       if (code.length !== 4 || !codeOk(name, code)) {
         noteFail(bucket);
@@ -112,7 +112,7 @@ module.exports = function mountBoard(app, deps) {
       }
       fails.delete(bucket);
     } else if (IS_PROD) {
-      bad(res, '본인 확인 설정이 없어 지금은 총무만 할 수 있습니다.', 403);
+      bad(res, '본인 확인 설정이 없어 현재 총무만 할 수 있습니다.', 403);
       return null;
     }
     return { team, admin: false, delegate: st.coaches[team] !== name };

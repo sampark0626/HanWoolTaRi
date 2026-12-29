@@ -1,6 +1,6 @@
 // 게시판 저장소. posts 한 테이블. pool 이 없으면 메모리에 담는다(로컬 확인용).
 const { PostError } = require('./post-rules');
-const nf = () => new PostError('그 글이 없습니다. 화면을 새로 열어주세요.', 404);
+const nf = () => new PostError('해당 글이 없습니다. 화면을 새로 열어 주세요.', 404);
 
 module.exports = function createPostStore(pool) {
   if (!pool) {

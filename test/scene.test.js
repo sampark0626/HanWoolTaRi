@@ -96,11 +96,11 @@ test('화면: 골로 본 장면이 먼저, 나머지 슈팅은 접어 둔다', (
   const ro = ROSTER.map(v => ({ v, label: v }));
   assert.match(F.videos([m], [], 6, '2026'), /골 판독하기 <b>2<\/b>/);
   const h = F.scenes(m, null, ro);
-  assert.ok(h.indexOf('1:23') < h.indexOf('빠진 골 찾기') && h.indexOf('빠진 골 찾기') < h.indexOf('0:08'));
+  assert.ok(h.indexOf('1:23') < h.indexOf('누락된 골 확인') && h.indexOf('누락된 골 확인') < h.indexOf('0:08'));
   assert.ok(h.includes('&lt;상대&gt; 골') && !h.includes('<상대>'));
   assert.ok(F.scenes(m, { sid: 604, step: 'scorer', team: 0 }, ro).includes('data-n="김철수"'));
   assert.ok(!F.scenes(m, { sid: 604, step: 'scorer', team: 1 }, ro).includes('data-n='));
-  assert.match(FLOW.bandText([m0], 'https://s.example').text, /득점자와 도움을 함께 채워 주세요/);
+  assert.match(FLOW.bandText([m0], 'https://s.example').text, /득점자와 도움을 입력해 주세요/);
 });
 
 test('할 일: 최근 4주 경기의 남은 골 장면만 세고, 가장 최근 경기로 보낸다', () => {

@@ -32,7 +32,7 @@ test('사이즈 — 화면 표기(2XL)로 보내와도 명부 표기(XXL)로 받
   assert.throws(() => K.cleanSize('XXXXL'), /사이즈/);
 });
 
-test('남길 말씀 — 공백은 줄이고 길면 거부한다', () => {
+test('요청 사항 — 공백은 줄이고 길면 거부한다', () => {
   assert.equal(K.cleanNote('  하의는  L로 '), '하의는 L로');
   assert.equal(K.cleanNote(null), '');
   assert.throws(() => K.cleanNote('가'.repeat(41)), /40자/);
@@ -45,7 +45,7 @@ test('명부 번호 읽기 — 비었거나 「-」면 번호가 없다', () => 
   assert.equal(K.parseBase(undefined), null);
 });
 
-test('활동 회원의 기존 번호는 잠기고, 휴면 회원 번호는 고를 수 있다', () => {
+test('활동 회원의 기존 번호는 잠기고, 휴면 회원 번호는 선택할 수 있다', () => {
   const c = K.claimsOf(ctx());
   assert.equal(K.stateOf(c, 7), 'taken');          // 활동가
   assert.equal(K.stateOf(c, 999), 'taken');        // 활동다 (세 자리도 그대로 잠긴다)
@@ -62,14 +62,14 @@ test('활동 회원과 휴면 회원이 같은 번호면 활동 회원 쪽이 �
   assert.equal(K.canTake(c, 21, '휴면가'), false);
 });
 
-test('내 번호는 내가 다시 고를 수 있다', () => {
+test('내 번호는 내가 다시 선택할 수 있다', () => {
   const c = K.claimsOf(ctx());
   assert.equal(K.stateOf(c, 7, '활동가'), 'mine');
   assert.equal(K.stateOf(c, 24, '휴면가'), 'mine');
   assert.equal(K.canTake(c, 7, '활동가'), true);
 });
 
-test('번호를 바꾸면 쓰던 번호가 그 자리에서 풀린다', () => {
+test('번호를 변경하면 기존 번호가 그 자리에서 풀린다', () => {
   const c = K.claimsOf(ctx({ 활동가: { number: 50 } }));
   assert.equal(K.stateOf(c, 50), 'taken');
   assert.equal(K.stateOf(c, 7), 'free');           // 7번이 비었다
@@ -82,7 +82,7 @@ test('휴면 회원이 신청하면 그 번호도 잠긴다 — 유니폼을 받
   assert.equal(K.canTake(c, 24, '활동가'), false);
 });
 
-test('휴면 회원이 다른 번호로 옮기면 쓰던 번호는 비어 버린다', () => {
+test('휴면 회원이 다른 번호로 옮기면 기존 번호는 비어 버린다', () => {
   const c = K.claimsOf(ctx({ 휴면가: { number: 60 } }));
   assert.equal(K.stateOf(c, 24), 'free');          // 휴면이라 소프트 표시도 남지 않는다
   assert.equal(K.stateOf(c, 60), 'taken');
@@ -109,7 +109,7 @@ test('같은 번호를 두 분이 동시에 눌러도 한 분만 지나간다', 
   const store = createKitStore(null);
   const claim = member => store.save(member, orders => {
     const c = K.claimsOf(ctx(orders));
-    if (!K.canTake(c, 50, member)) throw new Error('이미 쓰는 번호입니다.');
+    if (!K.canTake(c, 50, member)) throw new Error('이미 사용하는 번호입니다.');
     return { number: 50, size: 'L', note: '', at: new Date().toISOString() };
   });
   const r = await Promise.allSettled([claim('활동나'), claim('번호없음')]);

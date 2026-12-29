@@ -126,7 +126,7 @@ test('연락처: 직책·본인 확인이 다 된 분만, 한 명씩, 기록을 
   assert.ok(!/7777|1980|1975/.test(s.text));
   // 기록
   const l = await call('/contacts/log', '회장님');
-  assert.equal(l.body.log.filter(x => /회원님 연락처 봄/.test(x.text)).length, 3);
+  assert.equal(l.body.log.filter(x => /회원님 연락처 열람/.test(x.text)).length, 3);
   assert.ok(!/7777|1980/.test(l.text) && !/7777|1980/.test(log()));
   assert.equal(await st('/contacts/log', '임원님'), 403);
   // 명부 어디에도 섞이지 않는다
@@ -142,7 +142,7 @@ test('연락처: 직책·본인 확인이 다 된 분만, 한 명씩, 기록을 
   assert.equal((await view('운영님')).status, 403);
 });
 
-test('가입하며 적은 번호: 볼 수 있는 분에게만 다 보이고, 저장은 암호문이다', async t => {
+test('가입하며 입력한 번호: 볼 수 있는 분에게만 다 보이고, 저장은 암호문이다', async t => {
   const { call } = await boot(t);
   const see = async n => (await call('/auth/admin/accounts', n)).body.accounts.find(a => a.name === '새폰님').phone;
   assert.equal(await see('감독님'), '010****9999');

@@ -54,7 +54,7 @@ module.exports = function mountMatches(app, deps) {
     catch (e) {
       if (e instanceof R.MatchError || e instanceof Q.QuickError || e instanceof FLOW.FlowError || e instanceof RV.ReviewError) return res.status(e.status).json({ error: e.message });
       console.error('[경기]', e);
-      res.status(503).json({ error: '경기 기록을 불러오지 못했습니다. 잠시 뒤에 다시 해주세요.' });
+      res.status(503).json({ error: '경기 기록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' });
     }
   };
   const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
@@ -115,7 +115,7 @@ module.exports = function mountMatches(app, deps) {
         return null;
       }
       const bucket = 'rec|' + name + '|' + (req.ip || '');
-      if (tooMany(bucket)) { bad(res, '여러 번 틀렸습니다. 10분 뒤에 다시 해주세요.', 429); return null; }
+      if (tooMany(bucket)) { bad(res, '입력 가능 횟수를 초과했습니다. 10분 후 다시 시도해 주세요.', 429); return null; }
       const code = String(who.code || '').replace(/\D/g, '');
       if (code.length !== 4 || !codeOk(name, code)) {
         noteFail(bucket);
@@ -124,7 +124,7 @@ module.exports = function mountMatches(app, deps) {
       }
       fails.delete(bucket);
     } else if (IS_PROD) {
-      bad(res, '본인 확인 설정이 없어 지금은 총무만 기록할 수 있습니다.', 403);
+      bad(res, '본인 확인 설정이 없어 현재 총무만 기록할 수 있습니다.', 403);
       return null;
     }
     return { admin: false, name };
@@ -225,7 +225,7 @@ module.exports = function mountMatches(app, deps) {
 
   app.get('/api/matches/:id(\\d+)', wrap(async (req, res) => {
     const m = await store.get(idOf(req));
-    if (!m) return bad(res, '그 경기가 없습니다.', 404);
+    if (!m) return bad(res, '해당 경기가 없습니다.', 404);
     const day = (await store.all()).filter(x => x.date === m.date).sort((a, b) => a.label - b.label).map(x => ({ id: x.id, label: x.label }));
     res.json({ ...(await strip(req, detail(m))), day });
   }));
@@ -340,14 +340,14 @@ module.exports = function mountMatches(app, deps) {
     const a = await recAuth(req, res);
     if (!a) return;
     const id = idOf(req);
-    if (!id) return bad(res, '그 경기가 없습니다.', 404);
+    if (!id) return bad(res, '해당 경기가 없습니다.', 404);
     if (!a.admin && !a.canDeleteAll) {                 // 기록원은 잘못 만든 빈 경기만 지운다
       const m = await store.get(id);
-      if (!m) return bad(res, '그 경기가 없습니다.', 404);
-      if (m.events.length || m.score || m.video) return bad(res, '골 기록·직접 넣은 점수·하이라이트가 있는 경기는 총무·회장·운영단만 지울 수 있습니다.', 403);
+      if (!m) return bad(res, '해당 경기가 없습니다.', 404);
+      if (m.events.length || m.score || m.video) return bad(res, '골 기록·직접 입력한 점수·하이라이트가 있는 경기는 총무·회장·운영단만 삭제할 수 있습니다.', 403);
     }
     const n = await store.del(id);
-    if (!n) return bad(res, '그 경기가 없습니다.', 404);
+    if (!n) return bad(res, '해당 경기가 없습니다.', 404);
     res.json({ ok: true, deleted: n });
   }));
 
@@ -428,11 +428,11 @@ module.exports = function mountMatches(app, deps) {
       const id = idOf(req), sid = Number(req.params.sid), b = req.body;
       if (!Buffer.isBuffer(b) || b.length < 12 || b.toString('latin1', 4, 8) !== 'ftyp') return bad(res, 'mp4 영상이 아닙니다.');
       const m = await store.get(id);
-      if (!m || !R.scenesOf(m).some(s => s.id === sid)) return bad(res, '그 장면이 없습니다.', 404);
+      if (!m || !R.scenesOf(m).some(s => s.id === sid)) return bad(res, '해당 장면이 없습니다.', 404);
       // 자리가 모자라면 마감이 지난 경기 중 오래된 것부터 비운다. 새 경기를 못 받는 일이 없게 한다
       const old = (await store.all()).filter(x => x.id !== id && (x.clipIds || []).length && x.date < m.date && Date.now() >= R.closeAt(x)).sort((x, y) => x.date.localeCompare(y.date));
       while (await clipStore.size() + b.length > CLIP_MAX && old.length) await dropClips(old.shift().id);
-      if (await clipStore.size() + b.length > CLIP_MAX) return bad(res, '짧은 영상을 둘 자리가 없습니다.', 507);
+      if (await clipStore.size() + b.length > CLIP_MAX) return bad(res, '짧은 영상을 저장할 공간이 부족합니다.', 507);
       await clipStore.put(id, sid, b);
       await store.update(id, d => { d.clipIds = [...new Set([...(d.clipIds || []), sid])]; return d; });
       res.json({ ok: true });
@@ -624,7 +624,7 @@ module.exports = function mountMatches(app, deps) {
     const body = req.body || {};
     const doc = Q.cleanDoc(body, await rosterSet());
     // 빈 저장을 막는다 — 선수 0명짜리 간단 기록이 저장되면 그 날 자세한 경기 기록이 순위표에서 가려진다.
-    if (!doc.players.length) return bad(res, '기록할 선수가 없습니다. 선수를 넣거나, 기록이 없으면 「이 날 간단 기록 지우기」를 눌러 주세요.');
+    if (!doc.players.length) return bad(res, '기록할 선수가 없습니다. 선수를 추가하거나, 기록이 없으면 「이 날 간단 기록 삭제」를 눌러 주세요.');
     const ev = eventsOn(await eventStore.all().catch(() => []), doc.date)[0] || null;
     const kind = ev && ev.kind === 'match' ? 'opponent' : (body.kind === 'opponent' ? 'opponent' : 'scrimmage');
     await quickStore.save(doc.date, {
@@ -640,7 +640,7 @@ module.exports = function mountMatches(app, deps) {
     const a = await recAuth(req, res);
     if (!a) return;
     const date = String((req.body || {}).date || '');
-    if (!Q.isDate(date)) return bad(res, '날짜를 YYYY-MM-DD로 적어 주세요.');
+    if (!Q.isDate(date)) return bad(res, '날짜를 YYYY-MM-DD로 입력해 주세요.');
     await quickStore.del(date);
     res.json({ ok: true, ...(await quickView(date)) });
   }));

@@ -29,7 +29,7 @@
     </div>
 
     <div class="field" id="nameField" hidden>
-      <input id="q" type="search" autocomplete="off" placeholder="이름이 많으면 한 글자만 쳐보세요">
+      <input id="q" type="search" autocomplete="off" placeholder="이름 검색">
       <div id="names" class="names" role="listbox" aria-label="회원 명부"></div>
     </div>
 
@@ -42,10 +42,10 @@
 <!-- 2. 로그인 — 전화번호 뒷 4자리 -->
 <section id="pin" class="screen">
   <div class="wrap pinwrap">
-    <button id="pinBack" class="backlink">‹ 이름 다시 고르기</button>
+    <button id="pinBack" class="backlink">‹ 이름 다시 선택</button>
     <p class="eyebrow">본인 확인</p>
     <h2 id="pinWho"></h2>
-    <p class="lead">전화번호 <b>뒷 4자리</b>를 눌러주세요.</p>
+    <p class="lead">전화번호 <b>뒷 4자리</b>를 눌러 주세요.</p>
 
     <div class="dots" id="dots" aria-label="입력한 자리 수">
       <i></i><i></i><i></i><i></i>
@@ -64,11 +64,11 @@
       <button type="button" data-k="9">9</button>
       <button type="button" class="blank" disabled></button>
       <button type="button" data-k="0">0</button>
-      <button type="button" data-k="del" class="del" aria-label="지우기">⌫</button>
+      <button type="button" data-k="del" class="del" aria-label="삭제">⌫</button>
     </div>
 
-    <p class="why">다른 분 이름으로 들어가는 걸 막기 위한 것입니다.</p>
-    <button id="pinSkip" class="ghost" hidden>번호가 맞습니다. 그냥 들어가기</button>
+    <p class="why">다른 회원의 이름으로 접속하는 것을 막기 위한 절차입니다.</p>
+    <button id="pinSkip" class="ghost" hidden>입력한 번호가 맞습니다. 계속 진행</button>
     <input id="code" type="hidden" value="">
   </div>
 </section>
@@ -78,43 +78,43 @@
 <section id="numbers" class="screen">
   <div class="wrap">
     <p class="eyebrow" id="nbWho"></p>
-    <h2 id="nbTitle">등번호와 사이즈를 골라주세요</h2>
-    <p class="lead" id="nbLead">2027 시즌 유니폼을 맞춥니다. 번호와 사이즈만 정해 주시면 됩니다.</p>
+    <h2 id="nbTitle">등번호와 사이즈를 선택해 주세요</h2>
+    <p class="lead" id="nbLead">2027 시즌 유니폼을 맞춥니다. 등번호와 사이즈를 선택해 주세요.</p>
 
     <button type="button" id="nbWinner" class="winner" hidden></button>
 
     <h3 class="step"><i>1</i>사이즈</h3>
-    <div id="nbSizes" class="sizes" role="group" aria-label="사이즈 고르기"></div>
+    <div id="nbSizes" class="sizes" role="group" aria-label="사이즈 선택"></div>
     <p class="hintline" id="nbSizeHint"></p>
 
     <h3 class="step"><i>2</i>등번호<span id="nbPicked" class="picked" hidden></span></h3>
     <ul class="legend">
-      <li><i class="lg free"></i><span><b>빈 번호</b> 고르실 수 있습니다</span></li>
-      <li><i class="lg dorm"></i><span><b>요즘 안 나오시는 분 번호</b> 고르실 수 있습니다</span></li>
-      <li><i class="lg take"></i><span><b>지금 쓰는 번호</b> 고르실 수 없습니다</span></li>
-      <li><i class="lg on"></i><span><b>내가 고른 번호</b></span></li>
+      <li><i class="lg free"></i><span><b>빈 번호</b> 선택 가능</span></li>
+      <li><i class="lg dorm"></i><span><b>휴면 회원 번호</b> 선택 가능</span></li>
+      <li><i class="lg take"></i><span><b>현재 사용하는 번호</b> 선택 불가</span></li>
+      <li><i class="lg on"></i><span><b>내가 선택한 번호</b></span></li>
     </ul>
-    <div id="nbGrid" class="numgrid" role="group" aria-label="등번호 고르기"></div>
+    <div id="nbGrid" class="numgrid" role="group" aria-label="등번호 선택"></div>
     <p class="hintline" id="nbTap"></p>
 
     <details class="more">
-      <summary>세 자리 번호(100~999)를 쓰고 싶으시면</summary>
+      <summary>세 자리 번호(100~999)를 원하시면</summary>
       <div class="bigrow">
         <input id="nbBig" type="tel" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="예: 100">
         <button id="nbBigAdd" type="button">이 번호로</button>
       </div>
     </details>
 
-    <h3 class="step soft">남길 말씀 <small>안 적으셔도 됩니다</small></h3>
+    <h3 class="step soft">요청 사항 <small>선택 입력</small></h3>
     <input id="nbNote" class="bigtext" type="text" maxlength="40" autocomplete="off"
-           placeholder="예: 하의는 L로 부탁드립니다">
+           placeholder="예: 하의는 L 희망">
 
     <p id="nbErr" class="err" hidden></p>
     <p class="note" id="nbCount"></p>
 
     <div class="stick nbstick">
       <button id="nbSave" class="primary" disabled>이 번호로 신청하기</button>
-      <button id="nbSkip" class="plainlink">나중에 하기</button>
+      <button id="nbSkip" class="plainlink">나중에</button>
     </div>
   </div>
 </section>
@@ -123,21 +123,21 @@
 <section id="player" class="screen">
   <div class="wrap">
     <p class="eyebrow" id="plEyebrow">선수 정보</p>
-    <h2 id="plWho">어디서 뛰시나요?</h2>
-    <p class="lead">원하는 순서대로 <b>3개</b>까지 눌러주세요.</p>
+    <h2 id="plWho">포지션 선택</h2>
+    <p class="lead">원하는 순서대로 <b>3개</b>까지 눌러 주세요.</p>
 
     <p class="hintline" id="plSplit" role="status" hidden></p>
-    <div class="pitch" id="pitch" role="group" aria-label="포지션 고르기"></div>
+    <div class="pitch" id="pitch" role="group" aria-label="포지션 선택"></div>
 
     <h3 class="sub">주발</h3>
-    <div class="feet" id="feet" role="group" aria-label="주발 고르기"></div>
+    <div class="feet" id="feet" role="group" aria-label="주발 선택"></div>
 
-    <p class="hintline muted">적어주신 자리가 아니어도 인원에 따라 다른 자리에 설 수 있습니다. 참고용입니다.</p>
+    <p class="hintline muted">참고용 정보이며, 인원에 따라 다른 자리에 배치될 수 있습니다.</p>
     <p id="plErr" class="err" hidden></p>
 
     <div class="stick">
       <button id="plSave" class="primary" disabled>저장하고 계속</button>
-      <button id="plSkip" class="plainlink">나중에 하기</button>
+      <button id="plSkip" class="plainlink">나중에</button>
     </div>
   </div>
 </section>
@@ -182,7 +182,7 @@
     </div>
   </div>
   <div id="mCoach" class="coachpane" hidden>
-    <p id="coachNote" class="note coachnote" hidden>번호가 확인되지 않아 보기만 할 수 있습니다. 이름을 다시 골라 번호를 눌러 주세요.</p>
+    <p id="coachNote" class="note coachnote" hidden>번호가 확인되지 않아 보기만 할 수 있습니다. 이름을 다시 선택한 후 번호를 입력해 주세요.</p>
     <iframe id="coachFrame" title="감독 화면"></iframe>
   </div>
   <nav id="frTabs" class="frtabs" aria-label="메뉴"></nav>
@@ -199,7 +199,7 @@
   <div class="wrap">
 
     <div id="adLogin">
-      <p class="lead">관리자 비밀번호를 넣어주세요.</p>
+      <p class="lead">관리자 비밀번호를 입력해 주세요.</p>
       <input id="adKey" class="adinput" type="password" autocomplete="off" placeholder="비밀번호">
       <p id="adErr" class="err" hidden></p>
       <div class="stick"><button id="adEnter" class="primary">들어가기</button></div>
@@ -230,7 +230,7 @@
 <section id="choose" class="screen">
   <header class="bar">
     <div class="brand">2027 한울타리 FC</div>
-    <div class="round" id="pickLabel">3개를 골라주세요</div>
+    <div class="round" id="pickLabel">3개를 선택해 주세요</div>
     <div class="count" id="pickCount">0 / 3</div>
   </header>
 
@@ -246,7 +246,7 @@
 <div id="recheck" class="sheet" hidden>
   <div class="sheetbox">
     <h3>전화번호 뒷 4자리를 확인해 주세요</h3>
-    <p id="reMsg">입력하신 번호가 명부와 다릅니다. 오타가 아닌지 봐주세요.</p>
+    <p id="reMsg">입력하신 번호가 명부와 다릅니다. 다시 확인해 주세요.</p>
     <input id="recode" type="tel" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000">
     <button id="reSubmit" class="primary">이 번호로 제출하기</button>
     <button id="reForce" class="ghost">번호가 맞습니다. 그대로 제출</button>
@@ -286,7 +286,7 @@
   <button class="znav znext" id="znext" aria-label="다음">›</button>
   <div class="zbar">
     <strong id="zname"></strong>
-    <button id="zpick" class="zpick">고르기</button>
+    <button id="zpick" class="zpick">선택</button>
   </div>
 </div>
 
@@ -294,27 +294,27 @@
 <section id="done" class="screen">
   <div class="wrap">
     <p class="eyebrow">제출 완료</p>
-    <h2>고맙습니다</h2>
+    <h2>감사합니다</h2>
     <p class="lead" id="doneLead"></p>
     <div id="mylist" class="mylist"></div>
     <p id="doneMsg" class="note"></p>
     <div class="stick">
       <button id="toHome" class="primary">다음으로</button>
-      <button id="again" class="ghost">다시 고르기</button>
+      <button id="again" class="ghost">다시 선택</button>
     </div>
   </div>
 </section>
 
-<script src="/core.js?v=5"></script>
-<script src="/kitnum.js?v=1"></script>
-<script src="/lineup.js?v=5"></script>
-<script src="/schedule.js?v=3"></script>
-<script src="/locker.js?v=2"></script>
-<script src="/frames.js?v=17"></script>
-<script src="/judge.js?v=2"></script>
-<script src="/review.js?v=1"></script>
-<script src="/signin.js?v=7"></script>
-<script src="/manage.js?v=4"></script>
-<script src="/app.js?v=69"></script>
+<script src="/core.js?v=6"></script>
+<script src="/kitnum.js?v=2"></script>
+<script src="/lineup.js?v=6"></script>
+<script src="/schedule.js?v=4"></script>
+<script src="/locker.js?v=3"></script>
+<script src="/frames.js?v=18"></script>
+<script src="/judge.js?v=3"></script>
+<script src="/review.js?v=2"></script>
+<script src="/signin.js?v=8"></script>
+<script src="/manage.js?v=5"></script>
+<script src="/app.js?v=70"></script>
 </body>
 </html>

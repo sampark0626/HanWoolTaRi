@@ -351,7 +351,7 @@
       ov.innerHTML = `<div class="lu-box" role="dialog" aria-modal="true" aria-label="${tn} 라인업 이미지">
         <h3>${tn} 라인업</h3>
         <img src="${url}" alt="${tn} 라인업">
-        <p class="lu-hint">이미지를 길게 눌러 저장하거나, 아래 버튼으로 바로 보내세요.</p>
+        <p class="lu-hint">이미지를 길게 눌러 저장하거나, 아래 버튼으로 공유해 주세요.</p>
         ${canShare ? '<button type="button" class="primary" data-lu="share">공유하기</button>' : ''}
         <a class="${canShare ? 'ghost' : 'primary'} linkbtn" data-lu="save" href="${url}" download="${fn}">이미지 저장</a>
         <button type="button" class="plainlink" data-lu="close">닫기</button></div>`;

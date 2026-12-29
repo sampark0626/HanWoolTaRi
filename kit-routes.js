@@ -54,7 +54,7 @@ module.exports = function mountKit(app, deps) {
     catch (e) {
       if (e instanceof KitError) return res.status(e.status).json({ error: e.message });
       console.error('[등번호]', e);
-      res.status(503).json({ error: '등번호 신청을 불러오지 못했습니다. 잠시 뒤에 다시 해주세요.' });
+      res.status(503).json({ error: '등번호 신청을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' });
     }
   };
   const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
@@ -122,7 +122,7 @@ module.exports = function mountKit(app, deps) {
     if (viaLogin) { member = await login.need(req, res); if (!member) return; }
     else if (!ROSTER.includes(member)) return bad(res, '명부에 없는 이름입니다.');
     if (!isAdminReq && !openFor(rd, member))
-      return bad(res, '지금은 유니폼 신청 기간이 아닙니다. 등번호는 유니폼을 새로 맞출 때 바꿀 수 있습니다.', 403);
+      return bad(res, '현재 유니폼 신청 기간이 아닙니다. 등번호는 유니폼을 새로 맞출 때 변경할 수 있습니다.', 403);
 
     let number, size, note;
     try {
@@ -157,7 +157,7 @@ module.exports = function mountKit(app, deps) {
         const claims = K.claimsOf(ctxOf(orders));
         if (!K.canTake(claims, number, member)) {
           const who = (claims.get(number).hard || []).map(labelOf).join(', ');
-          throw new KitError(`${number}번은 ${who} 님이 쓰고 있어 고를 수 없습니다. 다른 번호를 골라주세요.`, 409);
+          throw new KitError(`${number}번은 ${who} 님이 사용하고 있어 선택할 수 없습니다. 다른 번호를 선택해 주세요.`, 409);
         }
         const was = orders[member];           // 기간이 아닐 때 총무가 고친 것은 신청으로 세지 않는다
         const rid = openFor(rd, member) ? rd.id : (was && was.round) || (was ? FIRST : 'fix');
@@ -214,12 +214,12 @@ module.exports = function mountKit(app, deps) {
     const b = req.body || {}, cur = await round();
     const r = { id: cur.id, name: cur.name, on: !!cur.on, extra: { ...cur.extra } };
     const d = String(b.deadline || '').trim();
-    if (d && !(Date.parse(d) > Date.now())) return bad(res, '마감 시각을 지금보다 뒤로 정해주세요.');
+    if (d && !(Date.parse(d) > Date.now())) return bad(res, '마감 시각을 지금보다 뒤로 정해 주세요.');
     if (b.act === 'new' || b.act === 'open') {
       if (b.act === 'new') {
         const name = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 30);
-        if (!name) return bad(res, '어떤 유니폼인지 이름을 적어주세요.');
-        if (cur.open) return bad(res, '지금 받고 있는 신청을 먼저 닫아주세요.', 409);
+        if (!name) return bad(res, '어떤 유니폼인지 이름을 입력해 주세요.');
+        if (cur.open) return bad(res, '지금 받고 있는 신청을 먼저 닫아 주세요.', 409);
         Object.assign(r, { id: 'r' + Date.now().toString(36), name, extra: {} });
       }
       r.on = true;

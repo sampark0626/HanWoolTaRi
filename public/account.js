@@ -25,7 +25,7 @@
       body: body ? JSON.stringify(body) : undefined,
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const e = new Error(j.error || '잠시 뒤에 다시 해주세요.'); e.data = j; e.status = r.status; throw e; }
+    if (!r.ok) { const e = new Error(j.error || '잠시 후 다시 시도해 주세요.'); e.data = j; e.status = r.status; throw e; }
     return j;
   }
   const showErr = msg => { $('err').textContent = msg; $('err').hidden = !msg; };
@@ -48,7 +48,7 @@
       const memberKey = me.member || me.name;
       // 방금 이 화면에서 로그인·신청을 마쳤으면 원래 화면으로 바로 돌아간다
       if (NEXT && S.justDone && !S.joined) { location.replace(NEXT); return; }
-      v.innerHTML = `<div class="b-card"><h2>${S.joined ? '가입이 끝났습니다' : `${esc(who)} 님`}</h2>
+      v.innerHTML = `<div class="b-card"><h2>${S.joined ? '가입이 완료되었습니다' : `${esc(who)} 님`}</h2>
         <p class="m-help">${esc(S.joined ? who + ' 님, 환영합니다.' : me.email || '')}</p>
         ${window.SignIn.result(me, S.joined)}
         ${me.phoneOk ? '' : '<div id="phSlot"></div>'}
@@ -66,7 +66,7 @@
   // 로그인·이름 적기·승인 대기는 첫 화면과 같은 조각을 쓴다 (signin.js)
   function mountSignIn() {
     const me = S.me;
-    $('view').innerHTML = `<div class="b-card">${!me ? '' : `<h2>${me.status === 'pending' ? '승인을 기다리는 중' : '이름과 전화번호를 적어주세요'}</h2>`}
+    $('view').innerHTML = `<div class="b-card">${!me ? '' : `<h2>${me.status === 'pending' ? '승인 대기 중' : '이름과 전화번호를 입력해 주세요'}</h2>`}
       <div id="sgSlot"></div>${me ? '<button type="button" class="ghost" id="logout">로그아웃</button>' : ''}</div>`;
     window.SignIn.mount($('sgSlot'), { me, onMe: x => { S.me = x; S.joined = x && x.status === 'approved' ? x.joined : ''; S.justDone = true; render(); } });
     if (me) $('logout').onclick = logout;

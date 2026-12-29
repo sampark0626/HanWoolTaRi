@@ -81,7 +81,7 @@ test('화면: 입력한 글은 이스케이프한다', () => {
   for (const x of ['<img', '"><s>', '<i>', '<u>']) assert.ok(!html.includes(x), x);
 });
 
-test('참석·불참: 바꾸고 지울 수 있고, 불참한 이름은 공개하지 않는다', async t => {
+test('참석·불참: 바꾸고 삭제할 수 있고, 불참한 이름은 공개하지 않는다', async t => {
   const call = await serve(t), id = await make(call);
   const say = (member, s, x = {}) => call('POST', '/reply', { id, member, s, code: '1234', ...x });
   await say('김철수', 'yes'); await say('홍길동S', 'yes'); await say('이영희', 'no');
@@ -121,7 +121,7 @@ test('시작했거나 취소된 일정은 회원이 못 바꾸고 총무는 바�
   }
 });
 
-test('총무 일은 열쇠가 있어야 하고, 고쳐도 받은 답은 남고, 지우면 함께 사라진다', async t => {
+test('총무 일은 열쇠가 있어야 하고, 수정해도 받은 답은 남고, 삭제하면 함께 사라진다', async t => {
   const call = await serve(t), id = await make(call);
   for (const [m, p] of [['POST', '/admin/save'], ['POST', '/admin/delete'], ['GET', '/admin/list']])
     assert.equal((await call(m, p, m === 'POST' ? { id } : undefined)).status, 403);

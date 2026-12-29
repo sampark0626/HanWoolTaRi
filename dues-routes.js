@@ -20,10 +20,10 @@ const won = v => (Number.isInteger(v) && v >= 0 && v <= 100000000 ? v : null);
 class DuesError extends Error {}
 function cleanDoc(b, roster) {
   if (!b || !/^\d{4}$/.test(String(b.year)) || !isDate(String(b.asOf || '')) || !b.members || typeof b.members !== 'object')
-    throw new DuesError('회비 파일이 아닙니다. make_dues_upload.py 가 만든 파일을 골라주세요.');
+    throw new DuesError('회비 파일이 아닙니다. make_dues_upload.py 가 만든 파일을 선택해 주세요.');
   const members = {};
   for (const [name, m] of Object.entries(b.members)) {
-    if (!roster.includes(name)) throw new DuesError('사이트 명부에 없는 이름이 파일에 있습니다. 명부를 먼저 맞춰주세요.');
+    if (!roster.includes(name)) throw new DuesError('사이트 명부에 없는 이름이 파일에 있습니다. 명부를 먼저 맞춰 주세요.');
     const row = { target: won(m.target), paid: won(m.paid), unpaid: won(m.unpaid), state: String(m.state) };
     const rows = Array.isArray(m.rows) ? m.rows.map(r => ({ date: r.date === null ? null : String(r.date), amount: won(r.amount) })) : null;
     if (Object.values(row).includes(null) || !STATES.includes(row.state) || !rows || rows.length > 100
@@ -31,7 +31,7 @@ function cleanDoc(b, roster) {
       throw new DuesError('회비 파일의 값이 맞지 않습니다. 파일을 다시 만들어 주세요.');
     // 화면의 「낸 돈」과 아래 내역의 합이 다르면 회원이 장부를 못 믿게 된다. 그런 파일은 통째로 받지 않는다.
     if (rows.reduce((a, r) => a + r.amount, 0) !== row.paid)
-      throw new DuesError('낸 돈의 합계와 내역이 맞지 않는 회원이 있습니다. 파일을 다시 만들어 주세요.');
+      throw new DuesError('납부액의 합계와 내역이 맞지 않는 회원이 있습니다. 파일을 다시 만들어 주세요.');
     members[name] = { ...row, rows };                 // 정해진 칸만 담는다. 파일에 다른 것이 있어도 저장하지 않는다
   }
   if (!Object.keys(members).length) throw new DuesError('파일에 회원이 없습니다.');
@@ -41,9 +41,9 @@ function cleanDoc(b, roster) {
 function cleanPay(b) {
   const bank = String((b && b.bank) || ''), raw = String((b && b.account) || '').trim(), account = raw.replace(/[\s-]/g, '');
   const holder = String((b && b.holder) || '').trim();
-  if (!Object.prototype.hasOwnProperty.call(BANKS, bank)) throw new DuesError('은행을 골라주세요.');
-  if (!/^\d{10,16}$/.test(account)) throw new DuesError('계좌번호를 숫자로 적어주세요. 보통 10~16자리입니다.');
-  if (!holder || holder.length > 20 || /[<>\u0000-\u001f]/.test(holder)) throw new DuesError('예금주를 20자 안으로 적어주세요.');
+  if (!Object.prototype.hasOwnProperty.call(BANKS, bank)) throw new DuesError('은행을 선택해 주세요.');
+  if (!/^\d{10,16}$/.test(account)) throw new DuesError('계좌번호를 숫자로 입력해 주세요. 보통 10~16자리입니다.');
+  if (!holder || holder.length > 20 || /[<>\u0000-\u001f]/.test(holder)) throw new DuesError('예금주를 20자 안으로 입력해 주세요.');
   return { bank, account, show: /^[\d-]+$/.test(raw) ? raw : account, holder };
 }
 
@@ -55,7 +55,7 @@ module.exports = function mountDues(app, deps) {
     catch (e) {
       if (e instanceof DuesError) return res.status(400).json({ error: e.message });
       console.error('[회비]', e.message);              // 내용이 로그에 남지 않게 메시지만
-      res.status(503).json({ error: '회비를 불러오지 못했습니다. 잠시 뒤에 다시 해주세요.' });
+      res.status(503).json({ error: '회비를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' });
     }
   };
   const read = async () => { const raw = await settings.get(KEY); return raw ? JSON.parse(raw) : null; };

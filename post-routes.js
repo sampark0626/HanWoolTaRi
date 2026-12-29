@@ -25,7 +25,7 @@ module.exports = function mountPosts(app, deps) {
     catch (e) {
       if (e instanceof R.PostError) return res.status(e.status).json({ error: e.message });
       console.error('[게시판]', e);
-      res.status(503).json({ error: '게시판을 불러오지 못했습니다. 잠시 뒤에 다시 해주세요.' });
+      res.status(503).json({ error: '게시판을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' });
     }
   };
   const readJson = async (key, dflt) => {
@@ -45,23 +45,23 @@ module.exports = function mountPosts(app, deps) {
       if (!name) return null;
       const w = await roles.who(req);
       if (w.caps.includes('post')) return { admin: w.caps.includes('all'), name };
-      bad(res, w.kinds.length ? '전화번호가 확인된 뒤에 글을 올릴 수 있습니다.' : '임원진과 총무만 글을 올릴 수 있습니다.', 403);
+      bad(res, w.kinds.length ? '전화번호가 확인된 뒤에 글을 등록할 수 있습니다.' : '임원진과 총무만 글을 등록할 수 있습니다.', 403);
       return null;
     }
-    if (!(await roles.names()).includes(name)) { bad(res, '임원진과 총무만 글을 올릴 수 있습니다.', 403); return null; }
+    if (!(await roles.names()).includes(name)) { bad(res, '임원진과 총무만 글을 등록할 수 있습니다.', 403); return null; }
     if (!NEED_CODE) {
       if (!IS_PROD) return { admin: false, name };
-      bad(res, '본인 확인 설정이 없어 지금은 총무만 올릴 수 있습니다.', 403); return null;
+      bad(res, '본인 확인 설정이 없어 현재 총무만 등록할 수 있습니다.', 403); return null;
     }
     if (!Object.prototype.hasOwnProperty.call(AUTH, name)) {
       bad(res, '연락처가 등록되지 않아 본인 확인을 할 수 없습니다. 총무에게 대신 요청해 주세요.', 403); return null;
     }
     const bucket = 'post|' + name + '|' + (req.ip || '');
-    if (tooMany(bucket)) { bad(res, '여러 번 틀렸습니다. 10분 뒤에 다시 해주세요.', 429); return null; }
+    if (tooMany(bucket)) { bad(res, '입력 가능 횟수를 초과했습니다. 10분 후 다시 시도해 주세요.', 429); return null; }
     const code = String(who.code || '').replace(/\D/g, '');
     if (code.length !== 4 || !codeOk(name, code)) {
       noteFail(bucket);
-      bad(res, '전화번호 뒷 4자리가 맞지 않습니다. 이름을 다시 골라 번호를 눌러 주세요.', 403); return null;
+      bad(res, '전화번호 뒷 4자리가 맞지 않습니다. 이름을 다시 선택한 후 번호를 입력해 주세요.', 403); return null;
     }
     fails.delete(bucket);
     return { admin: false, name };
@@ -95,8 +95,8 @@ module.exports = function mountPosts(app, deps) {
       return res.json({ ok: true, id: p.id });
     }
     const cur = await store.get(Number(b.id) || 0);
-    if (!cur) return bad(res, '그 글이 없습니다. 화면을 새로 열어주세요.', 404);
-    if (!a.admin && cur.author !== a.name) return bad(res, '본인이 올린 글만 고칠 수 있습니다.', 403);
+    if (!cur) return bad(res, '해당 글이 없습니다. 화면을 새로 열어 주세요.', 404);
+    if (!a.admin && cur.author !== a.name) return bad(res, '본인이 등록한 글만 수정할 수 있습니다.', 403);
     if (image !== undefined) await settings.set(imgKey(cur.id), image);
     const img = image === undefined ? cur.img || null : image ? Date.now() : null;
     await store.update(cur.id, { ...doc, author: cur.author, at: cur.at, edited: now, img, files: cur.files || [] });
@@ -107,8 +107,8 @@ module.exports = function mountPosts(app, deps) {
     const a = await writer(req, res);
     if (!a) return;
     const cur = await store.get(Number((req.body || {}).id) || 0);
-    if (!cur) return bad(res, '그 글이 없습니다. 화면을 새로 열어주세요.', 404);
-    if (!a.admin && cur.author !== a.name) return bad(res, '본인이 올린 글만 지울 수 있습니다.', 403);
+    if (!cur) return bad(res, '해당 글이 없습니다. 화면을 새로 열어 주세요.', 404);
+    if (!a.admin && cur.author !== a.name) return bad(res, '본인이 등록한 글만 삭제할 수 있습니다.', 403);
     const deleted = await store.del(cur.id);
     if (cur.img) await settings.set(imgKey(cur.id), '');
     for (const f of cur.files || []) await settings.set(fileKey(cur.id, f.id), '');
@@ -129,18 +129,18 @@ module.exports = function mountPosts(app, deps) {
     const a = await writer(req, res);
     if (!a) return null;
     const cur = await store.get(Number((req.body || {}).id) || 0);
-    if (!cur) { bad(res, '그 글이 없습니다. 화면을 새로 열어주세요.', 404); return null; }
-    if (!a.admin && cur.author !== a.name) { bad(res, '본인이 올린 글만 고칠 수 있습니다.', 403); return null; }
+    if (!cur) { bad(res, '해당 글이 없습니다. 화면을 새로 열어 주세요.', 404); return null; }
+    if (!a.admin && cur.author !== a.name) { bad(res, '본인이 등록한 글만 수정할 수 있습니다.', 403); return null; }
     return cur;
   }
   // 파일이 커서 이 주소만 큰 요청을 받는다. 회원 관문을 지난 뒤에 읽는다(server.js 는 이 주소를 건너뛴다).
   const big = express.json({ limit: '4500kb' });
-  const readBig = (req, res, next) => big(req, res, e => (e ? bad(res, '파일이 너무 큽니다. 3MB까지 붙일 수 있습니다.', 413) : next()));
+  const readBig = (req, res, next) => big(req, res, e => (e ? bad(res, '파일이 너무 큽니다. 3MB까지 첨부할 수 있습니다.', 413) : next()));
   app.post('/api/posts/file/add', readBig, wrap(async (req, res) => {
     const cur = await editable(req, res);
     if (!cur) return;
     const f = R.cleanFile(req.body), files = cur.files || [];
-    if (files.length >= R.FILES_MAX) return bad(res, `파일은 ${R.FILES_MAX}개까지 붙일 수 있습니다.`);
+    if (files.length >= R.FILES_MAX) return bad(res, `파일은 ${R.FILES_MAX}개까지 첨부할 수 있습니다.`);
     const fid = Math.max(Date.now(), ...files.map(x => x.id + 1));
     await settings.set(fileKey(cur.id, fid), f.data);
     await store.update(cur.id, { ...cur, files: [...files, { id: fid, name: f.name, size: f.size }] });
@@ -150,7 +150,7 @@ module.exports = function mountPosts(app, deps) {
     const cur = await editable(req, res);
     if (!cur) return;
     const fid = Number(req.body.fid), files = cur.files || [];
-    if (!files.some(f => f.id === fid)) return bad(res, '그 파일이 없습니다. 화면을 새로 열어주세요.', 404);
+    if (!files.some(f => f.id === fid)) return bad(res, '해당 파일이 없습니다. 화면을 새로 열어 주세요.', 404);
     await store.update(cur.id, { ...cur, files: files.filter(f => f.id !== fid) });
     await settings.set(fileKey(cur.id, fid), '');
     res.json({ ok: true });

@@ -21,7 +21,7 @@ module.exports = function mountEvents(app, deps) {
     catch (e) {
       if (e instanceof R.EventError) return res.status(e.status).json({ error: e.message });
       console.error('[일정]', e);
-      res.status(503).json({ error: '일정을 불러오지 못했습니다. 잠시 뒤에 다시 해주세요.' });
+      res.status(503).json({ error: '일정을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' });
     }
   };
   const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
@@ -83,9 +83,9 @@ module.exports = function mountEvents(app, deps) {
 
     const s = R.cleanReply(b.s);
     const e = await store.get(Number(b.id) || 0);
-    if (!e) return bad(res, '그 일정이 없습니다. 화면을 새로 열어주세요.', 404);
+    if (!e) return bad(res, '해당 일정이 없습니다. 화면을 새로 열어 주세요.', 404);
     if (!admin && e.status === 'cancelled') return bad(res, '취소된 일정입니다.', 403);
-    if (!admin && !R.isOpen(e)) return bad(res, '이미 시작한 일정입니다. 바꾸실 것이 있으면 총무에게 말씀해 주세요.', 403);
+    if (!admin && !R.isOpen(e)) return bad(res, '이미 시작한 일정입니다. 변경이 필요하시면 총무에게 문의해 주세요.', 403);
 
     let codeState = true;
     if (!admin && !login.on && NEED_CODE) {

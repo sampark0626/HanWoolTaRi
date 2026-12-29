@@ -15,7 +15,7 @@ const fail = (m, s) => { throw new EventError(m, s); };
 
 const text = (v, max, what) => {
   const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
-  if (s.length > max) fail(`${what}은(는) ${max}자까지 적을 수 있습니다.`);
+  if (s.length > max) fail(`${what}은(는) ${max}자까지 입력할 수 있습니다.`);
   return s;
 };
 
@@ -23,7 +23,7 @@ function cleanDate(v) {
   const s = String(v || '').trim();
   const t = /^\d{4}-\d{2}-\d{2}$/.test(s) ? Date.parse(s + 'T00:00:00Z') : NaN;
   // 2월 30일처럼 넘어가는 날짜를 거른다
-  if (!Number.isFinite(t) || new Date(t).toISOString().slice(0, 10) !== s) fail('날짜를 골라주세요.');
+  if (!Number.isFinite(t) || new Date(t).toISOString().slice(0, 10) !== s) fail('날짜를 선택해 주세요.');
   return s;
 }
 function cleanTime(v) {
@@ -34,9 +34,9 @@ function cleanTime(v) {
 
 function cleanEvent(b) {
   const kind = String(b.kind || 'practice');
-  if (!Object.prototype.hasOwnProperty.call(KINDS, kind)) fail('일정 종류를 골라주세요.');
+  if (!Object.prototype.hasOwnProperty.call(KINDS, kind)) fail('일정 종류를 선택해 주세요.');
   const title = text(b.title, TITLE_MAX, '제목');
-  if (kind === 'event' && !title) fail('행사 이름을 적어주세요.');
+  if (kind === 'event' && !title) fail('행사 이름을 입력해 주세요.');
   const status = b.status === 'cancelled' ? 'cancelled' : 'open';
   return {
     date: cleanDate(b.date), time: cleanTime(b.time), kind, title,
@@ -58,7 +58,7 @@ const todayKst = (now = Date.now()) => new Date(now + 9 * 3600000).toISOString()
 
 const cleanReply = v => {
   if (v === null || v === '') return null;             // 답 지우기
-  if (v !== 'yes' && v !== 'no') fail('참석이나 불참을 골라주세요.');
+  if (v !== 'yes' && v !== 'no') fail('참석이나 불참을 선택해 주세요.');
   return v;
 };
 

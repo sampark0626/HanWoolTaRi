@@ -46,7 +46,7 @@ test('하단 탭: 360px · 390px 에서 「하이라이트」(5글자)까지 칸
   assert.match(css, /\.frtabs span \{[^}]*white-space: nowrap/);
 });
 
-test('이모지 정리: 글 제목의 장식 이모지는 빼고 종류 배지에 선 아이콘을 단다', () => {
+test('이모지 정리: 글 제목의 장식 이모지는 제외하고 종류 배지에 선 아이콘을 단다', () => {
   const P = { kinds: { notice: '공지', event: '행사' }, canWrite: false, rules: { lines: ['회비'] },
     posts: [{ id: 1, kind: 'notice', title: '📣 한울타리 FC 송년회 안내', body: '12월 30일', author: '총무', at: '2026-12-25T02:00:00Z', mine: false },
       { id: 2, kind: 'event', title: '⚽ 1월 정기전', body: '', author: '총무', at: '2026-12-24T02:00:00Z', mine: false }] };
@@ -70,8 +70,8 @@ test('디자인 통일: 메인 · 경기 기록 · 계정 화면이 같은 토�
   assert.ok(['index.html', 'matches.html', 'account.html'].every(f => v(f)));
   assert.equal(new Set(['index.html', 'matches.html', 'account.html'].map(v)).size, 1);   // style.css 버전 하나로
   assert.equal((matches.match(/matches\.css\?v=(\d+)/) || [])[1], (account.match(/matches\.css\?v=(\d+)/) || [])[1]);
-  assert.match(index, /frames\.js\?v=17/); assert.match(index, /app\.js\?v=69/);
-  assert.match(matches, /frames\.js\?v=17/); assert.match(matches, /matches\.js\?v=11/);
+  assert.match(index, /frames\.js\?v=18/); assert.match(index, /app\.js\?v=70/);
+  assert.match(matches, /frames\.js\?v=18/); assert.match(matches, /matches\.js\?v=12/);
   // 머리 띠·본문 폭·카드 — 경기 기록도 메인의 검정 머리 띠와 560px · 20px 여백
   assert.match(mcss, /body\.matches \.b-bar \{ padding: calc\(26px \+ env\(safe-area-inset-top\)\) 20px 20px; background: var\(--hw-black\); \}/);
   assert.match(mcss, /body\.matches \.b-main \{ max-width: 560px; padding: 16px 20px calc\(96px \+ env\(safe-area-inset-bottom\)\); \}/);
@@ -97,5 +97,5 @@ test('화면 연결: 경기 기록 하단 탭은 메인의 갈래(#me …)를 �
   // /#video · /#me 로 들어오면 (입장한 뒤) 그 갈래를 바로 연다
   assert.match(app, /const h = decodeURIComponent\(location\.hash\.replace\(\/\^#\/, ''\)\);\s*if \(SECS\[h\]\) hubSec = h;/);
   assert.match(mjs, /if \(window\.Frames && \$\('frTabs'\)\) \$\('frTabs'\)\.innerHTML = window\.Frames\.pageTabs\('matches'\);/);
-  assert.match(mhtml, /<script src="\/frames\.js\?v=17"><\/script>\s*<script src="\/matches\.js\?v=11"><\/script>/);
+  assert.match(mhtml, /<script src="\/frames\.js\?v=18"><\/script>\s*<script src="\/matches\.js\?v=12"><\/script>/);
 });

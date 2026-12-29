@@ -3,7 +3,7 @@
 // 답을 일정 안에 묶지 않고 따로 둔다 — 여러 분이 동시에 눌러도 서로 덮어쓰지 않는다.
 // 투표·보드 저장소와 따로 돈다. pool 이 없으면 메모리에 담는다(로컬 확인용).
 const { EventError } = require('./event-rules');
-const nf = () => new EventError('그 일정이 없습니다. 화면을 새로 열어주세요.', 404);
+const nf = () => new EventError('해당 일정이 없습니다. 화면을 새로 열어 주세요.', 404);
 
 module.exports = function createEventStore(pool) {
   if (!pool) {

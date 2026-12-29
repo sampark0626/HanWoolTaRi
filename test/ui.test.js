@@ -102,7 +102,7 @@ function change(dom, el, value) {
   el.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
 }
 
-test('시나리오 1: 경기 만들기 → 정보 고치기(종류·상대·날짜) → 새로고침에도 남음 → 앱 안 확인창으로 지우기 → 목록·순위표 복구', async t => {
+test('시나리오 1: 경기 만들기 → 정보 수정(종류·상대·날짜) → 새로고침에도 남음 → 앱 안 확인창으로 삭제 → 목록·순위표 복구', async t => {
   const { call, open } = await boot(t);
   const admin = { key: 'K', admin: true, label: '총무' };
   const dom = open('', admin);
@@ -114,13 +114,13 @@ test('시나리오 1: 경기 만들기 → 정보 고치기(종류·상대·날�
   q(dom, '#nDate').value = '2026-12-20';
   q(dom, '#nLabel').value = '1';
   q(dom, '#nGo').click();
-  await waitFor(() => q(dom, '#editMeta'), '경기 상세의 정보 고치기 버튼');
+  await waitFor(() => q(dom, '#editMeta'), '경기 상세의 정보 수정 버튼');
   assert.equal(dom.window.location.hash, '#m/1');
   assert.match(text(dom, '.m-hero .t'), /12월 20일.*1경기 · 청백전 · 25분/);
 
   // 정보 고치기: 날짜·종류·상대·메모
   q(dom, '#editMeta').click();
-  await waitFor(() => q(dom, '#eDate'), '정보 고치기 칸');
+  await waitFor(() => q(dom, '#eDate'), '정보 수정 칸');
   change(dom, q(dom, '#eDate'), '2026-12-21');
   change(dom, q(dom, '#eKind'), 'opponent');
   assert.equal(q(dom, '#eOppRow').hidden, false);
@@ -129,7 +129,7 @@ test('시나리오 1: 경기 만들기 → 정보 고치기(종류·상대·날�
   q(dom, '#eNote').value = '비 옴';
   q(dom, '#eSave').click();
   await waitFor(() => !q(dom, '#confirmSheet').hidden, '종류 변경 확인창');
-  assert.match(text(dom, '#cfTitle'), /상대팀 경기로 바꿀까요/);
+  assert.match(text(dom, '#cfTitle'), /상대팀 경기로 변경하시겠습니까/);
   assert.equal(dom.window.document.activeElement.id, 'cfNo');        // 기본 초점은 취소 — 실수로 안 바뀐다
   q(dom, '#cfNo').click();
   assert.equal(q(dom, '#confirmSheet').hidden, true);
@@ -138,7 +138,7 @@ test('시나리오 1: 경기 만들기 → 정보 고치기(종류·상대·날�
   q(dom, '#eSave').click();
   await waitFor(() => !q(dom, '#confirmSheet').hidden, '확인창 다시');
   q(dom, '#cfYes').click();
-  await waitFor(() => /12월 21일.*1경기 · 상대팀 경기/.test(text(dom, '.m-hero .t')), '고친 경기 제목');
+  await waitFor(() => /12월 21일.*1경기 · 상대팀 경기/.test(text(dom, '.m-hero .t')), '수정한 경기 제목');
   assert.equal(text(dom, '.m-hero .tm.r'), '성수FC');
   assert.match(q(dom, '#view').textContent, /비 옴/);
   assert.equal((await call('GET', '/api/matches/1')).body.date, '2026-12-21');
@@ -154,11 +154,11 @@ test('시나리오 1: 경기 만들기 → 정보 고치기(종류·상대·날�
 
   // 지우기: 취소하면 남고, 확인하면 지워지고 목록·순위표에서 빠진다
   const dom3 = open('#m/1', admin);
-  await waitFor(() => q(dom3, '#delMatch'), '지우기 버튼');
+  await waitFor(() => q(dom3, '#delMatch'), '삭제 버튼');
   q(dom3, '#delMatch').click();
-  await waitFor(() => !q(dom3, '#confirmSheet').hidden, '지우기 확인창');
+  await waitFor(() => !q(dom3, '#confirmSheet').hidden, '삭제 확인창');
   assert.match(text(dom3, '#cfTitle'), /12\/21 1경기 · vs 성수FC/);
-  assert.match(text(dom3, '#cfMsg'), /라인업 선수 2명도 함께 지워지고/);    // 상대팀으로 바꾸며 2팀 라인업은 빠졌다
+  assert.match(text(dom3, '#cfMsg'), /라인업 선수 2명도 함께 삭제되고/);    // 상대팀으로 바꾸며 2팀 라인업은 빠졌다
   assert.match(text(dom3, '#cfMsg'), /되돌릴 수 없습니다/);
   assert.equal(dom3.window.document.activeElement.id, 'cfNo');            // 기본 초점은 취소
   q(dom3, '#cfNo').click();
@@ -166,7 +166,7 @@ test('시나리오 1: 경기 만들기 → 정보 고치기(종류·상대·날�
   assert.equal((await call('GET', '/api/matches/1')).status, 200);   // 취소했으니 그대로
 
   q(dom3, '#delMatch').click();
-  await waitFor(() => !q(dom3, '#confirmSheet').hidden, '지우기 확인창 다시');
+  await waitFor(() => !q(dom3, '#confirmSheet').hidden, '삭제 확인창 다시');
   q(dom3, '#cfYes').click();
   await waitFor(() => q(dom3, '.m-empty'), '빈 목록');
   assert.equal(dom3.window.location.hash, '#list');
@@ -175,7 +175,7 @@ test('시나리오 1: 경기 만들기 → 정보 고치기(종류·상대·날�
   assert.deepEqual([stats.rows.length, stats.matches], [0, 0]);
 });
 
-test('시나리오 2: 간단 기록 저장(골/도움 + 선수 추가) → 다시 열어 수정 → 순위표 재계산 → 지우면 자세한 경기 기록이 다시 반영', async t => {
+test('시나리오 2: 간단 기록 저장(골/도움 + 선수 추가) → 다시 열어 수정 → 순위표 재계산 → 삭제하면 자세한 경기 기록이 다시 반영', async t => {
   const { call, open, eventStore } = await boot(t);
   const who = { name: '가' };
   const ev = await eventStore.create({ date: '2026-12-13', time: '07:00', place: '운동장', kind: 'practice', title: '', note: '', status: 'open' });
@@ -199,7 +199,7 @@ test('시나리오 2: 간단 기록 저장(골/도움 + 선수 추가) → 다�
   plus.click(); plus.click();
   assert.equal(text(dom, '.qk-row[data-m="나"] [data-qv="goals"]'), '3');
   assert.match(text(dom, '#qkState'), /저장하지 않은 변경이 있습니다/);
-  assert.equal(text(dom, '#qSave'), '고친 내용 저장');
+  assert.equal(text(dom, '#qSave'), '수정한 내용 저장');
 
   // ＋ 선수 추가 (이름 검색 → 고르기)
   q(dom, '#qAdd').click();
@@ -222,7 +222,7 @@ test('시나리오 2: 간단 기록 저장(골/도움 + 선수 추가) → 다�
   saveBtn.click();
   await waitFor(() => text(dom, '#toast').startsWith('저장했습니다'), '저장 토스트');
   assert.equal(spy.filter(x => x.method === 'POST' && /\/api\/match-goals$/.test(x.url)).length, savesBefore + 1);
-  await waitFor(() => q(dom, '#qClear'), '저장 뒤 지우기 버튼');
+  await waitFor(() => q(dom, '#qClear'), '저장 뒤 삭제 버튼');
   assert.match(text(dom, '#qkState'), /^마지막 저장/);
 
   let st = Object.fromEntries((await call('GET', '/api/match-stats?year=2026')).body.rows.map(x => [x.member, x]));
@@ -239,7 +239,7 @@ test('시나리오 2: 간단 기록 저장(골/도움 + 선수 추가) → 다�
   assert.match(text(dom2, '#qkState'), /^마지막 저장/);
   q(dom2, '.qk-row[data-m="나"] [data-qf="goals"][data-qd="-1"]').click();
   assert.equal(text(dom2, '.qk-row[data-m="나"] [data-qv="goals"]'), '2');
-  assert.equal(text(dom2, '#qSave'), '고친 내용 저장');
+  assert.equal(text(dom2, '#qSave'), '수정한 내용 저장');
   q(dom2, '#qSave').click();
   await waitFor(() => text(dom2, '#toast').startsWith('저장했습니다'), '수정 저장 토스트');
   st = Object.fromEntries((await call('GET', '/api/match-stats?year=2026')).body.rows.map(x => [x.member, x]));
@@ -247,21 +247,21 @@ test('시나리오 2: 간단 기록 저장(골/도움 + 선수 추가) → 다�
 
   // 지우기: 취소하면 남고, 확인하면 지워져 자세한 경기 기록이 다시 순위표에 반영된다
   q(dom2, '#qClear').click();
-  await waitFor(() => !q(dom2, '#confirmSheet').hidden, '지우기 확인창');
-  assert.match(text(dom2, '#cfTitle'), /12월 13일.*간단 기록을 지울까요/);
+  await waitFor(() => !q(dom2, '#confirmSheet').hidden, '삭제 확인창');
+  assert.match(text(dom2, '#cfTitle'), /12월 13일.*간단 기록을 삭제하시겠습니까/);
   assert.match(text(dom2, '#cfMsg'), /자세한 경기 기록이 있어 그 기록이 다시 순위표에 반영/);
   q(dom2, '#cfNo').click();
   await pause();
   assert.ok((await call('GET', '/api/match-goals?date=2026-12-13')).body.saved);
 
   q(dom2, '#qClear').click();
-  await waitFor(() => !q(dom2, '#confirmSheet').hidden, '지우기 확인창 다시');
+  await waitFor(() => !q(dom2, '#confirmSheet').hidden, '삭제 확인창 다시');
   q(dom2, '#cfYes').click();
-  await waitFor(() => text(dom2, '#toast').startsWith('간단 기록을 지웠습니다'), '지움 토스트');
+  await waitFor(() => text(dom2, '#toast').startsWith('간단 기록을 삭제했습니다'), '삭제 토스트');
   const after = (await call('GET', '/api/match-goals?date=2026-12-13')).body;
   assert.equal(after.saved, null);
   assert.deepEqual(after.players.map(p => [p.member, p.goals, p.assists]), [['다', 0, 1], ['나', 1, 0]]);
-  await waitFor(() => !q(dom2, '#qClear'), '지운 뒤 목록 갱신');
+  await waitFor(() => !q(dom2, '#qClear'), '삭제한 뒤 목록 갱신');
   st = Object.fromEntries((await call('GET', '/api/match-stats?year=2026')).body.rows.map(x => [x.member, x]));
   assert.deepEqual(Object.keys(st).sort(), ['가', '나', '다']);
   assert.deepEqual([st.나.goals, st.나.minutes, st.다.assists, st.다.minutes], [1, 25, 1, 25]);
@@ -282,9 +282,9 @@ test('시나리오 3: 모바일(360px) 규칙·빈 저장·두 번 누르기·�
   assert.match(css, /@media \(max-width: 360px\)/);
   assert.ok(!/[^.\w]confirm\(\s*['"`]/.test(js), '브라우저 confirm() 을 쓰지 않는다');
   assert.ok(!/\balert\(/.test(js), '브라우저 alert() 을 쓰지 않는다');
-  assert.match(html, /matches\.js\?v=11/);
+  assert.match(html, /matches\.js\?v=12/);
   assert.match(html, /matches\.css\?v=7/);
-  assert.match(html, /frames\.js\?v=17/);
+  assert.match(html, /frames\.js\?v=18/);
   // 경기 정보 고치기 2열 그리드가 390/360px 에서 넘치지 않게 — 트랙 minmax(0,1fr)·항목 min-width:0·입력 칸 width:100%
   assert.match(css, /\.m-grid \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\)/);
   assert.match(css, /\.m-grid > \* \{[^}]*min-width: 0/);
@@ -361,7 +361,7 @@ test('시나리오 3: 모바일(360px) 규칙·빈 저장·두 번 누르기·�
   assert.equal((await call('GET', '/api/match-goals?date=2026-11-29')).body.players[0].goals, 2);   // 안 저장된 3은 버려진다
 });
 
-test('시나리오 4: 일반 회원은 읽기 전용(편집·삭제 버튼 없음), 기록원은 목록에서 간단 기록을 열고 지운다', async t => {
+test('시나리오 4: 일반 회원은 읽기 전용(편집·삭제 버튼 없음), 기록원은 목록에서 간단 기록을 열고 삭제한다', async t => {
   const { call, open, eventStore } = await boot(t);
   const who = { name: '가' };
   const ev = await eventStore.create({ date: '2026-12-13', time: '07:00', place: '운동장', kind: 'practice', title: '', note: '', status: 'open' });
@@ -412,7 +412,7 @@ test('시나리오 4: 일반 회원은 읽기 전용(편집·삭제 버튼 없�
   assert.ok(q(rdom, '#editLineup'));
   assert.ok(q(rdom, '[data-ev]'));
   assert.equal(q(rdom, '#delMatch'), null);
-  assert.match(text(rdom, '.m-delnote'), /총무·회장·운영단만 지울 수 있습니다/);
+  assert.match(text(rdom, '.m-delnote'), /총무·회장·운영단만 삭제할 수 있습니다/);
 
   // 기록원 목록: 골 기록이 있는 경기 카드에는 지우기 버튼이 없다
   rdom.window.location.hash = '#list';
@@ -420,20 +420,20 @@ test('시나리오 4: 일반 회원은 읽기 전용(편집·삭제 버튼 없�
   assert.ok(q(rdom, '.m-mcard a.m-qmain[href="#m/1"]'));
   assert.equal(q(rdom, '.m-mcard [data-mdel]'), null);
   q(rdom, '[data-qdel]').click();
-  await waitFor(() => !q(rdom, '#confirmSheet').hidden, '목록 지우기 확인창');
-  assert.match(text(rdom, '#cfTitle'), /12월 13일.*간단 기록을 지울까요/);
+  await waitFor(() => !q(rdom, '#confirmSheet').hidden, '목록 삭제 확인창');
+  assert.match(text(rdom, '#cfTitle'), /12월 13일.*간단 기록을 삭제하시겠습니까/);
   q(rdom, '#cfNo').click();
   await pause();
   assert.ok(q(rdom, '.m-qcard'));
   q(rdom, '[data-qdel]').click();
-  await waitFor(() => !q(rdom, '#confirmSheet').hidden, '목록 지우기 확인창 다시');
+  await waitFor(() => !q(rdom, '#confirmSheet').hidden, '목록 삭제 확인창 다시');
   q(rdom, '#cfYes').click();
   await waitFor(() => !q(rdom, '.m-qcard'), '목록에서 간단 기록 카드 사라짐');
   assert.equal((await call('GET', '/api/match-goals?date=2026-12-13')).body.saved, null);
   assert.ok(q(rdom, '.m-mcard a.m-qmain[href="#m/1"]'));                       // 경기 기록은 그대로
 });
 
-test('시나리오 5: 로그인 모드 — 운영단·회장은 골 기록이 있는 경기도 화면에서 지운다(개수 안내·취소 기본 초점), 일반 기록원은 빈 경기만, 일반 회원은 읽기 전용', async t => {
+test('시나리오 5: 로그인 모드 — 운영단·회장은 골 기록이 있는 경기도 화면에서 삭제한다(개수 안내·취소 기본 초점), 일반 기록원은 빈 경기만, 일반 회원은 읽기 전용', async t => {
   const { call, open } = await boot(t, {
     loginOn: true,
     rolesDoc: { president: ['마'], ops: ['라'], coach: [], officer: [] },
@@ -447,11 +447,11 @@ test('시나리오 5: 로그인 모드 — 운영단·회장은 골 기록이 �
 
   // 운영단(라): 상세 화면 히어로 아래 「경기 정보 고치기」 옆에 「이 경기 지우기」가 늘 보인다
   const ops = open(`#m/${m1.id}`, null, null, '라');
-  await waitFor(() => q(ops, '#delMatch'), '운영단 지우기 버튼');
+  await waitFor(() => q(ops, '#delMatch'), '운영단 삭제 버튼');
   assert.ok(q(ops, '#editMeta'));
   assert.equal(q(ops, '.m-delnote'), null);
   q(ops, '#delMatch').click();
-  await waitFor(() => !q(ops, '#confirmSheet').hidden, '지우기 확인 시트');
+  await waitFor(() => !q(ops, '#confirmSheet').hidden, '삭제 확인 시트');
   assert.equal(text(ops, '#cfTitle'), m1.title);
   assert.match(text(ops, '#cfMsg'), /골 기록 2개/);
   assert.match(text(ops, '#cfMsg'), /하이라이트 영상 연결/);
@@ -464,15 +464,15 @@ test('시나리오 5: 로그인 모드 — 운영단·회장은 골 기록이 �
   q(ops, '#delMatch').click();
   await waitFor(() => !q(ops, '#confirmSheet').hidden, '확인 시트 다시');
   q(ops, '#cfYes').click();
-  await waitFor(() => ops.window.location.hash === '#list', '지운 뒤 목록으로');
+  await waitFor(() => ops.window.location.hash === '#list', '삭제한 뒤 목록으로');
   assert.equal((await call('GET', `/api/matches/${m1.id}`)).status, 404);
 
   // 목록 카드에서도 바로 지운다 — 확인 시트를 거쳐야 지워진다
   const ops2 = open('#list', null, null, '라');
-  await waitFor(() => q(ops2, `.m-mcard [data-mdel="${m2.id}"]`), '목록 지우기 버튼');
+  await waitFor(() => q(ops2, `.m-mcard [data-mdel="${m2.id}"]`), '목록 삭제 버튼');
   q(ops2, `.m-mcard [data-mdel="${m2.id}"]`).click();
   await waitFor(() => !q(ops2, '#confirmSheet').hidden, '목록 확인 시트');
-  assert.match(text(ops2, '#cfMsg'), /목록과 순위표에서 빠집니다/);
+  assert.match(text(ops2, '#cfMsg'), /목록과 순위표에서 제외됩니다/);
   q(ops2, '#cfNo').click();
   await pause();
   assert.equal((await call('GET', `/api/matches/${m2.id}`)).status, 200);
@@ -486,12 +486,12 @@ test('시나리오 5: 로그인 모드 — 운영단·회장은 골 기록이 �
   const m3 = (await call('POST', '/api/matches?key=K', { date: '2026-12-06', label: 1 })).body.match;
   await call('POST', `/api/matches/${m3.id}/events?key=K`, { event: { team: 0, scorer: '나' } });
   const pre = open(`#m/${m3.id}`, null, null, '마');
-  await waitFor(() => q(pre, '#delMatch'), '회장 지우기 버튼');
+  await waitFor(() => q(pre, '#delMatch'), '회장 삭제 버튼');
   q(pre, '#delMatch').click();
   await waitFor(() => !q(pre, '#confirmSheet').hidden, '회장 확인 시트');
   assert.match(text(pre, '#cfMsg'), /골 기록 1개/);
   q(pre, '#cfYes').click();
-  await waitFor(() => pre.window.location.hash === '#list', '회장 지운 뒤 목록');
+  await waitFor(() => pre.window.location.hash === '#list', '회장 삭제한 뒤 목록');
   assert.equal((await call('GET', `/api/matches/${m3.id}`)).status, 404);
 
   // 일반 기록원(보드 감독 '가'): 골이 있는 경기는 안내만, 빈 경기는 목록에서 지운다
@@ -501,7 +501,7 @@ test('시나리오 5: 로그인 모드 — 운영단·회장은 골 기록이 �
   const rec = open(`#m/${m5.id}`, null, null, '가');
   await waitFor(() => q(rec, '#editMeta'), '기록원 상세');
   assert.equal(q(rec, '#delMatch'), null);
-  assert.match(text(rec, '.m-delnote'), /총무·회장·운영단만 지울 수 있습니다/);
+  assert.match(text(rec, '.m-delnote'), /총무·회장·운영단만 삭제할 수 있습니다/);
   rec.window.location.hash = '#list';
   await waitFor(() => q(rec, '.m-mcard'), '기록원 목록');
   const dels = [...rec.window.document.querySelectorAll('.m-mcard [data-mdel]')].map(b => Number(b.dataset.mdel));

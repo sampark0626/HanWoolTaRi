@@ -40,7 +40,7 @@
   // ---------- 확인 창 ----------
   // 브라우저 confirm() 대신 앱 안의 시트로 묻는다. 기본 초점은 「취소」에 두어 실수로 지워지지 않게 한다.
   let confirmResolve = null;
-  function askConfirm({ title, message, yes = '지우기', no = '취소' }) {
+  function askConfirm({ title, message, yes = '삭제', no = '취소' }) {
     return new Promise(resolve => {
       if (confirmResolve) confirmResolve(false);
       $('cfTitle').textContent = title;
@@ -91,7 +91,7 @@
     if (r.status === 401 && j.login && method === 'GET') location.replace('/account.html?next=' + encodeURIComponent('/matches.html'));   // 로그인하지 않으면 볼 수 없다
     if (!r.ok) {
       if (r.status === 403 && S.auth && method !== 'GET') { /* 확인이 풀렸을 수 있다 */ }
-      throw new Error(j.error || '잠시 뒤에 다시 해주세요.');
+      throw new Error(j.error || '잠시 후 다시 시도해 주세요.');
     }
     return j;
   }
@@ -126,14 +126,14 @@
     b.addEventListener('click', async () => {
       const cur = decodeURIComponent(location.hash.replace(/^#/, '')).split('/')[0] || 'list';
       if (cur === b.dataset.tab) return;
-      if (!(await leaveQuick('지금 고친 골·도움 내용이 사라집니다. 저장하지 않고 나갈까요?'))) return;
+      if (!(await leaveQuick('지금 수정한 골·도움 내용이 사라집니다. 저장하지 않고 나가시겠습니까?'))) return;
       location.hash = b.dataset.tab;
     }));
   // 간단 기록에서 저장하지 않았는데 다른 화면·날짜로 옮기려 할 때 한 번 묻는다.
   async function leaveQuick(message) {
     const here = decodeURIComponent(location.hash.replace(/^#/, '')).split('/')[0];
     if (here !== 'quick' || !S.qDirty) return true;
-    const ok = await askConfirm({ title: '저장하지 않은 변경이 있습니다', message, yes: '저장 안 함', no: '계속 고치기' });
+    const ok = await askConfirm({ title: '저장하지 않은 변경이 있습니다', message, yes: '저장 안 함', no: '계속 수정' });
     if (ok) S.qDirty = false;
     return ok;
   }
@@ -165,12 +165,12 @@
   function delMsg(o) {
     const bits = [];
     if (o.goals) bits.push(`골 기록 ${o.goals}개`);
-    if (o.manual) bits.push(`직접 넣은 점수 ${o.score[0]}:${o.score[1]}`);
+    if (o.manual) bits.push(`직접 입력한 점수 ${o.score[0]}:${o.score[1]}`);
     if (o.video) bits.push('하이라이트 영상 연결');
     if (o.players) bits.push(`라인업 선수 ${o.players}명`);
     return bits.length
-      ? `이 경기를 지우면 ${bits.join(', ')}도 함께 지워지고 순위표에서도 빠집니다. 되돌릴 수 없습니다.`
-      : '이 경기를 지우면 목록과 순위표에서 빠집니다. 되돌릴 수 없습니다.';
+      ? `이 경기를 삭제하면 ${bits.join(', ')}도 함께 삭제되고 순위표에서도 제외됩니다. 되돌릴 수 없습니다.`
+      : '이 경기를 삭제하면 목록과 순위표에서 제외됩니다. 되돌릴 수 없습니다.';
   }
   // 골 기록·직접 점수·하이라이트가 있는 경기도 지울 수 있는 분 — 총무(열쇠)와 회장·운영단(직책)
   const canDeleteAll = () => !!(S.auth && (S.auth.admin || S.auth.canDeleteAll));
@@ -184,7 +184,7 @@
           <div class="sub"><span>선수 ${m.players}명</span><span>골 기록 ${m.goals}개</span>
             ${m.video ? '<span class="vid">하이라이트</span>' : ''}</div>
         </a>
-        ${canDel ? `<button type="button" class="m-btn sm warn m-qdel" data-mdel="${m.id}" aria-label="${esc(md(m.date))} ${m.label}경기 지우기">지우기</button>` : ''}
+        ${canDel ? `<button type="button" class="m-btn sm warn m-qdel" data-mdel="${m.id}" aria-label="${esc(md(m.date))} ${m.label}경기 삭제">삭제</button>` : ''}
       </div>`;
   }
   // 간단 기록도 목록에 같은 날짜 줄로 보여 준다 — 누르면 그 날짜를 열어 고치고, 옆의 「지우기」로 바로 지운다.
@@ -195,7 +195,7 @@
           <div class="m-qsum"><b>골 ${q.goals}</b><span>도움 ${q.assists}</span></div>
           <div class="sub"><span>선수 ${q.players}명</span>${q.byLabel ? `<span>기록 ${esc(q.byLabel)}</span>` : ''}</div>
         </a>
-        ${S.auth ? `<button type="button" class="m-btn sm warn m-qdel" data-qdel="${esc(q.date)}" aria-label="${esc(md(q.date))} 간단 기록 지우기">지우기</button>` : ''}
+        ${S.auth ? `<button type="button" class="m-btn sm warn m-qdel" data-qdel="${esc(q.date)}" aria-label="${esc(md(q.date))} 간단 기록 삭제">삭제</button>` : ''}
       </div>`;
   }
   async function showList() {
@@ -209,7 +209,7 @@
     v.innerHTML = filters()
       + (S.auth && !S.filt.year && !S.filt.kind ? startHtml(r.matches) : '')
       + (rows.length ? rows.map((x, i) => `${i && rows[i - 1].date === x.date ? '' : `<h3 class="b-h m-day">${x.date.slice(0, 4) === todayKst().slice(0, 4) ? '' : x.date.slice(0, 4) + '년 '}${md(x.date)}</h3>`}${x.html}`).join('')
-        : `<p class="m-empty">아직 적힌 경기가 없습니다.</p>`);
+        : `<p class="m-empty">아직 기록된 경기가 없습니다.</p>`);
     bindFilters();
     v.querySelectorAll('[data-mdel]').forEach(b => b.onclick = async () => {
       const id = Number(b.dataset.mdel);
@@ -218,13 +218,13 @@
       const ok = await askConfirm({
         title: hit.title,
         message: delMsg({ goals: hit.goals, manual: hit.manualScore, score: hit.score, video: hit.video, players: hit.players }),
-        yes: '이 경기 지우기',
+        yes: '이 경기 삭제',
       });
       if (!ok) return;
-      setBusy(b, true, '지우는 중…');
+      setBusy(b, true, '삭제하는 중…');
       try {
         await api('POST', `/api/matches/${id}/delete`);
-        toast('경기를 지웠습니다.');
+        toast('경기를 삭제했습니다.');
         await showList();
       } catch (e) { toast(e.message); setBusy(b, false); }
     });
@@ -232,15 +232,15 @@
       const date = b.dataset.qdel;
       const hit = (r.quick || []).find(q => q.date === date);
       const ok = await askConfirm({
-        title: `${md(date)} 간단 기록을 지울까요?`,
+        title: `${md(date)} 간단 기록을 삭제하시겠습니까?`,
         message: '이 날 저장한 골·도움 기록이 삭제됩니다.' + (hit && hit.detailed ? ' 같은 날 자세한 경기 기록이 있어 그 기록이 다시 순위표에 반영됩니다.' : ''),
-        yes: '지우기',
+        yes: '삭제',
       });
       if (!ok) return;
-      setBusy(b, true, '지우는 중…');
+      setBusy(b, true, '삭제하는 중…');
       try {
         await api('POST', '/api/match-goals/clear', { date });
-        toast('간단 기록을 지웠습니다.');
+        toast('간단 기록을 삭제했습니다.');
         await showList();
       } catch (e) { toast(e.message); setBusy(b, false); }
     });
@@ -297,7 +297,7 @@
           opponent: $('nOpp').value, duration: Number($('nDur').value),
           fromBoard: kind === 'scrimmage' && $('nBoard').checked,
         });
-        if (r.bench && r.bench.length) toast(`벤치 ${r.bench.length}명은 라인업에 넣지 않았습니다. 뛰었다면 추가해 주세요.`);
+        if (r.bench && r.bench.length) toast(`벤치 ${r.bench.length}명은 라인업에 추가하지 않았습니다. 출전했다면 추가해 주세요.`);
         location.hash = 'm/' + r.match.id;
       } catch (e) { $('nErr').textContent = e.message; $('nErr').hidden = false; setBusy(btn, false); }
     };
@@ -337,7 +337,7 @@
         <span class="dot" style="background:${TEAM_COLOR[e.team]}"></span>
         <span class="who">${e.scorerLabel ? esc(e.scorerLabel) : esc(m.teams[e.team])}${e.og ? ' (자책골)' : ''}
           <small>${esc(m.teams[e.team])} 득점${e.assistLabel ? ' · 도움 ' + esc(e.assistLabel) : ''}</small></span>
-        ${S.auth ? `<button type="button" class="act" data-ev="${e.id}">고치기</button>` : ''}
+        ${S.auth ? `<button type="button" class="act" data-ev="${e.id}">수정</button>` : ''}
       </div>`).join('') : '<p class="m-help">골 기록이 아직 없습니다.</p>';
 
     const canDel = !!S.auth && (canDeleteAll() || emptyMatch(m));
@@ -345,21 +345,21 @@
       ${S.day.length > 1 ? `<nav class="m-games" aria-label="같은 날 경기">${S.day.map(d => `<a href="#m/${d.id}"${d.id === m.id ? ' class="on" aria-current="page"' : ''}>${d.label}경기</a>`).join('')}</nav>` : ''}
       <div class="m-hero"><div class="t">${md(m.date)} · ${m.label}경기 · ${m.kind === 'opponent' ? '상대팀 경기' : '청백전'} · ${m.duration}분</div>
         ${scoreRow(m.teams, m.score)}
-        ${S.auth ? `<div class="m-goal">${[0, 1].map(t => `<button type="button" data-goal="${t}" aria-label="${esc(m.teams[t])} 골 적기">골 적기</button>`).join('')}</div>` : ''}
-        ${m.manualScore ? `<div class="man">점수는 직접 넣은 값입니다 (골 기록 ${m.eventScore[0]}:${m.eventScore[1]})</div>` : ''}
+        ${S.auth ? `<div class="m-goal">${[0, 1].map(t => `<button type="button" data-goal="${t}" aria-label="${esc(m.teams[t])} 골 기록">골 기록</button>`).join('')}</div>` : ''}
+        ${m.manualScore ? `<div class="man">점수는 직접 입력한 값입니다 (골 기록 ${m.eventScore[0]}:${m.eventScore[1]})</div>` : ''}
         ${m.video ? `<a class="m-video" href="${esc(m.video)}" target="_blank" rel="noopener">하이라이트 보기</a>`
-          : '<div class="m-novideo">하이라이트 영상이 올라오면 여기에 붙습니다.</div>'}
+          : '<div class="m-novideo">하이라이트 영상이 등록되면 여기에 표시됩니다.</div>'}
       </div>
-      ${S.auth ? `<div class="m-row m-actions"><button type="button" class="m-btn" id="editMeta" style="flex:1">경기 정보 고치기</button>${canDel ? '<button type="button" class="m-btn warn" id="delMatch">이 경기 지우기</button>' : ''}</div>
-        ${!canDel ? '<p class="m-help m-delnote">골 기록·직접 넣은 점수·하이라이트가 있는 경기는 총무·회장·운영단만 지울 수 있습니다.</p>' : ''}
+      ${S.auth ? `<div class="m-row m-actions"><button type="button" class="m-btn" id="editMeta" style="flex:1">경기 정보 수정</button>${canDel ? '<button type="button" class="m-btn warn" id="delMatch">이 경기 삭제</button>' : ''}</div>
+        ${!canDel ? '<p class="m-help m-delnote">골 기록·직접 입력한 점수·하이라이트가 있는 경기는 총무·회장·운영단만 삭제할 수 있습니다.</p>' : ''}
         <div id="metaBox"></div>` : ''}
       ${m.note ? `<div class="b-card"><p>${esc(m.note)}</p></div>` : ''}
       <h3 class="b-h">골 기록</h3><div class="b-card">${evHtml}</div>
       ${S.auth && S.ev ? evForm() : ''}
       ${S.auth && lastOf(S.day) && lastOf(S.day).id === m.id ? `<div class="m-row"><button type="button" class="primary" id="nextBtn">${m.label + 1}경기 시작</button></div><p class="m-help">이 경기의 선발 명단을 그대로 가져갑니다.</p>` : ''}
-      <h3 class="b-h">라인업 <small>교체를 안 적으면 끝까지 뛴 것</small></h3>
+      <h3 class="b-h">라인업 <small>교체 기록이 없으면 전 시간 출전으로 처리</small></h3>
       ${lineupHtml}
-      ${S.auth ? '<div class="m-row"><button type="button" class="m-btn" id="editLineup" style="flex:1">라인업 고치기</button></div><div id="lineupBox"></div>' : ''}`;
+      ${S.auth ? '<div class="m-row"><button type="button" class="m-btn" id="editLineup" style="flex:1">라인업 수정</button></div><div id="lineupBox"></div>' : ''}`;
 
     if (!S.auth) return;
     if (S.ev) bindEvForm();
@@ -378,14 +378,14 @@
         title: m.title,
         message: delMsg({ goals: m.events.length, manual: m.manual, score: m.score, video: m.video,
           players: new Set(m.lineup.map(r => r.member)).size }),
-        yes: '이 경기 지우기',
+        yes: '이 경기 삭제',
       });
       if (!ok) return;
-      const btn = $('delMatch'); setBusy(btn, true, '지우는 중…');
+      const btn = $('delMatch'); setBusy(btn, true, '삭제하는 중…');
       try {
         await api('POST', `/api/matches/${m.id}/delete`);
         S.cur = null; S.day = []; S.ev = null;
-        toast('경기를 지웠습니다.');
+        toast('경기를 삭제했습니다.');
         location.hash = 'list';
       } catch (e) { toast(e.message); setBusy(btn, false); }
     };
@@ -423,12 +423,12 @@
     const draw = step => {
       const side = g.og ? 1 - g.team : g.team, ast = step === 'assist';
       $('goalBox').innerHTML = `<h2 id="goalTitle">${esc(m.teams[g.team])} ${ast ? '도움' : g.og ? '득점 (자책골)' : '득점'}</h2>
-        <p class="m-help">${ast ? `${esc(label(g.scorer))} 골입니다. 도움 준 선수를 눌러주세요.` : !hasMembers(side) ? '상대 선수 이름은 적지 않습니다.' : g.og ? `자책골을 넣은 ${esc(m.teams[side])} 선수를 눌러주세요.` : '골 넣은 선수를 눌러주세요.'}</p>
+        <p class="m-help">${ast ? `${esc(label(g.scorer))} 골입니다. 도움을 기록한 선수를 눌러 주세요.` : !hasMembers(side) ? '상대 선수 이름은 입력하지 않습니다.' : g.og ? `자책골을 기록한 ${esc(m.teams[side])} 선수를 눌러 주세요.` : '득점한 선수를 눌러 주세요.'}</p>
         <p id="goalErr" class="err" role="alert" hidden></p>
         ${ast ? `<button type="button" class="ghost" id="gNone">도움 없음</button>${grid(g.team, g.scorer)}`
-          : `${hasMembers(side) ? grid(side) : ''}<div class="m-row"><button type="button" class="ghost" id="gUnknown">${hasMembers(side) ? '누군지 모름' : '골 저장'}</button>
+          : `${hasMembers(side) ? grid(side) : ''}<div class="m-row"><button type="button" class="ghost" id="gUnknown">${hasMembers(side) ? '득점자 확인 불가' : '골 저장'}</button>
               <button type="button" class="ghost" id="gOg">${g.og ? '자책골 아님' : '자책골'}</button></div>`}
-        <button type="button" class="plainlink" id="gBack">${ast ? '득점자 다시 고르기' : '닫기'}</button>`;
+        <button type="button" class="plainlink" id="gBack">${ast ? '득점자 다시 선택' : '닫기'}</button>`;
       $('goalBox').scrollTop = 0;
       $('goalBox').querySelectorAll('[data-n]').forEach(b => b.onclick = () => {
         if (ast) return save(b.dataset.n);
@@ -467,15 +467,15 @@
     const m = S.cur, e = S.ev || blankEv(), t = e.team, og = e.og;
     const scorerTeam = og ? 1 - t : t;
     const memberSide = k => k === 0 || m.kind === 'scrimmage';
-    return `<div class="b-card m-edit" id="evBox"><h2>${e.id ? '골 기록 고치기' : '골 추가'}</h2>
+    return `<div class="b-card m-edit" id="evBox"><h2>${e.id ? '골 기록 수정' : '골 추가'}</h2>
       <div class="m-field">점수를 얻은 팀
         <div class="m-seg" id="evTeam">${[0, 1].map(k => `<button type="button" data-t="${k}" class="${k === t ? 'on' : ''}">${esc(m.teams[k])}</button>`).join('')}</div></div>
-      ${memberSide(scorerTeam) ? `<label class="m-field">${og ? '자책골 넣은 선수' : '득점'}<select id="evScorer">${playerOptions(scorerTeam, e.scorer, '모름 / 안 적음')}</select></label>` : '<p class="m-help">상대 선수 이름은 적지 않습니다.</p>'}
+      ${memberSide(scorerTeam) ? `<label class="m-field">${og ? '자책골 선수' : '득점'}<select id="evScorer">${playerOptions(scorerTeam, e.scorer, '확인 불가 / 미입력')}</select></label>` : '<p class="m-help">상대 선수 이름은 입력하지 않습니다.</p>'}
       ${memberSide(t) && !og ? `<label class="m-field">도움<select id="evAssist">${playerOptions(t, e.assist, '없음')}</select></label>` : ''}
-      <div class="m-grid"><label>분 (모르면 비워 두세요)<input type="number" id="evMin" min="0" max="120" value="${e.minute != null ? e.minute : ''}"></label>
+      <div class="m-grid"><label>분 (확인 불가 시 빈칸)<input type="number" id="evMin" min="0" max="120" value="${e.minute != null ? e.minute : ''}"></label>
         <label class="m-check" style="align-self:end"><input type="checkbox" id="evOg"${og ? ' checked' : ''}> 자책골</label></div>
       <p id="evErr" class="err" hidden></p>
-      <div class="m-row">${e.id ? '<button type="button" class="ghost" id="evCancel">취소</button><button type="button" class="m-btn warn" id="evDel">지우기</button>' : ''}
+      <div class="m-row">${e.id ? '<button type="button" class="ghost" id="evCancel">취소</button><button type="button" class="m-btn warn" id="evDel">삭제</button>' : ''}
         <button type="button" class="primary" id="evGo">${e.id ? '저장' : '골 추가'}</button></div></div>`;
   }
   function bindEvForm() {
@@ -502,18 +502,18 @@
         const r = e.id
           ? await api('POST', `/api/matches/${id}/events/${e.id}`, { event })
           : await api('POST', `/api/matches/${id}/events`, { event });
-        toast(e.id ? '고쳤습니다.' : '골을 적었습니다.');
+        toast(e.id ? '수정했습니다.' : '골을 기록했습니다.');
         S.cur = r.match; S.ev = null; renderMatch();
       } catch (x) { err(x.message); setBusy(btn, false); }
     };
     if ($('evCancel')) $('evCancel').onclick = () => { S.ev = null; renderMatch(); };
     if ($('evDel')) $('evDel').onclick = async () => {
-      const ok = await askConfirm({ title: '이 골 기록을 지울까요?', message: '점수와 득점·도움 기록이 이 경기에서 빠집니다.', yes: '골 기록 지우기' });
+      const ok = await askConfirm({ title: '이 골 기록을 삭제하시겠습니까?', message: '점수와 득점·도움 기록이 이 경기에서 제외됩니다.', yes: '골 기록 삭제' });
       if (!ok) return;
-      const btn = $('evDel'); setBusy(btn, true, '지우는 중…');
+      const btn = $('evDel'); setBusy(btn, true, '삭제하는 중…');
       try {
         const r = await api('POST', `/api/matches/${S.cur.id}/events/${S.ev.id}`, { remove: true });
-        S.cur = r.match; S.ev = null; renderMatch(); toast('골 기록을 지웠습니다.');
+        S.cur = r.match; S.ev = null; renderMatch(); toast('골 기록을 삭제했습니다.');
       } catch (x) { err(x.message); setBusy(btn, false); }
     };
   }
@@ -529,16 +529,16 @@
     const m = S.cur, box = $('lineupBox');
     const teams = m.kind === 'opponent' ? [0] : [0, 1];
     const posOpt = sel => `<option value="">-</option>` + C.POSITIONS.concat(C.isEither(sel) ? POS[sel] : []).map(p => `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>${C.POS_CODE[p.id]} ${p.name}</option>`).join('');
-    const memOpt = sel => `<option value="">선수 고르기</option>` + S.meta.members.map(x => `<option value="${esc(x.v)}"${x.v === sel ? ' selected' : ''}>${esc(x.label)}</option>`).join('');
-    box.innerHTML = `<div class="b-card m-edit"><h2>라인업 고치기</h2>
-      <p class="m-help">처음부터 끝까지 뛴 선수는 분을 비워 두세요. 교체로 나갔으면 「나옴」, 들어왔으면 「들어감」에 분을 적습니다. 다시 들어온 선수는 한 줄 더 추가합니다.</p>
+    const memOpt = sel => `<option value="">선수 선택</option>` + S.meta.members.map(x => `<option value="${esc(x.v)}"${x.v === sel ? ' selected' : ''}>${esc(x.label)}</option>`).join('');
+    box.innerHTML = `<div class="b-card m-edit"><h2>라인업 수정</h2>
+      <p class="m-help">전 시간 출전한 선수는 분을 비워 두세요. 교체로 나갔으면 「나옴」, 들어왔으면 「들어감」에 분을 입력합니다. 다시 들어온 선수는 한 줄 더 추가합니다.</p>
       ${teams.map(t => `<h3 class="b-h" style="margin-top:14px"><span style="color:${TEAM_COLOR[t]}">●</span>${esc(m.teams[t])}</h3>
         <div class="m-lhead"><span>선수</span><span>포지션</span><span>들어감</span><span>나옴</span><span></span></div>
         ${S.edit.map((r, i) => r.team !== t ? '' : `<div class="m-lrow" data-i="${i}">
           <select data-f="member">${memOpt(r.member)}</select><select data-f="pos">${posOpt(r.pos)}</select>
           <input data-f="in" type="number" min="0" max="120" value="${r.in || ''}" placeholder="0">
           <input data-f="out" type="number" min="0" max="120" value="${r.out != null ? r.out : ''}" placeholder="끝">
-          <button type="button" class="x" data-x="${i}" aria-label="이 줄 지우기">×</button></div>`).join('')}
+          <button type="button" class="x" data-x="${i}" aria-label="이 줄 삭제">×</button></div>`).join('')}
         <button type="button" class="m-btn sm" data-add="${t}" style="margin-top:8px">＋ 선수 추가</button>`).join('')}
       <p id="luErr" class="err" hidden></p>
       <div class="m-row"><button type="button" class="ghost" id="luCancel">취소</button><button type="button" class="primary" id="luSave">저장</button></div></div>`;
@@ -569,7 +569,7 @@
   function openMeta() {
     const m = S.cur, box = $('metaBox');
     if ($('lineupBox')) { $('lineupBox').innerHTML = ''; S.edit = null; }
-    box.innerHTML = `<div class="b-card m-edit"><h2>경기 정보 고치기</h2>
+    box.innerHTML = `<div class="b-card m-edit"><h2>경기 정보 수정</h2>
       <div class="m-grid"><label>날짜<input type="date" id="eDate" value="${esc(m.date)}"></label>
         <label>경기 번호<input type="number" id="eLabel" min="1" max="20" value="${m.label}"></label></div>
       <label class="m-field">경기 종류<select id="eKind"><option value="scrimmage"${m.kind === 'scrimmage' ? ' selected' : ''}>청백전</option>
@@ -578,7 +578,7 @@
       <div class="m-grid" id="eNamesRow"><label>팀 이름 1<input id="eN0" maxlength="12" value="${esc(m.names[0])}"></label>
         <label>팀 이름 2<input id="eN1" maxlength="12" value="${esc(m.names[1])}"></label></div>
       <label class="m-field">경기 시간(분)<input type="number" id="eDur" min="1" max="120" value="${m.duration}"></label>
-      <label class="m-check"><input type="checkbox" id="eMan"${m.manual ? ' checked' : ''}> 점수를 직접 넣기 (골을 다 적지 못한 날)</label>
+      <label class="m-check"><input type="checkbox" id="eMan"${m.manual ? ' checked' : ''}> 점수 직접 입력 (골 기록이 일부 누락된 경우)</label>
       <div class="m-grid" id="eScoreRow"><label>${esc(m.teams[0])}<input type="number" id="eS0" min="0" max="50" value="${m.manual ? m.manual[0] : m.score[0]}"></label>
         <label>${esc(m.teams[1])}<input type="number" id="eS1" min="0" max="50" value="${m.manual ? m.manual[1] : m.score[1]}"></label></div>
       <label class="m-field">메모<input id="eNote" maxlength="300" value="${esc(m.note)}"></label>
@@ -594,9 +594,9 @@
       const kind = $('eKind').value;
       if (kind !== m.kind && kind === 'opponent' && m.lineup.some(r => r.team === 1)) {
         const ok = await askConfirm({
-          title: '상대팀 경기로 바꿀까요?',
-          message: '두 번째 팀 라인업과 그 팀의 골 기록이 지워집니다.',
-          yes: '바꾸기',
+          title: '상대팀 경기로 변경하시겠습니까?',
+          message: '두 번째 팀 라인업과 그 팀의 골 기록이 삭제됩니다.',
+          yes: '변경',
         });
         if (!ok) return;
       }
@@ -634,7 +634,7 @@
             <td class="nm"><a href="#p/${encodeURIComponent(x.member)}">${esc(x.label)}</a> ${badge(x.mainPos)}</td>
             ${td('apps', x.apps)}${td('minutes', x.minutes)}${td('goals', x.goals)}${td('assists', x.assists)}${td('points', x.points)}</tr>`).join('')}
           </tbody></table><p class="m-help" style="text-align:center">경기 ${r.matches}개 기준 · 이름을 누르면 개인 기록</p>`
-        : '<p class="m-empty">이 기간에 적힌 기록이 없습니다.</p>')
+        : '<p class="m-empty">이 기간에 등록된 기록이 없습니다.</p>')
       + (S.auth && S.auth.admin ? '<div id="recAdmin"></div>' : '');
     bindFilters();
     document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { S.sort = b.dataset.s; showStats(); });
@@ -648,7 +648,7 @@
     catch (e) { return; }
     const chosen = new Set(r.recorders.map(x => x.v));
     $('recAdmin').innerHTML = `<div class="b-card m-edit" style="margin-top:16px"><h2>기록원 지정 (총무)</h2>
-      <p class="m-help">고른 회원은 이름과 전화 뒷 4자리로 경기를 적을 수 있습니다. 자체전 보드의 감독·위임받은 분은 따로 지정하지 않아도 됩니다${r.coaches.length ? ` (지금: ${r.coaches.map(x => esc(x.label)).join(', ')})` : ''}.</p>
+      <p class="m-help">지정된 회원은 이름과 전화 뒷 4자리로 경기를 입력할 수 있습니다. 자체전 보드의 감독·위임받은 분은 따로 지정하지 않아도 됩니다${r.coaches.length ? ` (지금: ${r.coaches.map(x => esc(x.label)).join(', ')})` : ''}.</p>
       <label class="m-field">기록원<select id="raSel" multiple size="6">${S.meta.members.map(x => `<option value="${esc(x.v)}"${chosen.has(x.v) ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
       <div class="m-row"><button type="button" class="primary" id="raSave">저장</button></div></div>`;
     $('raSave').onclick = async () => {
@@ -686,7 +686,7 @@
   function qkRow(p) {
     const on = !!S.auth;
     const head = `<div class="qk-who"><b class="qk-num">${p.number == null ? '–' : p.number}</b><span class="qk-nm">${esc(p.label)}</span>
-        ${p.added ? '<i class="qk-tag">추가</i>' : ''}${on && p.added ? `<button type="button" class="qk-x" data-qx="${esc(p.member)}" aria-label="${esc(p.label)} 이 기록에서 빼기">×</button>` : ''}</div>`;
+        ${p.added ? '<i class="qk-tag">추가</i>' : ''}${on && p.added ? `<button type="button" class="qk-x" data-qx="${esc(p.member)}" aria-label="${esc(p.label)} 이 기록에서 제외">×</button>` : ''}</div>`;
     // 기록원이 아니면 읽기만: −/＋ 버튼 대신 숫자만 깔끔하게 보여 준다.
     if (!on) return `<div class="qk-row" data-m="${esc(p.member)}">${head}
       <div class="qk-ro"><span>골 <b>${p.goals || 0}</b></span><span>도움 <b>${p.assists || 0}</b></span></div></div>`;
@@ -705,7 +705,7 @@
     const st = $('qkState');
     if (st) { st.textContent = '저장하지 않은 변경이 있습니다.'; st.className = 'qk-state qk-dirty'; }
     const btn = $('qSave');
-    if (btn) btn.textContent = '고친 내용 저장';
+    if (btn) btn.textContent = '수정한 내용 저장';
   }
   function drawQuick() {
     const q = S.quick; if (!q) return;
@@ -717,14 +717,14 @@
     $('view').innerHTML = `
       <div class="b-card qk-top">
         <h2>간단 골·도움 기록</h2>
-        <p class="m-help">그날 참석 투표한 선수만 불러옵니다. 「−」「＋」로 골·도움을 세고 저장하면 ${esc(year)} 시즌 순위표에 바로 반영됩니다. 빠진 선수는 「＋ 선수 추가」로 명부에서 넣으세요.</p>
+        <p class="m-help">그날 참석 투표한 선수만 불러옵니다. 「−」「＋」로 골·도움을 입력하고 저장하면 ${esc(year)} 시즌 순위표에 바로 반영됩니다. 누락된 선수는 「＋ 선수 추가」로 명부에서 추가해 주세요.</p>
         <div class="qk-datebar"><label>날짜 <input type="date" id="qDate" value="${esc(q.date)}" max="${esc(q.today)}"></label></div>
         ${chips ? `<div class="m-sort qk-chips" aria-label="최근 경기 날짜">${chips}</div>` : ''}
         <p class="qk-when">${md(q.date)} · ${when}</p>
       </div>
-      ${!S.auth ? `<div class="b-card qk-gate"><p class="m-help"><b>보기 전용입니다.</b> 기록원·운영단만 저장할 수 있습니다. 아래 <b>「기록하기」</b>${S.meta && S.meta.login ? '로 로그인한 뒤' : '에 이름과 전화번호 뒷 4자리를 넣으면'} 기록 모드가 됩니다.</p><button type="button" class="ghost" id="qkLogin">기록하기</button></div>` : ''}
+      ${!S.auth ? `<div class="b-card qk-gate"><p class="m-help"><b>보기 전용입니다.</b> 기록원·운영단만 저장할 수 있습니다. 아래 <b>「기록하기」</b>${S.meta && S.meta.login ? '로 로그인한 뒤' : '에 이름과 전화번호 뒷 4자리를 입력하면'} 기록 모드가 됩니다.</p><button type="button" class="ghost" id="qkLogin">기록하기</button></div>` : ''}
       <div class="b-card qk-list" id="qkList">
-        ${q.players.length ? q.players.map(qkRow).join('') : `<p class="m-help qk-none">${S.auth ? '이 날은 참석 투표한 선수도, 저장한 기록도 없습니다. 「＋ 선수 추가」로 명부에서 선수를 넣어 주세요.' : '이 날은 참석 투표한 선수도, 저장한 기록도 없습니다.'}</p>`}
+        ${q.players.length ? q.players.map(qkRow).join('') : `<p class="m-help qk-none">${S.auth ? '이 날은 참석 투표한 선수도, 저장한 기록도 없습니다. 「＋ 선수 추가」로 명부에서 선수를 추가해 주세요.' : '이 날은 참석 투표한 선수도, 저장한 기록도 없습니다.'}</p>`}
         ${S.auth ? '<button type="button" class="m-btn qk-add" id="qAdd">＋ 선수 추가</button>' : ''}
       </div>
       ${q.detailed ? `<p class="m-help qk-note">${q.saved
@@ -732,8 +732,8 @@
         : `이 날 자세한 경기 기록(골 ${q.detailed.goals} · 도움 ${q.detailed.assists})이 있어 그대로 불러왔습니다. 저장하면 이 값이 간단 기록이 됩니다.`}</p>` : ''}
       ${S.auth ? `<div class="qk-save">
         <p class="qk-state${S.qDirty ? ' qk-dirty' : ''}" id="qkState">${S.qDirty ? '저장하지 않은 변경이 있습니다.' : q.saved ? `마지막 저장 ${esc(fmtAt(q.saved.at))}${q.saved.byLabel ? ' · ' + esc(q.saved.byLabel) : ''}` : '아직 저장하지 않았습니다.'}</p>
-        <button type="button" class="primary" id="qSave">${S.qDirty ? '고친 내용 저장' : '저장'}</button>
-        ${q.saved ? '<button type="button" class="qk-clear" id="qClear">이 날 간단 기록 지우기</button>' : ''}
+        <button type="button" class="primary" id="qSave">${S.qDirty ? '수정한 내용 저장' : '저장'}</button>
+        ${q.saved ? '<button type="button" class="qk-clear" id="qClear">이 날 간단 기록 삭제</button>' : ''}
       </div>` : (q.saved ? `<p class="m-help qk-note">마지막 저장 ${esc(fmtAt(q.saved.at))}${q.saved.byLabel ? ' · ' + esc(q.saved.byLabel) : ''}</p>` : '')}
       <div id="qkRank"></div>`;
     drawQuickRank();
@@ -755,7 +755,7 @@
         ${top.map((x, i) => `<tr><td class="rk">${i + 1}</td><td class="nm"><a href="#p/${encodeURIComponent(x.member)}">${esc(x.label)}</a> ${badge(x.mainPos)}</td>
           ${td('goals', x.goals)}${td('assists', x.assists)}${td('points', x.points)}</tr>`).join('')}</tbody></table>
         <p class="m-help" style="text-align:center">${esc(rk.year)}년 기록 ${rows.length}명 기준${rows.length > top.length ? ' · 상위 15명' : ''}</p>`
-        : `<p class="m-empty">${esc(rk.year)}년에 적힌 골·도움이 아직 없습니다.</p>`}
+        : `<p class="m-empty">${esc(rk.year)}년에 기록된 골·도움이 아직 없습니다.</p>`}
       <div class="m-row"><button type="button" class="ghost" id="qkStats">기록 순위 전체 보기</button></div>`;
     box.querySelectorAll('[data-qs]').forEach(b => b.onclick = () => { S.qSort = b.dataset.qs; drawQuickRank(); });
     $('qkStats').onclick = () => { S.filt.year = rk.year; S.filt.kind = ''; location.hash = 'stats'; };
@@ -766,12 +766,12 @@
     if ($('qDate')) $('qDate').onchange = async () => {
       const d = $('qDate').value;
       if (!d || d === q.date) return;
-      if (!(await leaveQuick('지금 고친 골·도움 내용이 사라집니다. 저장하지 않고 다른 날짜로 옮길까요?'))) { $('qDate').value = q.date; return; }
+      if (!(await leaveQuick('지금 수정한 골·도움 내용이 사라집니다. 저장하지 않고 다른 날짜로 이동하시겠습니까?'))) { $('qDate').value = q.date; return; }
       location.hash = 'quick/' + d;
     };
     document.querySelectorAll('[data-qdate]').forEach(b => b.onclick = async () => {
       const d = b.dataset.qdate; if (d === q.date) return;
-      if (!(await leaveQuick('지금 고친 골·도움 내용이 사라집니다. 저장하지 않고 다른 날짜로 옮길까요?'))) return;
+      if (!(await leaveQuick('지금 수정한 골·도움 내용이 사라집니다. 저장하지 않고 다른 날짜로 이동하시겠습니까?'))) return;
       location.hash = 'quick/' + d;
     });
     const list = $('qkList');
@@ -799,7 +799,7 @@
   async function saveQuick() {
     const q = S.quick, btn = $('qSave');
     if (!q.players.length) {
-      toast('기록할 선수가 없습니다. 「＋ 선수 추가」로 선수를 넣어 주세요.');
+      toast('기록할 선수가 없습니다. 「＋ 선수 추가」로 선수를 추가해 주세요.');
       return;
     }
     setBusy(btn, true, '저장 중…');
@@ -816,18 +816,18 @@
   async function clearQuick() {
     const q = S.quick;
     const ok = await askConfirm({
-      title: `${md(q.date)} 간단 기록을 지울까요?`,
+      title: `${md(q.date)} 간단 기록을 삭제하시겠습니까?`,
       message: '이 날 저장한 골·도움 기록이 삭제됩니다.' + (q.detailed ? ' 같은 날 자세한 경기 기록이 있어 그 기록이 다시 순위표에 반영됩니다.' : ''),
-      yes: '지우기',
+      yes: '삭제',
     });
     if (!ok) return;
-    const btn = $('qClear'); setBusy(btn, true, '지우는 중…');
+    const btn = $('qClear'); setBusy(btn, true, '삭제하는 중…');
     try {
       const r = await api('POST', '/api/match-goals/clear', { date: q.date });
       S.quick = r; S.qDirty = false;
       await loadQuickRank();
       drawQuick(); bindQuick();
-      toast('간단 기록을 지웠습니다.');
+      toast('간단 기록을 삭제했습니다.');
     } catch (e) { toast(e.message); setBusy($('qClear'), false); }
   }
 
@@ -846,7 +846,7 @@
     const draw = () => {
       const left = q.members.filter(m => !have.has(m.member) && (!filter || String(m.label).includes(filter)));
       $('pickBox').innerHTML = `<h2 id="pickTitle">선수 추가</h2>
-        <p class="m-help">명부에서 넣을 선수를 고르세요. 투표에 없었지만 당일 나온 회원도 이렇게 넣습니다.</p>
+        <p class="m-help">명부에서 추가할 선수를 선택해 주세요. 투표에 없었지만 당일 참석한 회원도 같은 방법으로 추가합니다.</p>
         <input id="pickSearch" type="search" placeholder="이름 검색" autocomplete="off" value="${esc(filter)}">
         ${left.length ? `<div class="m-names qk-pick">${left.map(m => `<button type="button" data-pm="${esc(m.member)}">${m.number == null ? '' : `<small>${m.number}번</small>`}${esc(m.label)}</button>`).join('')}</div>`
           : `<p class="m-help qk-none">${have.size >= q.members.length ? '명부의 모든 선수가 이미 목록에 있습니다.' : '찾는 선수가 없습니다.'}</p>`}
@@ -863,7 +863,7 @@
         q.players.sort(qkOrder);
         S.qDirty = true;
         closePick(); drawQuick(); bindQuick();
-        toast(`${m.label} 님을 목록에 넣었습니다.`);
+        toast(`${m.label} 님을 목록에 추가했습니다.`);
       });
       $('pickClose').onclick = closePick;
       $('pickBox').focus();
@@ -883,14 +883,14 @@
         <p>${r.apps}경기${r.w + r.d + r.l ? ` · ${r.w}승 ${r.d}무 ${r.l}패` : ''}${r.og ? ` · 자책골 ${r.og}` : ''}</p></div>
       ${filters()}
       <div class="m-big"><div><b>${r.goals}</b><span>골</span></div><div><b>${r.assists}</b><span>도움</span></div>
-        <div><b>${r.minutes}</b><span>출전 분</span></div><div><b>${r.apps}</b><span>출전</span></div></div>
-      <h3 class="b-h">뛴 경기</h3>
+        <div><b>${r.minutes}</b><span>출전 시간(분)</span></div><div><b>${r.apps}</b><span>출전</span></div></div>
+      <h3 class="b-h">출전 경기</h3>
       ${r.games.length ? r.games.map(g => `<a class="m-card" href="${g.quick ? '#quick/' + encodeURIComponent(g.date) : '#m/' + g.id}">
         <div class="t">${esc(g.title)} ${g.result ? `<span class="m-res ${g.result}">${{ W: '승', D: '무', L: '패' }[g.result]}</span>` : ''}</div>
         <div class="sub">${g.quick ? '' : `<span>${g.score[0]}:${g.score[1]}</span><span>${g.minutes}분</span>${g.pos.map(badge).join('')}`}
           ${tally(g.goals, g.assists) ? `<span>${tally(g.goals, g.assists)}</span>` : g.quick ? '<span>골·도움 기록 없음</span>' : ''}
           ${g.video ? '<span class="vid">하이라이트</span>' : ''}</div></a>`).join('')
-        : '<p class="m-empty">이 기간에 뛴 경기가 없습니다.</p>'}`;
+        : '<p class="m-empty">이 기간에 출전한 경기가 없습니다.</p>'}`;
     bindFilters();
   }
 
@@ -935,7 +935,7 @@
     const key = $('recKey').value.trim();
     if (!key && S.meta && S.meta.login) { location.href = '/account.html?next=%2Fmatches.html'; return; }
     const cand = key ? { key } : { name: $('recName').value, code: $('recCode').value.replace(/\D/g, '') };
-    if (!key && !cand.name) { $('recErr').textContent = '이름을 고르세요.'; $('recErr').hidden = false; return; }
+    if (!key && !cand.name) { $('recErr').textContent = '이름을 선택해 주세요.'; $('recErr').hidden = false; return; }
     const prev = S.auth; S.auth = cand;
     try {
       const r = await api('POST', '/api/matches/auth', {});

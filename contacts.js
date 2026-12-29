@@ -46,7 +46,7 @@ function sealedAccounts(store, box) {
     if (!a || !a.phone_box) return a;
     const { phone_box, ...r } = a;
     try { r.phone = box.open(phone_box, 'acc:' + a.sub); }
-    catch (e) { console.error('[연락처] 가입 번호를 풀지 못했습니다. CONTACT_KEY 가 바뀌었는지 봐주세요.'); return a; }
+    catch (e) { console.error('[연락처] 가입 번호를 풀지 못했습니다. CONTACT_KEY 가 바뀌었는지 확인해 주세요.'); return a; }
     return r;
   };
   const into = a => {
@@ -68,10 +68,10 @@ function sealedAccounts(store, box) {
 // ---------- 값 확인 ----------
 function cleanDoc(b, roster) {
   if (!b || b.kind !== 'hanultari-contacts' || !b.members || typeof b.members !== 'object')
-    fail('연락처 파일이 아닙니다. make_contacts_upload.py 가 만든 파일을 골라주세요.');
+    fail('연락처 파일이 아닙니다. make_contacts_upload.py 가 만든 파일을 선택해 주세요.');
   const out = {};
   for (const [n, m] of Object.entries(b.members)) {
-    if (!roster.includes(n)) fail('사이트 명부에 없는 이름이 파일에 있습니다. 명부를 먼저 맞춰주세요.');
+    if (!roster.includes(n)) fail('사이트 명부에 없는 이름이 파일에 있습니다. 명부를 먼저 맞춰 주세요.');
     const phone = String((m && m.phone) || '').replace(/\D/g, ''), birth = String((m && m.birth) || '').trim();
     if (phone && !/^0\d{8,10}$/.test(phone)) fail('전화번호 형식이 맞지 않는 회원이 있습니다.');
     if (birth && !/^\d{4}([-.]\d{1,2}([-.]\d{1,2})?)?$|^\d{2}$|^\d{6}$|^\d{8}$/.test(birth)) fail('생년월일 형식이 맞지 않는 회원이 있습니다.');
@@ -88,7 +88,7 @@ function mount(app, { settings, box, ROSTER, LABELS, accounts, roles }) {
     catch (e) {
       if (e instanceof ContactError) return res.status(e.status).json({ error: e.message });
       console.error('[연락처] 처리하지 못했습니다:', e.code || e.name);
-      res.status(503).json({ error: '연락처를 불러오지 못했습니다. 잠시 뒤에 다시 해주세요.' });
+      res.status(503).json({ error: '연락처를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' });
     }
   };
   // 지금 이 사람이 연락처를 볼 수 있나. 아니면 까닭을 돌려준다.
@@ -113,7 +113,7 @@ function mount(app, { settings, box, ROSTER, LABELS, accounts, roles }) {
     const p = chain.then(async () => {
       const l = await json(LOG, []), at = Date.now();
       if (row.member && l.filter(x => x.by === row.by && x.member && at - Date.parse(x.at) < HOUR).length >= PER_HOUR)
-        fail('한 시간에 볼 수 있는 인원을 넘었습니다. 조금 뒤에 다시 해주세요.', 429);
+        fail('한 시간에 볼 수 있는 인원을 넘었습니다. 잠시 후 다시 시도해 주세요.', 429);
       l.unshift({ at: new Date(at).toISOString(), ...row });
       await settings.set(LOG, JSON.stringify(l.slice(0, LOG_MAX)));
     });
@@ -139,20 +139,20 @@ function mount(app, { settings, box, ROSTER, LABELS, accounts, roles }) {
   app.post('/api/contacts/upload', wrap(async (req, res) => {
     const a = await need(req, true), clean = cleanDoc(req.body, ROSTER), members = {};
     for (const [n, v] of Object.entries(clean)) members[n] = { f: (v.phone ? 'p' : '') + (v.birth ? 'b' : ''), box: box.seal(JSON.stringify(v), 'mem:' + n) };
-    await note({ by: a.name, what: `연락처 ${Object.keys(members).length}명 올림` });
+    await note({ by: a.name, what: `연락처 ${Object.keys(members).length}명 등록` });
     await settings.set(DOC, JSON.stringify({ at: new Date().toISOString(), members }));
     res.json({ ok: true, count: Object.keys(members).length });
   }));
   app.post('/api/contacts/clear', wrap(async (req, res) => {
     const a = await need(req, true);
-    await note({ by: a.name, what: '올린 연락처 모두 지움' });
+    await note({ by: a.name, what: '등록한 연락처 모두 삭제' });
     await settings.set(DOC, '');
     res.json({ ok: true });
   }));
   app.get('/api/contacts/log', wrap(async (req, res) => {
     await need(req, true);
     const lab = n => LABELS[n] || n;
-    res.json({ log: (await json(LOG, [])).slice(0, 100).map(x => ({ at: x.at, by: lab(x.by), text: x.what || `${lab(x.member)} 연락처 봄` })) });
+    res.json({ log: (await json(LOG, [])).slice(0, 100).map(x => ({ at: x.at, by: lab(x.by), text: x.what || `${lab(x.member)} 연락처 열람` })) });
   }));
   return { viewer };
 }

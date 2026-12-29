@@ -100,7 +100,7 @@ function create({ settings, accounts, env = '' }) {
         next();
       } catch (e) {
         console.error('[직책]', e);
-        res.status(503).json({ error: '권한을 확인하지 못했습니다. 잠시 뒤에 다시 해주세요.' });
+        res.status(503).json({ error: '권한을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.' });
       }
     },
   };
@@ -109,7 +109,7 @@ function create({ settings, accounts, env = '' }) {
 function check(req, res) {
   if (req.query.key !== ME) return null;
   if (req.role && req.role.ok) return true;
-  res.status(403).json({ error: '이 기능을 쓸 권한이 없습니다. 직책과 전화번호 확인 상태를 봐주세요.' });
+  res.status(403).json({ error: '이 기능을 사용할 권한이 없습니다. 직책과 전화번호 확인 상태를 확인해 주세요.' });
   return false;
 }
 
@@ -120,7 +120,7 @@ function mount(app, { roles, guard, ROSTER, LABELS, accounts, strongKey = () => 
     res.set('Cache-Control', 'no-store');
     if (!guard(req, res)) return;
     try { await fn(req, res); }
-    catch (e) { console.error('[직책]', e); res.status(503).json({ error: '직책을 불러오지 못했습니다. 잠시 뒤에 다시 해주세요.' }); }
+    catch (e) { console.error('[직책]', e); res.status(503).json({ error: '직책을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' }); }
   };
   app.get('/api/roles', wrap(async (req, res) => {
     const names = [...(await known())].map(v => ({ v, label: LABELS[v] || v })).sort((a, b) => a.label.localeCompare(b.label, 'ko'));
@@ -128,11 +128,11 @@ function mount(app, { roles, guard, ROSTER, LABELS, accounts, strongKey = () => 
   }));
   app.post('/api/roles', wrap(async (req, res) => {
     // 직책은 연락처까지 여는 열쇠다. 폰으로 여는 짧은 비밀번호로는 바꾸지 못한다.
-    if (!req.role && !strongKey(req)) return res.status(403).json({ error: '직책은 회장이나 총무 열쇠(긴 비밀번호)로만 바꿀 수 있습니다.' });
+    if (!req.role && !strongKey(req)) return res.status(403).json({ error: '직책은 회장이나 총무 열쇠(긴 비밀번호)로만 변경할 수 있습니다.' });
     const doc = clean((req.body || {}).roles, await known());
     // 회장이 실수로 본인을 빼면 다시 들어올 길이 없다
     if (req.role && !doc.president.includes(req.role.name))
-      return res.status(409).json({ error: '본인은 회장에서 뺄 수 없습니다. 총무에게 말씀해 주세요.' });
+      return res.status(409).json({ error: '본인은 회장에서 제외할 수 없습니다. 총무에게 문의해 주세요.' });
     await roles.save(doc);
     res.json({ ok: true, roles: doc });
   }));

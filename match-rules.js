@@ -60,14 +60,14 @@ function blank(meta = {}) {
 
 // 경기 정보(날짜·번호·종류·상대·시간·팀 이름·메모·직접 넣은 점수)를 고친다. m을 직접 바꾼다.
 function setMeta(m, f) {
-  if ('date' in f) { if (!isDate(f.date)) fail('날짜를 YYYY-MM-DD로 적어 주세요.'); m.date = f.date; }
+  if ('date' in f) { if (!isDate(f.date)) fail('날짜를 YYYY-MM-DD로 입력해 주세요.'); m.date = f.date; }
   if ('label' in f) {
     const n = intOrNull(f.label);
-    if (!Number.isInteger(n) || n < 1 || n > 20) fail('경기 번호는 1~20 사이로 적어 주세요.');
+    if (!Number.isInteger(n) || n < 1 || n > 20) fail('경기 번호는 1~20 사이로 입력해 주세요.');
     m.label = n;
   }
   if ('kind' in f) {
-    if (!KINDS.includes(f.kind)) fail('경기 종류는 청백전이나 상대팀 경기 중에서 고르세요.');
+    if (!KINDS.includes(f.kind)) fail('경기 종류는 청백전이나 상대팀 경기 중에서 선택해 주세요.');
     m.kind = f.kind;
   }
   if ('opponent' in f) m.opponent = clean(f.opponent, OPP_MAX);
@@ -77,7 +77,7 @@ function setMeta(m, f) {
   }
   if ('duration' in f) {
     const n = intOrNull(f.duration);
-    if (!Number.isInteger(n) || n < 1 || n > DURATION_MAX) fail(`경기 시간은 1~${DURATION_MAX}분으로 적어 주세요.`);
+    if (!Number.isInteger(n) || n < 1 || n > DURATION_MAX) fail(`경기 시간은 1~${DURATION_MAX}분으로 입력해 주세요.`);
     m.duration = n;
   }
   if ('note' in f) m.note = clean(f.note, 300);
@@ -116,14 +116,14 @@ function setLineup(m, rows, roster) {
     const member = String((r && r.member) || '');
     if (!known.has(member)) fail(`명부에 없는 이름입니다: ${member || '(빈칸)'}`);
     const team = r.team === 1 ? 1 : 0;
-    if (!memberTeam(m, team)) fail('상대팀 경기에는 한울타리 선수만 라인업에 넣습니다.');
+    if (!memberTeam(m, team)) fail('상대팀 경기에는 한울타리 선수만 라인업에 추가합니다.');
     const pos = r.pos ? String(r.pos) : null;
     if (pos && !POS_IDS.includes(pos)) fail(`포지션이 맞지 않습니다: ${pos}`);
     const tin = intOrNull(r.in), tout = intOrNull(r.out);
     const a = tin === null ? 0 : tin;
-    if (!Number.isInteger(a) || a < 0 || a > DURATION_MAX) fail(`${member}: 들어간 분이 맞지 않습니다.`);
-    if (tout !== null && (!Number.isInteger(tout) || tout < 0 || tout > DURATION_MAX)) fail(`${member}: 나온 분이 맞지 않습니다.`);
-    if (tout !== null && tout <= a) fail(`${member}: 나온 분이 들어간 분보다 뒤여야 합니다.`);
+    if (!Number.isInteger(a) || a < 0 || a > DURATION_MAX) fail(`${member}: 들어간 시간이 맞지 않습니다.`);
+    if (tout !== null && (!Number.isInteger(tout) || tout < 0 || tout > DURATION_MAX)) fail(`${member}: 나온 시간이 맞지 않습니다.`);
+    if (tout !== null && tout <= a) fail(`${member}: 나온 시간이 들어간 시간보다 뒤여야 합니다.`);
     out.push({ member, team, pos, in: a, out: tout });
   }
   // 한 사람이 같은 시간에 두 번 뛸 수는 없다 (두 팀에 동시에 있는 것도 막는다).
@@ -132,7 +132,7 @@ function setLineup(m, rows, roster) {
     const list = by.get(r.member) || [];
     for (const o of list) {
       const e1 = r.out === null ? Infinity : r.out, e2 = o.out === null ? Infinity : o.out;
-      if (r.in < e2 && o.in < e1) fail(`${r.member}: 뛴 시간이 겹칩니다. 교체로 다시 들어갔다면 나온 분을 적어 주세요.`);
+      if (r.in < e2 && o.in < e1) fail(`${r.member}: 출전 시간이 겹칩니다. 교체로 다시 들어갔다면 나온 시간을 입력해 주세요.`);
     }
     list.push(r); by.set(r.member, list);
   }
@@ -153,7 +153,7 @@ function cleanEvent(m, e, roster, id) {
   const team = e.team === 1 ? 1 : 0;
   const og = !!e.og;
   const minute = intOrNull(e.minute);
-  if (minute !== null && (!Number.isInteger(minute) || minute < 0 || minute > DURATION_MAX)) fail('골 넣은 분이 맞지 않습니다.');
+  if (minute !== null && (!Number.isInteger(minute) || minute < 0 || minute > DURATION_MAX)) fail('득점 시간(분)이 맞지 않습니다.');
   // 득점자가 속한 팀: 보통은 점수를 얻은 팀, 자책골이면 반대 팀.
   const scorerTeam = og ? 1 - team : team;
   let scorer = e.scorer ? String(e.scorer) : null;
@@ -176,7 +176,7 @@ function addEvent(m, e, roster) {
 }
 function editEvent(m, id, e, roster) {
   const i = m.events.findIndex(x => x.id === id);
-  if (i < 0) fail('그 골 기록이 없습니다.', 404);
+  if (i < 0) fail('해당 골 기록이 없습니다.', 404);
   // 고쳐도 처음 적은 시각과, 영상의 어느 장면인지·누가 적었는지는 그대로 둔다
   const old = m.events[i], next = cleanEvent(m, e, roster, id);
   for (const k of ['at', 'scene', 'by', 'linked']) if (old[k] !== undefined) next[k] = old[k];
@@ -188,7 +188,7 @@ function editEvent(m, id, e, roster) {
 function delEvent(m, id) {
   const n = m.events.length;
   m.events = m.events.filter(x => x.id !== id);
-  if (m.events.length === n) fail('그 골 기록이 없습니다.', 404);
+  if (m.events.length === n) fail('해당 골 기록이 없습니다.', 404);
   return m;
 }
 // 분이 있는 골은 분 순서, 없는 골은 적은 순서대로 뒤에.
@@ -204,7 +204,7 @@ function cleanVideo(v) {
   // 30분을 넘긴 경기는 원본이 두세 개로 나뉜다. drives 에 전부, drive 에는 첫 파일을 둔다.
   const given = Array.isArray(v && v.drives) && v.drives.length ? v.drives : [v && v.drive];
   const drives = [...new Set(given.map(x => String(x || '').trim()).filter(Boolean))];
-  if (drives.length > 6) fail('원본 영상은 6개까지 붙일 수 있습니다.');
+  if (drives.length > 6) fail('원본 영상은 6개까지 첨부할 수 있습니다.');
   if (drives.some(x => !/^https:\/\/(drive|docs)\.google\.com\/[\w\-?=&/.%]+$/.test(x))) fail('구글 드라이브 주소가 아닙니다.');
   return { url, title: clean(v.title, 80) || null, drive: drives[0] || null, ...(drives.length > 1 ? { drives } : {}), at: new Date().toISOString() };
 }
@@ -249,9 +249,9 @@ function sceneStates(m) {
 function markScene(m, id, b, by, roster) {
   if (b.result !== 'dunno') setScene(m, id, b, by, roster);
   const cur = scenesOf(m).find(s => s.id === id);
-  if (!cur) fail('그 장면이 없습니다. 화면을 새로 열어 주세요.', 404);
+  if (!cur) fail('해당 장면이 없습니다. 화면을 새로 열어 주세요.', 404);
   if (b.result === 'dunno' ? String(b.rev || '') !== cur.rev : !b.dunno) {
-    if (b.result === 'dunno') fail('방금 다른 분이 먼저 적었습니다. 바뀐 내용을 확인해 주세요.', 409);
+    if (b.result === 'dunno') fail('다른 회원이 먼저 입력했습니다. 바뀐 내용을 확인해 주세요.', 409);
     return m;
   }
   const box = ((m.dunno = m.dunno || {})[id] = m.dunno[id] || {}), rest = (box[cur.rev] || []).filter(n => n !== by);
@@ -260,9 +260,9 @@ function markScene(m, id, b, by, roster) {
 }
 function setScene(m, id, b, by, roster) {
   const cur = scenesOf(m).find(s => s.id === id);
-  if (!cur) fail('그 장면이 없습니다. 화면을 새로 열어 주세요.', 404);
-  if (!['goal', 'no', 'open'].includes(b.result)) fail('골인지 아닌지 골라 주세요.');
-  if (String(b.rev || '') !== cur.rev) fail('방금 다른 분이 먼저 적었습니다. 바뀐 내용을 확인해 주세요.', 409);
+  if (!cur) fail('해당 장면이 없습니다. 화면을 새로 열어 주세요.', 404);
+  if (!['goal', 'no', 'open'].includes(b.result)) fail('골 여부를 선택해 주세요.');
+  if (String(b.rev || '') !== cur.rev) fail('다른 회원이 먼저 입력했습니다. 바뀐 내용을 확인해 주세요.', 409);
   const i = m.events.findIndex(e => e.scene === id), at = new Date().toISOString();
   if (b.result === 'goal') {
     const id0 = i >= 0 ? m.events[i].id : m.events.reduce((a, x) => Math.max(a, x.id || 0), 0) + 1;

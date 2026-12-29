@@ -28,14 +28,14 @@ test('라인업: 한 사람이 같은 시간에 두 번 뛸 수 없다 (교체�
   assert.equal(R.playerStats([{ ...m, id: 1 }])[0].apps, 1);
 });
 
-test('라인업: 명부에 없는 이름·잘못된 포지션·나온 분이 앞서는 경우를 막는다', () => {
+test('라인업: 명부에 없는 이름·잘못된 포지션·나온 시간이 앞서는 경우를 막는다', () => {
   const m = mk();
   assert.throws(() => R.setLineup(m, [{ member: '누구', team: 0 }], ROSTER), /명부에 없는/);
   assert.throws(() => R.setLineup(m, [{ member: '가', team: 0, pos: 'XX' }], ROSTER), /포지션/);
   assert.throws(() => R.setLineup(m, [{ member: '가', team: 0, in: 10, out: 5 }], ROSTER), /뒤여야/);
 });
 
-test('상대팀 경기: 팀 1(상대)에는 회원을 넣을 수 없고, 상대 골에는 득점자를 적지 않는다', () => {
+test('상대팀 경기: 팀 1(상대)에는 회원을 추가할 수 없고, 상대 골에는 득점자를 적지 않는다', () => {
   const m = mk({ kind: 'opponent', opponent: '성수FC' });
   assert.throws(() => R.setLineup(m, [{ member: '가', team: 1 }], ROSTER), /한울타리 선수만/);
   R.setLineup(m, [{ member: '가', team: 0 }, { member: '나', team: 0 }], ROSTER);
@@ -61,7 +61,7 @@ test('자책골: 상대 팀 점수가 되고, 넣은 사람 득점에는 들어�
   assert.equal(st.나.w, 1);
 });
 
-test('골 기록: 분 순서로 정렬, 고치기·지우기, 득점자와 도움이 같으면 막는다', () => {
+test('골 기록: 분 순서로 정렬, 수정·삭제, 득점자와 도움이 같으면 막는다', () => {
   const m = mk();
   R.addEvent(m, { team: 0, scorer: '가', minute: 20 }, ROSTER);
   R.addEvent(m, { team: 0, scorer: '나', minute: 5 }, ROSTER);
@@ -75,7 +75,7 @@ test('골 기록: 분 순서로 정렬, 고치기·지우기, 득점자와 도�
   assert.throws(() => R.delEvent(m, 99), /없습니다/);
 });
 
-test('직접 넣은 점수가 골 기록보다 이긴다', () => {
+test('직접 입력한 점수가 골 기록보다 이긴다', () => {
   const m = mk();
   R.addEvent(m, { team: 0, scorer: '가' }, ROSTER);
   R.setMeta(m, { score: [3, 2] });
@@ -173,7 +173,7 @@ test('API: 감독은 기록원, 아닌 회원은 막힌다. 보드에서 라인�
   assert.equal(r.body.deleted, 1);
 });
 
-test('API: 다음 경기는 앞 경기의 선발만 물려받고, 기록원은 빈 경기만 지운다', async t => {
+test('API: 다음 경기는 앞 경기의 선발만 물려받고, 기록원은 빈 경기만 삭제한다', async t => {
   const { srv, call } = await serve();
   t.after(() => srv.close());
   const who = { name: '가' };

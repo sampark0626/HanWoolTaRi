@@ -140,7 +140,7 @@ async function load() {
       <td>${v.voter}${v.codeOk === false
         ? ` <span class="sm" style="color:#c2410c">번호 불일치 ${v.code || '(빈칸)'}</span>` : ''}</td>
       <td class="sm">${new Date(v.at).toLocaleString('ko-KR')}</td>
-      <td class="n"><button class="del" data-del="${v.voter}">지우기</button></td>
+      <td class="n"><button class="del" data-del="${v.voter}">삭제</button></td>
     </tr>`).join('');
 
   $('out').innerHTML = `
@@ -151,9 +151,9 @@ async function load() {
 
     <div class="card">
       <h2>${j.round || '1차 투표'} · ${j.voters.length}명 참여</h2>
-      <p>한 사람이 ${j.picks}개를 고릅니다. 고른 순서가 순위이고, 점수는 ${pts.join(' · ')}점입니다.<br>
+      <p>한 사람이 ${j.picks}개를 선택합니다. 선택한 순서가 순위이고, 점수는 ${pts.join(' · ')}점입니다.<br>
         <b>표시된 상위 5종이 결선 후보입니다.</b> 결선은 환경변수에
-        <code>SHORTLIST</code>와 <code>PICKS=1</code>을 넣으면 같은 주소로 열립니다.</p>
+        <code>SHORTLIST</code>와 <code>PICKS=1</code>을 입력하면 같은 주소로 열립니다.</p>
       <p style="margin-top:10px"><b>결선 후보 id</b>
         <code>${j.ranking.slice(0, 5).map(k => k.id).join(',')}</code></p>
       <div class="top5">${j.ranking.slice(0, 5).map((k, i) => `
@@ -171,7 +171,7 @@ async function load() {
 
     <div class="card" style="margin-top:22px">
       <h2>투표한 사람 ${j.voters.length}명${bad.length ? ` · 번호 불일치 ${bad.length}명` : ''}</h2>
-      <p>잘못 들어간 표는 여기서 한 건씩 지웁니다. 지운 사람은 다시 투표할 수 있습니다.</p>
+      <p>잘못 제출된 표는 여기서 한 건씩 삭제합니다. 삭제한 사람은 다시 투표할 수 있습니다.</p>
       ${j.voters.length ? `<table style="margin-top:12px">
         <thead><tr><th>이름</th><th>시각</th><th></th></tr></thead>
         <tbody>${voterRows}</tbody></table>` : '<p style="margin-top:10px">아직 없습니다.</p>'}
@@ -179,8 +179,8 @@ async function load() {
 
     <div class="card">
       <h2>마감 시각</h2>
-      <p>이 시각이 지나면 투표가 자동으로 닫히고, 메인 화면에 「마감되었습니다」가 뜹니다.
-         바꾸면 바로 적용됩니다 (재배포 없음).</p>
+      <p>이 시각이 지나면 투표가 자동으로 닫히고, 메인 화면에 「마감되었습니다」가 표시됩니다.
+         변경하면 바로 적용됩니다 (재배포 없음).</p>
       <div class="row">
         <input id="dl" type="datetime-local" step="60">
         <button id="saveDl" class="save">저장</button>
@@ -191,11 +191,11 @@ async function load() {
 
     <div class="card danger">
       <h2>전체 비우기</h2>
-      <p>투표를 전부 지웁니다. <b>되돌릴 수 없습니다.</b>
-         결선을 새로 시작할 때만 쓰세요. 한 건만 지울 거면 위에서 하시면 됩니다.</p>
+      <p>투표를 모두 삭제합니다. <b>되돌릴 수 없습니다.</b>
+         결선을 새로 시작할 때만 사용해 주세요. 한 건만 삭제하려면 위의 목록을 이용해 주세요.</p>
       <div class="row">
         <input id="confirmText" placeholder="전체삭제 라고 입력">
-        <button id="wipe" disabled>전부 지우기</button>
+        <button id="wipe" disabled>모두 삭제</button>
         <span class="ok" id="wipeMsg"></span>
       </div>
     </div>`;
@@ -242,7 +242,7 @@ async function load() {
   $('out').querySelectorAll('[data-del]').forEach(b => {
     b.addEventListener('click', async () => {
       const who = b.dataset.del;
-      if (!confirm(`${who} 님의 표를 지울까요? 되돌릴 수 없습니다.`)) return;
+      if (!confirm(`${who} 님의 표를 삭제하시겠습니까? 되돌릴 수 없습니다.`)) return;
       b.disabled = true;
       try {
         await api('/api/admin/delete', {
@@ -260,7 +260,7 @@ async function load() {
     $('wipe').disabled = true;
     try {
       const r = await api('/api/reset?confirm=yes', { method: 'POST' });
-      $('wipeMsg').textContent = `${r.deleted}건을 지웠습니다.`;
+      $('wipeMsg').textContent = `${r.deleted}건을 삭제했습니다.`;
       await load();
     } catch (e) { alert(e.message); }
   });

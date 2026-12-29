@@ -17,9 +17,9 @@
     try {
       r = await fetch(path, { method: 'POST', credentials: 'same-origin',
         headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    } catch (e) { throw new Error('인터넷 연결을 확인하고 다시 눌러주세요.'); }
+    } catch (e) { throw new Error('인터넷 연결을 확인하고 다시 눌러 주세요.'); }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const e = new Error(j.error || '잠시 뒤에 다시 해주세요.'); e.data = j; throw e; }
+    if (!r.ok) { const e = new Error(j.error || '잠시 후 다시 시도해 주세요.'); e.data = j; throw e; }
     return j;
   }
 
@@ -59,7 +59,7 @@
     if (window.google && window.google.accounts) return ok();
     const s = document.createElement('script');
     s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
-    s.onload = ok; s.onerror = () => { script = null; no(new Error('구글 로그인 버튼을 불러오지 못했습니다. 화면을 새로 열어주세요.')); };
+    s.onload = ok; s.onerror = () => { script = null; no(new Error('구글 로그인 버튼을 불러오지 못했습니다. 화면을 새로 열어 주세요.')); };
     document.head.appendChild(s);
   }));
 
@@ -80,7 +80,7 @@
 
     async function google(resp) {
       if (busy) return;                      // 확인하는 동안 또 누른 것은 무시
-      if (!resp || !resp.credential) { err('구글 로그인 정보를 받지 못했습니다. 다시 눌러주세요.'); return; }
+      if (!resp || !resp.credential) { err('구글 로그인 정보를 받지 못했습니다. 다시 눌러 주세요.'); return; }
       err('');
       busy = true; wait(true);
       try {
@@ -95,7 +95,7 @@
       if (app === 'kakao') {
         paint(`<p>카카오톡 안에서는 구글 로그인이 되지 않습니다. 인터넷 브라우저로 옮겨서 열어 드립니다.</p>
           <a class="primary linkbtn" href="${esc(outUrl(location.href))}">브라우저로 열기</a>
-          <p class="sghelp">열리지 않으면 화면 구석의 메뉴에서 「다른 브라우저로 열기」를 눌러주세요.</p>`);
+          <p class="sghelp">열리지 않으면 화면 구석의 메뉴에서 「다른 브라우저로 열기」를 눌러 주세요.</p>`);
         // 처음 한 번은 누르지 않아도 넘긴다. 되돌아왔을 때 또 튕기지 않게 이 탭에서 한 번만.
         try {
           if (!sessionStorage.getItem('sgOut')) { sessionStorage.setItem('sgOut', '1'); location.href = outUrl(location.href); }
@@ -107,15 +107,15 @@
         window.google.accounts.id.initialize({ client_id: cfg.clientId, callback: google, ux_mode: 'popup' });
       });
       const draw = join => {
-        paint(`${app ? '<p>이 앱 안에서는 구글 로그인이 막힐 수 있습니다. 안 되면 메뉴에서 「다른 브라우저로 열기」를 눌러주세요.</p>' : ''}
-          ${join ? `<h3>이렇게 가입합니다</h3>
-            <ol class="sgsteps"><li>아래에서 구글 계정을 고릅니다</li><li>이름과 전화번호를 적습니다</li><li>승인 결과와 직책을 바로 알려드립니다</li></ol>
+        paint(`${app ? '<p>이 앱 안에서는 구글 로그인이 막힐 수 있습니다. 안 되면 메뉴에서 「다른 브라우저로 열기」를 눌러 주세요.</p>' : ''}
+          ${join ? `<h3>가입 방법</h3>
+            <ol class="sgsteps"><li>아래에서 구글 계정을 선택합니다</li><li>이름과 전화번호를 입력합니다</li><li>승인 결과와 직책을 바로 알려드립니다</li></ol>
             <div class="sggoogle"></div>
             <p class="sghelp">명부에 있는 이름이면 바로 가입되고, 없으면 신규 회원으로 보고 임원진이 확인한 뒤 승인합니다.</p>
             <button type="button" class="plainlink" data-sg="mode">이미 가입했습니다</button>`
             : `<button type="button" class="primary" data-sg="mode">가입하기</button>
-            <p class="sghelp">구글 계정을 고르고 이름과 전화번호만 적으면 됩니다.</p>
-            <div class="sgjoin"><p>이미 가입하셨나요?</p><div class="sggoogle"></div></div>`}`);
+            <p class="sghelp">구글 계정을 선택하고 이름과 전화번호만 입력하면 됩니다.</p>
+            <div class="sgjoin"><p>이미 가입하신 경우</p><div class="sggoogle"></div></div>`}`);
         box.querySelector('[data-sg="mode"]').onclick = () => draw(!join);
         const slot = box.querySelector('.sggoogle');
         ready.then(() => {
@@ -130,14 +130,14 @@
 
     if (me.status === 'pending' && !o.edit) {
       paint(`${result(me)}
-        <button type="button" class="primary" data-sg="again">승인됐는지 확인</button>
-        <button type="button" class="plainlink" data-sg="edit">이름·번호 다시 적기</button>`);
+        <button type="button" class="primary" data-sg="again">승인 여부 확인</button>
+        <button type="button" class="plainlink" data-sg="edit">이름·번호 다시 입력</button>`);
       box.querySelector('[data-sg="edit"]').onclick = () => mount(box, { ...o, edit: true });
       box.querySelector('[data-sg="again"]').onclick = async () => {
         try {
           const j = await (await fetch('/api/auth/me', { cache: 'no-store' })).json();
           if (j.me && j.me.status === 'pending') err('아직 승인 전입니다.'); else o.onMe(j.me && { ...j.me, joined: 'approved' });
-        } catch (e) { err('인터넷 연결을 확인하고 다시 눌러주세요.'); }
+        } catch (e) { err('인터넷 연결을 확인하고 다시 눌러 주세요.'); }
       };
       return;
     }
@@ -147,16 +147,16 @@
         value="${esc(me.name || me.suggest || '')}"></label>
       <label>전화번호<input name="phone" type="tel" inputmode="numeric" maxlength="20" autocomplete="tel-national" placeholder="010-0000-0000"></label>
       <button type="submit" class="primary">가입하기</button></form>
-      <p class="sghelp">명부에 있는 이름이면 바로 가입됩니다. 전화번호는 지금 쓰는 번호를 적어주세요. 명부와 다르면 확인한 뒤 이 번호로 고칩니다.</p>
+      <p class="sghelp">명부에 있는 이름이면 바로 가입됩니다. 전화번호는 현재 사용하는 번호를 입력해 주세요. 명부와 다르면 확인한 뒤 이 번호로 수정합니다.</p>
       <div class="sgwho" hidden></div>
       ${me.status === 'rejected' ? '<p class="sghelp">지난 신청은 승인되지 않았습니다. 이름을 확인하고 다시 신청해 주세요.</p>' : ''}`);
     const f = box.querySelector('form'), btn = f.querySelector('button');
     phoneInput(f.elements.phone);
     const send = async member => {
       const name = f.elements.name.value.trim();
-      if (!name) { err('이름을 적어주세요.'); f.elements.name.focus(); return; }
+      if (!name) { err('이름을 입력해 주세요.'); f.elements.name.focus(); return; }
       const phone = f.elements.phone.value.trim();
-      if (!phone) { err('전화번호를 적어주세요.'); f.elements.phone.focus(); return; }
+      if (!phone) { err('전화번호를 입력해 주세요.'); f.elements.phone.focus(); return; }
       btn.disabled = true; err('');
       try { const r = await post('/api/auth/name', { name, phone, member }); o.onMe({ ...r.me, joined: r.auto ? 'auto' : 'wait' }); }
       catch (e) {
@@ -164,7 +164,7 @@
         const c = (e.data || {}).needChoice, w = box.querySelector('.sgwho');
         if (!c) { err(e.message); return; }
         // 이름이 같은 활동 회원이 둘 이상일 때만. 누르면 바로 끝난다.
-        w.innerHTML = '<p>이름이 같은 분이 있습니다. 본인을 눌러주세요.</p>'
+        w.innerHTML = '<p>이름이 같은 분이 있습니다. 본인을 선택해 주세요.</p>'
           + c.map(x => `<button type="button" class="ghost" data-v="${esc(x.v)}">${esc(x.label)}</button>`).join('');
         w.hidden = false;
         w.querySelectorAll('button').forEach(b => { b.onclick = () => send(b.dataset.v); });
@@ -178,13 +178,13 @@
   function result(me, joined) {
     const roles = me.roles || [], wait = me.status === 'pending';
     const row = (k, v, help, cls) => `<div><dt>${k}</dt><dd${cls ? ` class="${cls}"` : ''}>${esc(v)}${help ? `<small>${esc(help)}</small>` : ''}</dd></div>`;
-    if (wait) return `<dl class="sgres">${row('이름', me.name)}${row('가입 승인', '승인을 기다리는 중', me.reason, 'wait')}${row('직책', '승인된 뒤에 알려드립니다')}</dl>`;
+    if (wait) return `<dl class="sgres">${row('이름', me.name)}${row('가입 승인', '승인 대기 중', me.reason, 'wait')}${row('직책', '승인 후 안내해 드립니다')}</dl>`;
     const role = !roles.length ? '메인, 내정보, 팀정보를 이용할 수 있습니다.'
-      : me.phoneOk ? '메인 맨 위의 「관리」에서 관리 메뉴를 쓸 수 있습니다.' : '전화번호가 확인되면 관리 메뉴가 열립니다.';
-    return `<dl class="sgres">${row('가입 승인', joined === 'auto' ? '자동 승인됐습니다' : joined === 'approved' ? '임원진이 승인했습니다' : '승인된 회원입니다', '', 'ok')}
+      : me.phoneOk ? '메인 상단의 「관리」에서 관리 메뉴를 이용할 수 있습니다.' : '전화번호가 확인되면 관리 메뉴가 열립니다.';
+    return `<dl class="sgres">${row('가입 승인', joined === 'auto' ? '자동 승인되었습니다' : joined === 'approved' ? '임원진이 승인했습니다' : '승인된 회원입니다', '', 'ok')}
       ${row('직책', roles.length ? roles.join(' · ') : '일반 회원', role)}
-      ${me.phoneOk ? row('전화번호', '확인됐습니다', '', 'ok') : row('전화번호', me.phoneWait ? '명부와 다릅니다' : '아직 확인하지 않았습니다',
-        me.phoneWait ? '잘못 적으셨으면 다시 적어주세요. 번호가 바뀌었으면 ' + (roles.length ? '회장이나 총무가' : '임원진이') + ' 확인한 뒤 내 회비가 열립니다.' : '한 번 확인하면 내 회비가 열립니다.', 'wait')}</dl>`;
+      ${me.phoneOk ? row('전화번호', '확인되었습니다', '', 'ok') : row('전화번호', me.phoneWait ? '명부와 다릅니다' : '아직 확인하지 않았습니다',
+        me.phoneWait ? '잘못 입력하셨으면 다시 입력해 주세요. 번호가 바뀌었으면 ' + (roles.length ? '회장이나 총무가' : '임원진이') + ' 확인한 뒤 내 회비가 열립니다.' : '한 번 확인하면 내 회비가 열립니다.', 'wait')}</dl>`;
   }
 
   // 번호를 묻기 전에 가입한 회원이 번호만 한 번 확인한다 (계정 화면)

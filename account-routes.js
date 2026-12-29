@@ -43,7 +43,7 @@ module.exports = function mountAccounts(app, deps) {
         return res.status(e.status).json({ error: e.message, ...(e.extra || {}) });
       }
       console.error('[계정]', e);
-      res.status(503).json({ error: '로그인 정보를 불러오지 못했습니다. 잠시 뒤에 다시 해주세요.' });
+      res.status(503).json({ error: '로그인 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' });
     }
   };
   const off = res => res.status(503).json({ error: '구글 로그인이 아직 설정되지 않았습니다.' });
@@ -118,7 +118,7 @@ module.exports = function mountAccounts(app, deps) {
     const b = req.body || {};
     // 뒷자리는 1만 가지뿐이다. 계정을 바꿔 가며 넣어 보는 것도 이름으로 센다.
     const bucket = 'join:' + String(b.name || '').replace(/\s/g, '').slice(0, 20);
-    if (tooMany(bucket)) return res.status(429).json({ error: '번호가 여러 번 달랐습니다. 10분 뒤에 다시 하시거나 총무에게 말씀해 주세요.' });
+    if (tooMany(bucket)) return res.status(429).json({ error: '입력 가능 횟수를 초과했습니다. 10분 후 다시 시도하시거나 총무에게 문의해 주세요.' });
     let auto = false;
     const out = await store.update(a.sub, (acc, others) => {
       const r = A.submitName(acc, { name: b.name, phone: b.phone, member: b.member }, ctxFor(others));
@@ -134,7 +134,7 @@ module.exports = function mountAccounts(app, deps) {
     const a = await current(req);
     if (!a) return res.status(401).json({ error: '먼저 구글로 로그인해 주세요.' });
     const bucket = 'join:' + String(a.name || '').replace(/\s/g, '');
-    if (tooMany(bucket)) return res.status(429).json({ error: '번호가 여러 번 달랐습니다. 10분 뒤에 다시 하시거나 총무에게 말씀해 주세요.' });
+    if (tooMany(bucket)) return res.status(429).json({ error: '입력 가능 횟수를 초과했습니다. 10분 후 다시 시도하시거나 총무에게 문의해 주세요.' });
     const out = await store.update(a.sub, (acc, others) => A.submitPhone(acc, req.body || {}, ctxFor(others)));
     if (!out.phone_ok && out.member && hasPhone(out.member)) noteFail(bucket);
     res.json({ ok: true, me: await viewMe(req, out) });
@@ -146,7 +146,7 @@ module.exports = function mountAccounts(app, deps) {
     if (req.query.key && req.query.key !== 'me') return guard(req, res) ? { by: 'admin', sub: null } : null;
     const a = await current(req);
     if (isAdminAcc(a) || (roles && a && await roles.can(req, 'approve'))) return { by: a.member || a.name, sub: a.sub };
-    res.status(403).json({ error: '임원만 볼 수 있습니다. 전화번호 확인이 끝났는지 봐주세요.' });
+    res.status(403).json({ error: '임원만 볼 수 있습니다. 전화번호 확인이 완료되었는지 확인해 주세요.' });
     return null;
   }
   app.get('/api/auth/admin/accounts', wrap(async (req, res) => {
