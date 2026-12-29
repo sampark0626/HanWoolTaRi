@@ -1225,6 +1225,21 @@
     if (act === 'noassist') return put({ ...goal, noAssist: true });
     if (act === 'noidea') return put(goal);
   }
+  // 짧은 영상이 있는 장면은 한 장면씩 넘기며 판독한다. 없으면 false — 하이라이트의 목록으로 간다.
+  function openJudge() {
+    const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    if (!Judge.queue(MATCHES, today).length) return false;
+    Judge.open({ matches: MATCHES, today, roster: CFG.roster,
+      send: async (mid, sid, body) => {
+        try { return { match: (await postJson(`/api/matches/${mid}/scenes/${sid}${keyQ()}`, { ...body, ...whoBody() })).match }; }
+        catch (e) {
+          const j = await fetch('/api/matches', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+          return { err: e.message, match: j && j.matches.find(x => x.id === mid) };
+        }
+      },
+      close: ms => { MATCHES = ms; renderHome(); } });
+    return true;
+  }
   async function sendScene(art, m, s, body, ui) {
     SC.ui = { ...ui, err: '', busy: true }; drawScenes(art);
     let next = null, err = '';
@@ -2162,6 +2177,7 @@
     if (b.dataset.go === 'kit') showNumbers();
     if (b.dataset.go === 'player') showPlayer();
     if (b.dataset.go === 'coach') setHomeTab('coach');
+    if (b.dataset.go === 'scenes' && openJudge()) return;
     if (b.dataset.go === 'scenes') {
       openSec('video');
       const f = document.querySelector(`[data-fill="${b.dataset.id}"]`); if (f) openScenes(f);

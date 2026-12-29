@@ -5,6 +5,7 @@
 //     · 영상 처리기(HLEditor): notes = 확인할 일. 처리가 끝날 때마다
 //   보는 쪽은 **단장 본인 한 분**이다 (환경변수 HL_OWNER 의 이름 + 번호까지 확인된 계정). 직책으로는 열리지 않는다.
 //   밴드 글은 따로 받지 않고 경기 기록에서 만든다. 상대 이름을 고치면 글에도 바로 반영된다.
+const R = require('./match-rules');
 const STAGES = ['idle', 'upload', 'queued', 'working', 'error'];
 const time = v => { const t = Date.parse(String(v || '')); return Number.isNaN(t) ? null : new Date(t).toISOString(); };
 const count = v => (Number.isInteger(v) && v >= 0 && v <= 999 ? v : 0);
@@ -27,8 +28,19 @@ function merge(prev, b, now) {
   return out;
 }
 
-// 그날 밴드 글. HLEditor 의 band_text 와 같은 모양이다.
-function bandText(matches, site) {
+// 점수와 득점자. 골로 보이는 장면을 다 고르기 전에는 틀린 점수가 나갈 수 있어 적지 않는다.
+function resultLines(m, labelOf) {
+  const j = R.judgeOf(m);
+  if (j.open || (!Array.isArray(m.score) && !(m.events || []).length)) return [];
+  const s = R.scoreOf(m);
+  const out = [`${R.teamName(m, 0)} ${s[0]} : ${s[1]} ${R.teamName(m, 1)}`];
+  const who = (m.events || []).filter(e => e.scorer && !e.og).map(e => labelOf(e.scorer) + (e.assist ? `(도움 ${labelOf(e.assist)})` : ''));
+  if (who.length) out.push('득점: ' + who.join(', '));
+  return out;
+}
+
+// 그날 밴드 글. HLEditor 의 band_text 와 같은 모양에, 판독이 끝난 경기는 점수와 득점자를 더한다.
+function bandText(matches, site, labelOf = n => n) {
   const withVideo = matches.filter(m => m.video && m.video.url);
   if (!withVideo.length) return null;
   const date = withVideo.reduce((a, m) => (m.date > a ? m.date : a), '');
@@ -37,10 +49,11 @@ function bandText(matches, site) {
   const lines = [`${mo}월 ${d}일 경기 하이라이트입니다.`, ''];
   for (const m of list) {
     const side = m.kind === 'opponent' ? m.opponent : '청백전';
-    lines.push(`${m.label}경기${side ? ` (${side})` : ''}`, m.video.url, '');
+    lines.push(`${m.label}경기${side ? ` (${side})` : ''}`, ...resultLines(m, labelOf), m.video.url, '');
   }
   if (list.some(m => m.video.drive)) lines.push('원본 영상은 한울타리 사이트에 로그인하면 볼 수 있습니다.', site + '/#video');
-  if (list.some(m => (m.video.scenes || []).length)) lines.push('', '골 장면의 득점자와 도움을 함께 채워 주세요. 사이트의 하이라이트에서 누구나 적을 수 있습니다.', ...(list.some(m => m.video.drive) ? [] : [site + '/#video']));
-  return { date, count: list.length, text: lines.join('\n').trim() };
+  const left = list.reduce((n, m) => n + R.judgeOf(m).left, 0);
+  if (left) lines.push('', '골 장면의 득점자와 도움을 함께 채워 주세요. 사이트의 하이라이트에서 누구나 적을 수 있습니다.', ...(list.some(m => m.video.drive) ? [] : [site + '/#video']));
+  return { date, count: list.length, left, text: lines.join('\n').trim() };
 }
 module.exports = { STAGES, FlowError, merge, bandText };

@@ -44,7 +44,7 @@ test('단장 본인만 보고 보낸다. 가져가는 것은 연동 키로만', 
 test('보내기 → 가져가기 → 결과: 합치고, 취소하고, 한 번만 처리한다', async t => {
   const call = await serve(t), ask = body => call('', { who: me, body }), sync = body => call('/sync', { headers: hl, body });
   assert.equal((await ask({ ...G, publish: true })).status, 409);                       // 목록을 받기 전
-  assert.deepEqual((await sync({})).body, { ops: [], needView: true });
+  assert.deepEqual((await sync({})).body, { ops: [], needView: true, judged: false });
   await sync({ view: view() });
   const [a] = await Promise.all([ask({ ...G, fields: { kind: 'opponent' }, clips: { 1: { removed: true } } }), ask({ ...G, fields: { opponent: ' 상대\n팀 ' }, clips: { 1: { conceded: false } }, publish: true })]);
   assert.equal(a.status, 200);

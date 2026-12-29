@@ -559,7 +559,7 @@ try {
 const eventStore = require('./event-store')(pgPool);
 try {
   require('./match-routes')(app, {
-    store: require('./match-store')(pgPool),
+    store: require('./match-store')(pgPool), clipStore: require('./clip-store')(pgPool),
     quickStore: require('./quick-store')(pgPool),
     eventStore, numbers: numbersNow,
     settings: { get: k => store.get(k), set: (k, v) => store.set(k, v) },

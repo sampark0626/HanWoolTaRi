@@ -1740,3 +1740,27 @@ button.rvhead { cursor: pointer; } .rvhead b { font-size: 17px; font-weight: 800
 .rvpic { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; color: #fff; background: #1b2430; border-radius: 8px; text-decoration: none; }
 .rvpic img { width: 100%; height: 100%; object-fit: cover; } .rvpic span { position: absolute; right: 4px; bottom: 4px; padding: 2px 8px; font-size: 13px; font-weight: 700; background: rgba(11,15,23,.8); border-radius: 6px; }
 .rvbar { margin-top: 8px; } .rvbar button:disabled { opacity: .5; } .rvmonths { margin-top: 12px; } .rvmonths summary { min-height: 44px; padding: 10px 0; font-size: 16px; font-weight: 700; cursor: pointer; }
+/* 골 판독: 짧은 영상을 한 장면씩 */
+html.judging { overflow: hidden; }
+.judge { width: 100%; max-width: 560px; height: 100dvh; max-height: none; margin: 0 auto; padding: 0; border: 0; overflow-y: auto; color: var(--hw-black); background: #fff; }
+.judge::backdrop { background: var(--hw-black); }
+.judge button { min-height: 48px; padding: 8px 12px; font: inherit; font-size: 16px; font-weight: 700; color: var(--hw-black); background: #fff; border: 1px solid #cfd4dc; border-radius: 12px; cursor: pointer; }
+.judge button:disabled { opacity: .5; }
+.judge button.goal { color: #fff; background: var(--hw-blue); border-color: var(--hw-blue); }
+.judge button:focus-visible { outline: 3px solid var(--hw-black); outline-offset: 2px; }
+.judge header { display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: 4px 8px 4px 16px; }
+.judge header p { font-size: 16px; } .judge header b { margin-right: 6px; font-size: 18px; font-weight: 800; }
+.judge header button { border: 0; }
+.jvid { position: sticky; top: 0; z-index: 1; background: #000; }
+.jvid[hidden] { display: none; }
+.jvid video { display: block; width: 100%; aspect-ratio: 16 / 9; }
+.jvid p { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; color: #fff; font-size: 16px; } .jvid p[hidden] { display: none; }
+.jvid > button { position: absolute; right: 8px; bottom: 8px; min-height: 44px; font-size: 15px; color: #fff; background: rgba(0,0,0,.65); border-color: rgba(255,255,255,.4); }
+.jask { padding: 16px; } .jask h3 { margin: 0 0 12px; font-size: 20px; font-weight: 800; }
+.jpick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .jpick button { min-height: 64px; font-size: 17px; overflow-wrap: anywhere; }
+.jrow { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; } .jrow button { flex: 1; }
+.jnames { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.jask summary { min-height: 48px; padding: 12px 0; font-size: 16px; font-weight: 700; cursor: pointer; }
+.judge footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 16px 24px; padding-top: 12px; border-top: 1px solid var(--hw-gray-1); font-size: 16px; } .judge footer[hidden] { display: none; }
+.judge footer button { flex: none; }
+.jend { display: grid; gap: 12px; padding-top: 24px; } .jend p { font-size: 16px; line-height: 1.55; }

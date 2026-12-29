@@ -19,6 +19,8 @@
 //
 //   공개 응답에는 이름(화면 라벨)과 기록만 싣는다. 연락처·연령대는 여기서 다루지 않는다.
 const crypto = require('crypto');
+const express = require('express');
+const { TOTAL_MAX: CLIP_MAX } = require('./clip-store');
 const R = require('./match-rules');
 const Q = require('./quick-rules');
 const ER = require('./event-rules');
@@ -30,7 +32,7 @@ module.exports = function mountMatches(app, deps) {
   const {
     store, settings, boardStore, roles = null, ROSTER, ROSTER_VIEW, LABELS, AUTH, NEED_CODE,
     codeOk, guard, tooMany, noteFail, fails, IS_PROD, HL_KEY, accounts,
-    quickStore = null, eventStore = null, numbers = null, HL_OWNER = '', SITE = '',
+    clipStore = null, quickStore = null, eventStore = null, numbers = null, HL_OWNER = '', SITE = '',
     login = require('./login-gate')(accounts),
   } = deps;
   const labelOf = n => LABELS[n] || n;
@@ -328,6 +330,7 @@ module.exports = function mountMatches(app, deps) {
     const known = await rosterSet();
     const m = await store.update(idOf(req), d => R.markScene(d, Number(req.params.sid), req.body || {}, a.name || '총무', known));
     res.json({ ok: true, match: await strip(req, summary(m)) });
+    sweepQuietly();
   }));
 
   // 경기 지우기 — 총무(열쇠)와 회장·운영단(직책)은 골 기록·직접 점수·하이라이트가 있어도 지운다.
@@ -416,6 +419,64 @@ module.exports = function mountMatches(app, deps) {
     }
   }));
 
+  // 골 판독용 짧은 영상(mp4). 영상 처리기가 장면마다 하나씩 보내고, 회원 화면이 받아 튼다. 로그인 관문은 security.js 가 지킨다.
+  app.post('/api/matches/:id(\\d+)/scenes/:sid(\\d+)/clip', (req, res, next) => (clipStore && keyOk(req.get('x-hl-key')) ? next() : bad(res, '연동 키가 맞지 않습니다.', 403)),
+    express.raw({ type: 'video/mp4', limit: '6mb' }), wrap(async (req, res) => {
+      const id = idOf(req), sid = Number(req.params.sid), b = req.body;
+      if (!Buffer.isBuffer(b) || b.length < 12 || b.toString('latin1', 4, 8) !== 'ftyp') return bad(res, 'mp4 영상이 아닙니다.');
+      const m = await store.get(id);
+      if (!m || !R.scenesOf(m).some(s => s.id === sid)) return bad(res, '그 장면이 없습니다.', 404);
+      if (await clipStore.size() + b.length > CLIP_MAX) return bad(res, '짧은 영상을 둘 자리가 없습니다.', 507);
+      await clipStore.put(id, sid, b);
+      await store.update(id, d => { d.clipIds = [...new Set([...(d.clipIds || []), sid])]; return d; });
+      res.json({ ok: true });
+    }));
+  app.get('/api/matches/:id(\\d+)/scenes/:sid(\\d+)/clip', wrap(async (req, res) => {
+    const b = clipStore && await clipStore.get(idOf(req), Number(req.params.sid));
+    if (!b) return bad(res, '영상이 없습니다.', 404);
+    res.set({ 'Content-Type': 'video/mp4', 'Cache-Control': 'private, max-age=86400' });
+    res.send(b);
+  }));
+
+  // 다 쓴 짧은 영상 지우기. 서버가 켜질 때, 판독이 저장될 때, 처리기가 들를 때 한 시간에 한 번까지 돈다
+  let sweptAt = 0;
+  async function sweep(force) {
+    const now = Date.now();
+    if (!clipStore || (!force && now - sweptAt < 3600000)) return;
+    sweptAt = now;
+    for (const m of await store.all()) {
+      if (!R.clipsOver(m, now)) continue;
+      await store.update(m.id, d => { delete d.clipIds; return d; });      // 표시부터 뗀다 — 화면이 없는 영상을 찾지 않게
+      await clipStore.drop(m.id);
+    }
+  }
+  const sweepQuietly = () => sweep().catch(e => console.error('[판독 영상] 정리 실패:', e.message));
+  sweepQuietly();
+
+  // 영상 처리기가 들러서 할 일을 가져간다: 짧은 영상이 필요한 장면, 유튜브 구간 정보를 새로 적을 경기. 회원 이름은 주지 않는다.
+  app.get('/api/matches/judge', wrap(async (req, res) => {
+    if (!keyOk(req.get('x-hl-key'))) return bad(res, '연동 키가 맞지 않습니다.', 403);
+    await sweep(true);
+    const now = Date.now(), out = [];
+    for (const m of await store.all()) {
+      const clips = clipStore ? R.clipsWanted(m, now) : [], due = R.youtubeDue(m), j = R.judgeOf(m);
+      if (!clips.length && !due) continue;
+      out.push({ id: m.id, date: m.date, label: m.label, clips, youtube: due ? { url: m.video.url, sig: j.sig,
+        scenes: R.scenesOf(m).map(s => ({ id: s.id, goal: s.state === 'goal', side: s.state === 'goal' && m.kind === 'opponent' ? (s.team === 0 ? '한울타리' : '상대팀') : null })) } : null });
+      // 한 번 건넨 결과로는 처리기를 또 깨우지 않는다. 유튜브가 안 되면 다음 실행 때 다시 건네받는다
+      if (due) await store.update(m.id, d => { d.ytTried = j.sig; return d; });
+    }
+    res.json({ matches: out });
+  }));
+  app.post('/api/matches/:id(\\d+)/judge', wrap(async (req, res) => {
+    if (!keyOk(req.get('x-hl-key'))) return bad(res, '연동 키가 맞지 않습니다.', 403);
+    const sig = String((req.body || {}).sig ?? '').slice(0, 2000);
+    await store.update(idOf(req), d => { d.ytSig = sig; return d; });
+    res.json({ ok: true });
+  }));
+  // 새 판독 결과가 있고 30분 동안 더 고치지 않았으면 처리기를 깨운다 (Code.gs syncReview_)
+  const judged = async () => (await store.all()).some(m => { const j = R.judgeOf(m); return R.youtubeDue(m) && j.sig !== m.ytTried && Date.now() - Date.parse(j.at || 0) > 1800000; });
+
   // ---------- 하이라이트 처리 상태와 영상 검토 (단장 본인만) ----------
   // 이름만으로는 열지 않는다. 가입할 때 이름은 본인이 적는 것이라, 번호까지 확인된 계정이어야 한다.
   async function isOwner(req) {
@@ -437,7 +498,7 @@ module.exports = function mountMatches(app, deps) {
     // 볼 수 없는 분에게는 이런 화면이 있다는 것도 알리지 않는다
     if (!(await isOwner(req))) return bad(res, '없는 주소입니다.', 404);
     const f = await readFlow();
-    res.json({ state: f.state || null, notes: f.notes || null, post: FLOW.bandText(await store.all(), SITE || `${req.protocol}://${req.get('host')}`) });
+    res.json({ state: f.state || null, notes: f.notes || null, post: FLOW.bandText(await store.all(), SITE || `${req.protocol}://${req.get('host')}`, labelOf) });
   }));
 
   // 영상 검토 (review-rules.js). 목록과 요청을 한 칸에 적으므로 고치는 일은 차례로 한다
@@ -457,7 +518,8 @@ module.exports = function mountMatches(app, deps) {
   app.post('/api/matches/review/sync', wrap(async (req, res) => {
     if (!HL_KEY) return bad(res, '영상 연동이 설정되지 않았습니다 (HL_KEY).', 503);
     if (!keyOk(req.get('x-hl-key'))) return bad(res, '연동 키가 맞지 않습니다.', 403);
-    res.json(await editReview(st => { const r = RV.sync(st, req.body, new Date().toISOString()); return [r.state, r.reply]; }));
+    const reply = await editReview(st => { const r = RV.sync(st, req.body, new Date().toISOString()); return [r.state, r.reply]; });
+    res.json({ ...reply, judged: await judged() });
   }));
   app.get('/api/matches/review', wrap(async (req, res) => {
     if (!(await isOwner(req))) return bad(res, '없는 주소입니다.', 404);

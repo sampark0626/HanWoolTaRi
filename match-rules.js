@@ -228,7 +228,8 @@ function cleanScenes(list) {
 }
 // 장면마다 지금 상태. done = 더 채울 것이 없다. rev 는 그 사이에 다른 분이 고쳤는지 알아보는 표시다.
 function scenesOf(m) {
-  return ((m.video && m.video.scenes) || []).map(s => {
+  return ((m.video && m.video.scenes) || []).map(s0 => {
+    const s = (m.clipIds || []).includes(s0.id) ? { ...s0, clip: true } : s0;      // 판독용 짧은 영상이 있는 장면
     const e = m.events.find(x => x.scene === s.id), no = (m.notGoal || {})[s.id];
     if (e) {
       const names = memberTeam(m, e.og ? 1 - e.team : e.team);
@@ -276,6 +277,27 @@ function markScene(m, id, b, by, roster) {
   if (b.result === 'no') m.notGoal[id] = { by, at }; else delete m.notGoal[id];
   return m;
 }
+
+// ---------- 판독 결과 쓰기 ----------
+// 골로 보이는 장면을 모두 「골이다·아니다」 골랐는지, 그 결과가 무엇인지. 이름은 비어 있어도 된다.
+//   sig  유튜브 구간 정보에 적을 내용(골 장면과 넣은 팀). 전에 적은 것(m.ytSig)과 다르면 다시 적는다
+const JUDGE_DAYS = 28;                       // 판독은 최근 4주 경기만 묻는다. 짧은 영상도 그때까지만 둔다
+const dayAgo = (now, n) => new Date(now - n * 86400000).toISOString().slice(0, 10);
+function judgeOf(m) {
+  const all = scenesOf(m), ask = all.filter(s => s.ai === 'goal' || s.state === 'goal'), goals = all.filter(s => s.state === 'goal');
+  const at = [...(m.events || []).filter(e => e.scene !== undefined).map(e => e.at), ...Object.values(m.notGoal || {}).map(x => x.at)].filter(Boolean).sort().pop() || null;
+  return { ask: ask.length, open: ask.filter(s => s.state === 'open').length, left: ask.filter(s => !s.done).length, goals, at, sig: goals.map(s => s.id + ':' + s.team).join('|') };
+}
+// 유튜브 구간 정보를 새로 적어야 하나
+const youtubeDue = m => { const j = judgeOf(m); return !!m.video && j.ask > 0 && !j.open && j.sig !== (m.ytSig || ''); };
+// 짧은 영상을 지워도 되나: 판독이 다 끝나고 하루가 지났거나(되돌릴 시간), 4주가 지났다
+function clipsOver(m, now) {
+  if (!(m.clipIds || []).length) return false;
+  const j = judgeOf(m);
+  return m.date < dayAgo(now, JUDGE_DAYS) || (!j.left && (!j.at || now - Date.parse(j.at) > 86400000));
+}
+// 짧은 영상이 필요한 장면
+const clipsWanted = (m, now) => (m.date < dayAgo(now, JUDGE_DAYS) ? [] : scenesOf(m).filter(s => s.ai === 'goal' && !s.done && !s.clip).map(s => s.id));
 
 // ---------- 계산 ----------
 
@@ -448,7 +470,7 @@ function lineupFromBoard(board, roster, core) {
 
 module.exports = {
   KINDS, KIND_LABEL, POS_IDS, DURATION_DEFAULT, MatchError,
-  isDate, blank, setMeta, setLineup, follow, addEvent, cleanScenes, scenesOf, markScene, editEvent, delEvent, cleanVideo,
+  isDate, blank, setMeta, setLineup, follow, addEvent, cleanScenes, scenesOf, markScene, judgeOf, youtubeDue, clipsOver, clipsWanted, editEvent, delEvent, cleanVideo,
   teamName, memberTeam, scoreOf, scoreFromEvents, stintMinutes, resultFor,
   filterMatches, filterQuick, quickTitle, playerStats, playerGames, matchTitle, lineupFromBoard,
 };

@@ -17,6 +17,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://i.ytimg.com https://img.youtube.com https://*.googleusercontent.com",
+  "media-src 'self' blob:",                                             // 골 판독용 짧은 영상
   "connect-src 'self' https://accounts.google.com/gsi/",
   "frame-src 'self' https://accounts.google.com/gsi/ https://www.youtube-nocookie.com https://www.youtube.com",
 ];
