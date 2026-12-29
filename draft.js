@@ -32,6 +32,7 @@ function initial() {
     names: ['A팀', 'B팀'],
     colors: ['#e4572e', '#2e86de'],
     teams: [[], []],                      // 팀원 (지명 순서). 감독이 맨 앞
+    fixed: [[], []],                      // 고정팀 — 시작할 때 감독 다음에 미리 들어간다. 처음으로 되돌려도 남는다
     first: null,                          // 선공 팀
     turn: null,                           // 지금 고를 차례인 팀
     picks: [],                            // [{t, p, at}] — 되돌리기용
@@ -77,9 +78,10 @@ function setWindow(st, body, ctx) {
 }
 
 // ---------- 풀·연령대 ----------
-// 아직 팀이 없는 활동 회원. 감독은 이미 자기 팀에 들어 있다.
+// 아직 팀이 없는 활동 회원. 감독은 이미 자기 팀에 들어 있다. 시작 전에는 고정팀도 미리 뺀다.
 function poolOf(st, ctx) {
-  const taken = new Set([...st.teams[0], ...st.teams[1], ...st.coaches.filter(Boolean)]);
+  const taken = new Set([...st.teams[0], ...st.teams[1], ...st.coaches.filter(Boolean),
+    ...(st.phase === 'setup' ? fixedOf(st).flat() : [])]);
   return ctx.roster.filter(n => !taken.has(n) && ctx.isActive(st, n));
 }
 
@@ -123,6 +125,36 @@ function hasChoice(st, ctx, team) {
   return poolOf(st, ctx).some(n => canTake(st, ctx, team, n, info));
 }
 
+// ---------- 고정팀 ----------
+// 한 해 동안 팀이 정해진 회원. 감독은 나머지 활동 회원만 번갈아 선택한다 (단장 요청 2026-12-29).
+// 이 필드가 생기기 전에 저장된 상태에는 없다.
+const fixedOf = st => st.fixed || [[], []];
+function setFixed(st, teams, ctx) {
+  if (st.phase !== 'setup') fail('팀 구성이 시작된 뒤에는 고정팀을 변경할 수 없습니다. 먼저 처음으로 되돌려 주세요.', 409);
+  if (!Array.isArray(teams) || teams.length !== 2 || teams.some(l => !Array.isArray(l) || l.some(n => typeof n !== 'string')))
+    fail('두 팀의 명단을 입력해 주세요.');
+  if (!st.coaches[0] || !st.coaches[1]) fail('먼저 감독 두 명을 정해 주세요.');
+  // 감독은 시작할 때 저절로 들어가므로 명단에 함께 적었으면 뺀다.
+  const next = teams.map((l, t) => [...new Set(l)].filter(n => n !== st.coaches[t]));
+  checkFixed(st, next, ctx);
+  st.fixed = next;
+  note(st, 'fixed', next.flat().length
+    ? `고정팀 저장: ${st.names[0]} ${next[0].length}명 · ${st.names[1]} ${next[1].length}명` : '고정팀을 비웠습니다.', ctx);
+  return st;
+}
+function checkFixed(st, fixed, ctx) {
+  const say = l => l.map(n => lab(ctx, n)).join(', ');
+  const all = fixed.flat();
+  const gone = all.filter(n => !ctx.roster.includes(n));
+  if (gone.length) fail(`명부에 없는 이름입니다: ${gone.join(', ')}`);
+  const twice = fixed[0].filter(n => fixed[1].includes(n));
+  if (twice.length) fail(`두 팀에 모두 있는 이름입니다: ${say(twice)}`);
+  const cross = [0, 1].flatMap(t => fixed[t].filter(n => n === st.coaches[1 - t]));
+  if (cross.length) fail(`상대 팀 감독입니다: ${say(cross)}`);
+  const off = all.filter(n => !ctx.isActive(st, n));
+  if (off.length) fail(`휴면 회원입니다: ${say(off)}. 활동으로 변경한 뒤 저장해 주세요.`);
+}
+
 // ---------- 진행 ----------
 function setup(st, body, ctx) {
   if (st.phase !== 'setup')
@@ -162,7 +194,9 @@ function start(st, ctx, first) {
   if (st.phase !== 'setup') fail('이미 시작했습니다.', 409);
   if (!st.coaches[0] || !st.coaches[1]) fail('먼저 감독 두 명을 정해 주세요.');
   if (first != null && first !== 0 && first !== 1) fail('선공 값이 올바르지 않습니다.');
-  st.teams = [[st.coaches[0]], [st.coaches[1]]];
+  const fixed = fixedOf(st).map((l, t) => l.filter(n => n !== st.coaches[t]));
+  checkFixed(st, fixed, ctx);                 // 저장한 뒤에 감독이나 휴면이 바뀌었을 수 있다
+  st.teams = [0, 1].map(t => [st.coaches[t], ...fixed[t]]);
   st.picks = [];
   st.confirmed = [false, false];
   st.formation = [blankForm(), blankForm()];
@@ -442,5 +476,5 @@ function setFormation(st, team, body, ctx) {
 module.exports = {
   RuleError, UNKNOWN_BAND, initial, poolOf, balanceInfo, balanceTable, balanceOn, whyNot, canTake, bandOf,
   windowState, setWindow, setBalance, setup, start, pick, undo, confirm, finish, reopen,
-  release, move, reset, setActive, setFormation, publish, publishedOf, publishState, rename, coachTeam, delegate, DELEGATE_MAX,
+  setFixed, fixedOf, release, move, reset, setActive, setFormation, publish, publishedOf, publishState, rename, coachTeam, delegate, DELEGATE_MAX,
 };

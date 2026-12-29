@@ -144,6 +144,7 @@
 .b-team li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 7px 0; border-top: 1px solid #f0f1f3; font-size: 14px; font-weight: 700; }
 .b-team li .nm1 { flex: 1 1 56px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .b-team li .co { font-size: 12px; font-weight: 900; background: var(--ink); color: #fff; padding: 2px 5px; border-radius: 5px; }
+.b-team li .fx { font-size: 12px; font-weight: 900; background: #fff; color: var(--ink); border: 1px solid var(--line); padding: 1px 5px; border-radius: 5px; }
 .b-team li .pbs { justify-content: flex-end; }
 .b-team .none { font-size: 13px; color: var(--mute); padding: 10px 0; }
 .b-team .x { font-size: 13px; color: #c2410c; padding: 2px 4px; font-weight: 900; }
@@ -325,6 +326,7 @@
 .b-form input[type=datetime-local] { width: 100%; font: inherit; font-size: 15px; padding: 11px 10px; border: 2px solid var(--line); border-radius: 12px; background: #fff; letter-spacing: normal; text-align: left; }
 .b-card.turn .ghost { margin-top: 12px; }
 .b-form .two > div { min-width: 0; }
+.b-form textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; line-height: 1.6; padding: 11px 12px; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); resize: vertical; }
 .b-form .two.stack { grid-template-columns: 1fr; }
 
 /* 주발 고르기 — 포지션 시트 안 */

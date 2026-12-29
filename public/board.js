@@ -337,6 +337,21 @@
       <button type="button" class="b-mini pri" data-act="coachLogin">감독 모드</button></div>`;
   }
 
+  const fixedOf = d => d.fixed || [[], []];
+  const isFixed = (d, v) => fixedOf(d).some(l => l.includes(v));
+  // 메모에서 붙여넣은 이름을 명부의 회원으로 바꾼다. 같은 이름이 둘이면 활동 회원이 한 명일 때만 그 회원으로 본다.
+  function readNames(text) {
+    const out = [], bad = [];
+    for (const w of String(text).split(/[\s,·]+/).filter(Boolean)) {
+      const ms = S.data.members;
+      let hit = ms.filter(m => m.v === w || m.label === w);
+      if (!hit.length) hit = ms.filter(m => m.v.replace(/[A-Z]$/, '') === w);
+      if (hit.length > 1) hit = hit.filter(m => m.active);
+      if (hit.length === 1) out.push(hit[0].v); else bad.push(w);
+    }
+    return { out, bad };
+  }
+
   const bandTag = v => (S.mine && S.mine.bands && S.mine.bands[v]) ? `<i class="bandtag">${esc(S.mine.bands[v])}</i>` : '';
 
   function teamCard(d, t) {
@@ -346,8 +361,8 @@
     const rows = members.map(v => {
       const m = S.byV[v] || { label: v, pos: null };
       const isCo = d.coaches[t] && d.coaches[t].v === v;
-      return `<li>${started.size ? `<i class="sdot${started.has(v) ? ' on' : ''}"></i>` : ''}<span class="nm1">${esc(m.label)}</span>${isCo ? '<span class="co">감독</span>' : ''}${bandTag(v)}
-        ${badges(m.pos)}${isFull() && !isCo && d.phase === 'draft' ? `<button type="button" class="x" data-act="release" data-v="${esc(v)}">선택 취소</button>` : ''}</li>`;
+      return `<li>${started.size ? `<i class="sdot${started.has(v) ? ' on' : ''}"></i>` : ''}<span class="nm1">${esc(m.label)}</span>${isCo ? '<span class="co">감독</span>' : isFixed(d, v) ? '<span class="fx">고정</span>' : ''}${bandTag(v)}
+        ${badges(m.pos)}${isFull() && !isCo && !isFixed(d, v) && d.phase === 'draft' ? `<button type="button" class="x" data-act="release" data-v="${esc(v)}">선택 취소</button>` : ''}</li>`;
     }).join('');
     const turn = d.phase === 'draft' && d.turn === t ? ' turn' : '';
     return `<div class="b-team${turn}" style="--tc:${d.colors[t]}">
@@ -376,6 +391,7 @@
     const t = actTeam();
     const mine = S.mine;
     const poolSet = d.pool;
+    const fx = fixedOf(d);
     const activeN = d.members.filter(m => m.active).length;
     let status = '';
 
@@ -385,6 +401,7 @@
           ? `감독이 정해졌습니다. <b>${esc(d.names[0])}</b> ${esc(d.coaches[0].label)} · <b>${esc(d.names[1])}</b> ${esc(d.coaches[1].label)}.`
           : '아직 감독이 정해지지 않았습니다.'}
            일요일 경기에서 두 감독이 감독 모드로 들어와 한 명씩 번갈아 팀을 구성합니다.</p>
+        ${fx.flat().length ? `<p>고정팀 ${fx.flat().length}명을 제외한 <b>${poolSet.length}명</b>이 선택 대상입니다.</p>` : ''}
         <p>그 전에 <b>① 내 포지션</b>에서 포지션을 입력해 주세요. 활동 회원 ${activeN}명 중 ${d.members.filter(m => m.active && m.pos).length}명이 입력했습니다.</p></div>`;
     } else if (d.phase === 'draft') {
       const mt = mine && mine.myTurn;
@@ -417,7 +434,9 @@
     }
     const editBtn = isAdmin() && d.phase !== 'setup'
       ? '<button type="button" class="ghost b-editbtn" data-act="roster" data-on="1">선수 명단 수정</button>' : '';
-    const teams = d.phase === 'setup' ? '' : editBtn + `<div class="b-teams">${teamCard(d, 0)}${teamCard(d, 1)}</div>`;
+    // 시작 전에는 고정팀만 미리 보여준다.
+    const pre = { ...d, teams: [0, 1].map(t => [d.coaches[t] && d.coaches[t].v, ...fx[t]].filter(Boolean)) };
+    const teams = d.phase === 'setup' ? (fx.flat().length ? `<div class="b-teams">${teamCard(pre, 0)}${teamCard(pre, 1)}</div>` : '') : editBtn + `<div class="b-teams">${teamCard(d, 0)}${teamCard(d, 1)}</div>`;
 
     // 남은 선수
     let pool = '';
@@ -992,9 +1011,14 @@
         <div><label for="asK1">팀 색</label><input id="asK1" type="color" value="${esc(d.colors[1])}"></div></div>
         <button type="button" class="primary" data-act="asSetup" style="margin-top:12px">감독 저장</button>
         <p style="font-size:13.5px;color:var(--mute);line-height:1.6;margin-top:8px">지정된 감독은 본인 이름과 전화번호 뒷 4자리로 <b>감독 모드</b>에 들어옵니다.</p></div>
+        <div class="b-adminblock b-form"><h4>고정팀</h4>
+        <p style="font-size:13.5px;color:var(--mute);line-height:1.6;margin-bottom:10px">팀이 정해진 회원의 이름을 띄어쓰기나 줄바꿈으로 구분해 입력해 주세요. 감독은 나머지 회원만 선택합니다. 처음으로 되돌려도 고정팀은 유지됩니다.</p>
+        ${[0, 1].map(t => `<label for="asF${t}">${esc(d.names[t])} 고정 선수</label><textarea id="asF${t}" rows="4">${esc(fixedOf(d)[t].map(lab).join(' '))}</textarea>`).join('')}
+        <p id="asFErr" class="err" hidden></p>
+        <button type="button" class="primary" data-act="asFixed" style="margin-top:12px" ${d.coaches[0] ? '' : 'disabled'}>고정팀 저장</button></div>
         <div class="b-adminblock b-form"><h4>일요일: 팀 구성 시작</h4>
         ${ageWarn}
-        <p style="font-size:13.5px;color:var(--mute);line-height:1.6;margin-bottom:10px">휴면이 아닌 회원 ${d.pool.length}명이 선택 대상입니다. 시작하면 감독을 변경할 수 없습니다.</p>
+        <p style="font-size:13.5px;color:var(--mute);line-height:1.6;margin-bottom:10px">고정팀과 휴면 회원을 제외한 ${d.pool.length}명이 선택 대상입니다. 시작하면 감독을 변경할 수 없습니다.</p>
         <label for="asFirst">선공</label>
         <select id="asFirst"><option value="">추첨 (기본)</option>
           <option value="0">${esc(d.names[0])}</option><option value="1">${esc(d.names[1])}</option></select>
@@ -1115,6 +1139,12 @@
       adminDo('/api/board/admin/setup', {
         coaches: [c0, c1], names: [$('asN0').value, $('asN1').value], colors: [$('asK0').value, $('asK1').value],
       }, '감독을 저장했습니다.');
+    } else if (a === 'asFixed') {
+      const r = [readNames($('asF0').value), readNames($('asF1').value)], bad = [...r[0].bad, ...r[1].bad];
+      const m = $('asFErr');
+      m.hidden = !bad.length;
+      if (bad.length) { m.textContent = `명부에서 확인할 수 없는 이름입니다: ${bad.join(', ')}`; return; }
+      adminDo('/api/board/admin/fixed', { teams: r.map(x => x.out) }, '고정팀을 저장했습니다.');
     } else if (a === 'asStart') {
       const fv = $('asFirst').value;
       if (confirm(`${d.pool.length}명을 대상으로 팀 구성을 시작하시겠습니까?\n시작하면 감독을 변경할 수 없습니다.`))

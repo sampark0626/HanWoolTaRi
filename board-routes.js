@@ -62,6 +62,7 @@ module.exports = function mountBoard(app, deps) {
       coaches: st.coaches.map(n => (n ? { v: n, label: labelOf(n) } : null)),
       delegates: (st.delegates || [[], []]).map(l => l.map(n => ({ v: n, label: labelOf(n) }))),
       teams: st.teams,
+      fixed: D.fixedOf(st),
       // 게시한 것만. 아직 게시하지 않은 팀은 빈 포메이션으로 보인다. 짜는 중인 것은 /mine 으로 그 팀 감독에게만 간다.
       formation: D.publishedOf(st).map((p, t) => p || { id: st.formation[t].id, pieces: {}, note: '', at: null }),
       pool: D.poolOf(st, CTX),
@@ -284,6 +285,10 @@ module.exports = function mountBoard(app, deps) {
   }));
   admin('/api/board/admin/setup', async (req, res) => {
     await update(s => D.setup(s, req.body || {}, CTX));
+    res.json({ ok: true });
+  });
+  admin('/api/board/admin/fixed', async (req, res) => {
+    await update(s => D.setFixed(s, (req.body || {}).teams, CTX));
     res.json({ ok: true });
   });
   admin('/api/board/admin/start', async (req, res) => {

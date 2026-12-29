@@ -31,6 +31,42 @@ test('시작하면 감독이 각자 팀의 첫 사람이고, 휴면은 풀에 �
   assert.equal(st.phase, 'draft');
 });
 
+test('고정팀: 시작하면 미리 들어가고 나머지만 번갈아 선택한다. 처음으로 되돌려도 남는다', () => {
+  const ctx = mkctx(), st = D.initial();
+  assert.throws(() => D.setFixed(st, [['가'], ['나']], ctx), /감독 두 명/);
+  D.setup(st, { coaches: ['감독가', '감독나'] }, ctx);
+  D.setFixed(st, [['감독가', '가', '라', '가'], ['나', '마']], ctx);      // 감독·중복은 뺀다
+  assert.deepEqual(st.fixed, [['가', '라'], ['나', '마']]);
+  assert.deepEqual(D.poolOf(st, ctx), ['다', '바']);                     // 시작 전 인원 안내도 맞는다
+  D.start(st, ctx, 0);
+  assert.deepEqual(st.teams, [['감독가', '가', '라'], ['감독나', '나', '마']]);
+  assert.deepEqual(D.poolOf(st, ctx), ['다', '바']);
+  assert.throws(() => D.pick(st, 0, '나', ctx), /선택할 수 없는/);
+  assert.throws(() => D.undo(st, null, ctx), /되돌릴 지명/);              // 고정 선수는 되돌리기 대상이 아니다
+  assert.throws(() => D.setFixed(st, [[], []], ctx), /시작된 뒤/);
+  D.pick(st, 0, '다', ctx); D.pick(st, 1, '바', ctx);
+  assert.equal(st.phase, 'review');
+  D.reset(st, ctx);
+  assert.deepEqual(st.fixed, [['가', '라'], ['나', '마']]);
+});
+
+test('고정팀: 잘못된 명단은 저장도 시작도 되지 않고, 옛 저장 상태도 읽는다', () => {
+  const ctx = mkctx(), st = D.initial();
+  D.setup(st, { coaches: ['감독가', '감독나'] }, ctx);
+  assert.throws(() => D.setFixed(st, [['없음'], []], ctx), /명부에 없는/);
+  assert.throws(() => D.setFixed(st, [['가'], ['가']], ctx), /두 팀에 모두/);
+  assert.throws(() => D.setFixed(st, [['감독나'], []], ctx), /상대 팀 감독/);
+  assert.throws(() => D.setFixed(st, [['휴면1'], []], ctx), /휴면/);
+  assert.throws(() => D.setFixed(st, [['가']], ctx), /두 팀/);
+  D.setFixed(st, [['가'], []], ctx);
+  D.setup(st, { coaches: ['감독나', '가'] }, ctx);
+  assert.throws(() => D.start(st, ctx, 0), /상대 팀 감독/);
+  assert.equal(st.phase, 'setup');
+  delete st.fixed;
+  D.start(st, ctx, 0);
+  assert.deepEqual(st.teams, [['감독나'], ['가']]);
+});
+
 test('감독 설정 검증', () => {
   const ctx = mkctx();
   const st = D.initial();
