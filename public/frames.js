@@ -194,10 +194,14 @@
   const goalish = s => s.ai === 'goal' || s.state === 'goal';
   const sceneLeft = m => (m.scenes || []).filter(s => goalish(s) && !s.done).length;
   // 메인 「할 일」에 띄울 판독 요청. 최근 4주 경기만 본다. id = 아직 남은 가장 최근 경기
-  function sceneAsk(ms, today) {
+  //   skip(m, s) = 내가 이미 모르겠다고 한 장면. 나에게는 다시 부탁하지 않는다
+  //   until = 골인지 아닌지 정하는 마감. 아직 안 정한 장면이 있을 때만
+  function sceneAsk(ms, today, skip = () => false, now = Date.now()) {
+    const mine = m => (m.scenes || []).filter(s => goalish(s) && !s.done && !skip(m, s));
     const from = new Date(Date.parse(today) - 28 * 86400000).toISOString().slice(0, 10);
-    const list = (ms || []).filter(m => m.video && m.date >= from && sceneLeft(m)).sort((a, b) => b.date.localeCompare(a.date) || a.label - b.label);
-    return list.length ? { n: list.reduce((s, m) => s + sceneLeft(m), 0), id: list[0].id } : null;
+    const list = (ms || []).filter(m => m.video && m.date >= from && mine(m).length).sort((a, b) => b.date.localeCompare(a.date) || a.label - b.label);
+    const ends = list.filter(m => m.judgeUntil > now && mine(m).some(s => s.state === 'open')).map(m => m.judgeUntil);
+    return list.length ? { n: list.reduce((s, m) => s + mine(m).length, 0), id: list[0].id, ...(ends.length ? { until: Math.min(...ends) } : {}) } : null;
   }
   // ui: 지금 적고 있는 장면 { sid, step:'pick'|'scorer'|'assist', team, og, scorer, err, busy }
   function sceneRow(m, s, ui, roster) {
@@ -223,6 +227,7 @@
         : s.scorer ? `${esc(s.scorerLabel)} ${s.og ? '자책골' : '골'}${s.assist ? ` · 도움 ${esc(s.assistLabel)}` : s.noAssist || s.og ? '' : ' · 도움을 채워 주세요'}` : `${esc(m.teams[s.team])} ${s.og ? '상대 자책골' : '골'} · 득점자를 채워 주세요`;
       body = `<p class="frgoal"><b>${who}</b>${s.byLabel ? `<small>${esc(s.byLabel)} 님이 적음</small>` : ''}${b('edit', s.done ? '고치기' : '채우기')}</p>`;
     }
+    if (s.dunno && !(on && ui.step)) body += `<p class="frdunno">${s.dunno}명이 모르겠다고 했습니다. 아시면 적어 주세요.</p>`;
     return `<li class="${s.done ? 'done' : ''}${on && /scorer|assist/.test(ui.step) ? ' on' : ''}"><button type="button" class="frplay" data-sc="play" data-sid="${s.id}" aria-label="${mmss(s.t)} 장면 보기">▶ ${mmss(s.t)}</button>
       <div>${body}${on && ui.err ? `<p class="err" role="alert">${esc(ui.err)}</p>` : ''}</div></li>`;
   }
@@ -263,7 +268,7 @@
     // 한 시간마다 소식이 온다. 두 시간 넘게 없으면 위의 단계를 믿을 수 없다
     const stale = s && now - Date.parse(s.at) > 2 * 3600000;
     const notes = f.notes && f.notes.items.length ? `<h4>확인할 일 <small>${when(f.notes.at)}</small></h4><ul class="frnotes">${f.notes.items.map(x => `<li>${esc(x.replace(/^※\s*/, ''))}</li>`).join('')}</ul>` : '';
-    const post = f.post ? `<h4>밴드에 붙일 글 <small>${esc(md(f.post.date))} ${f.post.count}경기</small></h4>${f.post.left ? `<p class="frhelp">판독할 골 장면이 ${f.post.left}개 남았습니다. 골인지 다 고른 경기부터 점수와 득점자가 글에 들어갑니다.</p>` : ''}<pre class="frband" id="flowPost">${esc(f.post.text)}</pre><button type="button" class="primary" data-flow="copy">글 복사</button>` : '';
+    const post = f.post ? `<h4>밴드에 붙일 글 <small>${esc(md(f.post.date))} ${f.post.count}경기</small></h4>${f.post.left ? `<p class="frhelp">판독할 골 장면이 ${f.post.left}개 남았습니다. 골인지 모두 고르거나 게시 3일이 지나면 점수와 득점자가 글에 들어갑니다.</p>` : ''}<pre class="frband" id="flowPost">${esc(f.post.text)}</pre><button type="button" class="primary" data-flow="copy">글 복사</button>` : '';
     return `<section class="frcard frflow s-${s ? s.stage : 'none'}">${head}<p class="frstage"><b>${esc(say[0])}</b>${esc(say[1])}</p>
       ${s ? `<p class="frhelp">${stale ? '두 시간 넘게 새 소식이 없습니다. ' : ''}마지막 소식 ${when(s.at)} <button type="button" class="plainlink" data-flow="reload">새로고침</button></p>` : ''}${notes}${post}</section>`;
   }

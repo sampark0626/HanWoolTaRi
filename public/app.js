@@ -647,8 +647,8 @@
     // 승인 대기는 관리 화면에서 하는 일이다. 메인의 「할 일」에만 뜨고 내정보 안에는 없다 — 메인( '') 탭에 점을 찍는다.
     if (PENDING && !VIEW_AS) todo.push({ sec: '', text: `가입 신청 ${PENDING}명이 승인을 기다립니다`, go: 'approve' });
     if (CFG.login && !VIEW_AS && LOGIN && LOGIN.me && !LOGIN.me.phoneOk && !LOGIN.me.phoneWait) todo.push({ sec: 'me', text: '전화번호를 한 번 확인해 주세요', go: 'phone' });
-    const ask = FR.sceneAsk(MATCHES, new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10));
-    if (ask) todo.push({ sec: 'video', text: `골 장면 ${ask.n}개의 득점자와 도움을 판독해 주세요`, go: 'scenes', id: ask.id });
+    const ask = FR.sceneAsk(MATCHES, new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), Judge.isSkipped());
+    if (ask) todo.push({ sec: 'video', text: ask.until ? `골 장면 ${ask.n}개를 판독해 주세요 (${FR.md(new Date(ask.until + 9 * 3600000).toISOString().slice(0, 10))}까지)` : `골 장면 ${ask.n}개의 득점자와 도움을 아시나요?`, go: 'scenes', id: ask.id });
     const kclosed = !KIT || KIT.open === false;
     const pclosed = BOARD && BOARD.positionsState === 'after';
 

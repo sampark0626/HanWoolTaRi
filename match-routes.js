@@ -143,6 +143,7 @@ module.exports = function mountMatches(app, deps) {
       videoTitle: m.video ? m.video.title : null,
       drive: (m.video && m.video.drive) || null,
       drives: drivesOf(m.video),
+      judgeUntil: R.closeAt(m) || null,
       scenes: R.scenesOf(m).map(s => ({ ...s, ...(s.scorer ? { scorerLabel: labelOf(s.scorer) } : {}), ...(s.assist ? { assistLabel: labelOf(s.assist) } : {}), ...(s.by ? { byLabel: labelOf(s.by) } : {}) })),
       squad: [0, 1].map(t => [...new Set(m.lineup.filter(r => r.team === t).map(r => r.member))]),
     };
@@ -392,6 +393,8 @@ module.exports = function mountMatches(app, deps) {
       // 장면 목록 없이 같은 영상을 다시 보내면 전에 받은 목록을 지킨다
       const list = scenes || (d.video && d.video.url === video.url && d.video.scenes) || [];
       // 같은 영상을 원본 링크 없이 다시 보내면, 전에 적어 둔 원본 링크는 지우지 않는다
+      if (d.video && d.video.url === video.url) video.at = d.video.at || video.at;     // 같은 영상을 다시 보내도 판독 마감은 미뤄지지 않는다
+      else { delete d.ytSig; delete d.ytTried; }                                       // 새 영상의 구간 정보에는 아직 골 표시가 없다
       const keep = !video.drive && d.video && d.video.url === video.url ? drivesOf(d.video) : drivesOf(video);
       d.video = { ...video, drive: keep[0] || null };
       if (keep.length > 1) d.video.drives = keep;
@@ -426,6 +429,9 @@ module.exports = function mountMatches(app, deps) {
       if (!Buffer.isBuffer(b) || b.length < 12 || b.toString('latin1', 4, 8) !== 'ftyp') return bad(res, 'mp4 영상이 아닙니다.');
       const m = await store.get(id);
       if (!m || !R.scenesOf(m).some(s => s.id === sid)) return bad(res, '그 장면이 없습니다.', 404);
+      // 자리가 모자라면 마감이 지난 경기 중 오래된 것부터 비운다. 새 경기를 못 받는 일이 없게 한다
+      const old = (await store.all()).filter(x => x.id !== id && (x.clipIds || []).length && x.date < m.date && Date.now() >= R.closeAt(x)).sort((x, y) => x.date.localeCompare(y.date));
+      while (await clipStore.size() + b.length > CLIP_MAX && old.length) await dropClips(old.shift().id);
       if (await clipStore.size() + b.length > CLIP_MAX) return bad(res, '짧은 영상을 둘 자리가 없습니다.', 507);
       await clipStore.put(id, sid, b);
       await store.update(id, d => { d.clipIds = [...new Set([...(d.clipIds || []), sid])]; return d; });
@@ -439,15 +445,17 @@ module.exports = function mountMatches(app, deps) {
   }));
 
   // 다 쓴 짧은 영상 지우기. 서버가 켜질 때, 판독이 저장될 때, 처리기가 들를 때 한 시간에 한 번까지 돈다
+  async function dropClips(id) {
+    await store.update(id, d => { delete d.clipIds; return d; });      // 표시부터 뗀다 — 화면이 없는 영상을 찾지 않게
+    await clipStore.drop(id);
+  }
   let sweptAt = 0;
   async function sweep(force) {
     const now = Date.now();
     if (!clipStore || (!force && now - sweptAt < 3600000)) return;
     sweptAt = now;
     for (const m of await store.all()) {
-      if (!R.clipsOver(m, now)) continue;
-      await store.update(m.id, d => { delete d.clipIds; return d; });      // 표시부터 뗀다 — 화면이 없는 영상을 찾지 않게
-      await clipStore.drop(m.id);
+      if (R.clipsOver(m, now)) await dropClips(m.id);
     }
   }
   const sweepQuietly = () => sweep().catch(e => console.error('[판독 영상] 정리 실패:', e.message));

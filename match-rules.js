@@ -227,7 +227,11 @@ function cleanScenes(list) {
   return [...by.values()].sort((a, b) => a.t - b.t);
 }
 // 장면마다 지금 상태. done = 더 채울 것이 없다. rev 는 그 사이에 다른 분이 고쳤는지 알아보는 표시다.
+//   dunno = 지금 묻는 것(골 여부·득점자·도움)에 「모르겠음」이라고 한 사람 수. 답이 바뀌면 묻는 것도 바뀌므로 rev 마다 따로 센다
 function scenesOf(m) {
+  return sceneStates(m).map(s => { const n = (((m.dunno || {})[s.id] || {})[s.rev] || []).length; return n && !s.done ? { ...s, dunno: n } : s; });
+}
+function sceneStates(m) {
   return ((m.video && m.video.scenes) || []).map(s0 => {
     const s = (m.clipIds || []).includes(s0.id) ? { ...s0, clip: true } : s0;      // 판독용 짧은 영상이 있는 장면
     const e = m.events.find(x => x.scene === s.id), no = (m.notGoal || {})[s.id];
@@ -240,8 +244,21 @@ function scenesOf(m) {
     return { ...s, state: 'open', by: null, done: false, rev: '' };
   });
 }
-// 장면 하나를 채운다. b = { result:'goal'|'no'|'open', rev, team, scorer, assist, noAssist, og }
+// 장면 하나를 채운다. b = { result:'goal'|'no'|'open'|'dunno', rev, team, scorer, assist, noAssist, og, dunno }
+//   result:'dunno' 는 기록을 그대로 두고 「모르겠음」만 센다(off 면 뺀다). dunno:true 는 골이라고 적으면서 그다음 칸은 모른다는 뜻
 function markScene(m, id, b, by, roster) {
+  if (b.result !== 'dunno') setScene(m, id, b, by, roster);
+  const cur = scenesOf(m).find(s => s.id === id);
+  if (!cur) fail('그 장면이 없습니다. 화면을 새로 열어 주세요.', 404);
+  if (b.result === 'dunno' ? String(b.rev || '') !== cur.rev : !b.dunno) {
+    if (b.result === 'dunno') fail('방금 다른 분이 먼저 적었습니다. 바뀐 내용을 확인해 주세요.', 409);
+    return m;
+  }
+  const box = ((m.dunno = m.dunno || {})[id] = m.dunno[id] || {}), rest = (box[cur.rev] || []).filter(n => n !== by);
+  box[cur.rev] = b.off ? rest : [...rest, by];
+  return m;
+}
+function setScene(m, id, b, by, roster) {
   const cur = scenesOf(m).find(s => s.id === id);
   if (!cur) fail('그 장면이 없습니다. 화면을 새로 열어 주세요.', 404);
   if (!['goal', 'no', 'open'].includes(b.result)) fail('골인지 아닌지 골라 주세요.');
@@ -280,21 +297,26 @@ function markScene(m, id, b, by, roster) {
 
 // ---------- 판독 결과 쓰기 ----------
 // 골로 보이는 장면을 모두 「골이다·아니다」 골랐는지, 그 결과가 무엇인지. 이름은 비어 있어도 된다.
+//   closed  결과를 내보내도 되나. 모두 골랐거나 게시하고 3일이 지났다 — 아무도 모르는 장면 하나가 경기 전체를 막지 않게.
+//           마감 뒤에도 답은 계속 받고, 바뀌면 다시 내보낸다
 //   sig  유튜브 구간 정보에 적을 내용(골 장면과 넣은 팀). 전에 적은 것(m.ytSig)과 다르면 다시 적는다
+const CLOSE_MS = 3 * 86400000;
+const closeAt = m => (m.video && m.video.at ? Date.parse(m.video.at) + CLOSE_MS : 0);
 const JUDGE_DAYS = 28;                       // 판독은 최근 4주 경기만 묻는다. 짧은 영상도 그때까지만 둔다
 const dayAgo = (now, n) => new Date(now - n * 86400000).toISOString().slice(0, 10);
-function judgeOf(m) {
+function judgeOf(m, now = Date.now()) {
   const all = scenesOf(m), ask = all.filter(s => s.ai === 'goal' || s.state === 'goal'), goals = all.filter(s => s.state === 'goal');
   const at = [...(m.events || []).filter(e => e.scene !== undefined).map(e => e.at), ...Object.values(m.notGoal || {}).map(x => x.at)].filter(Boolean).sort().pop() || null;
-  return { ask: ask.length, open: ask.filter(s => s.state === 'open').length, left: ask.filter(s => !s.done).length, goals, at, sig: goals.map(s => s.id + ':' + s.team).join('|') };
+  const open = ask.filter(s => s.state === 'open').length;
+  return { ask: ask.length, open, closed: !open || now >= closeAt(m), left: ask.filter(s => !s.done).length, goals, at, sig: goals.map(s => s.id + ':' + s.team).join('|') };
 }
 // 유튜브 구간 정보를 새로 적어야 하나
-const youtubeDue = m => { const j = judgeOf(m); return !!m.video && j.ask > 0 && !j.open && j.sig !== (m.ytSig || ''); };
-// 짧은 영상을 지워도 되나: 판독이 다 끝나고 하루가 지났거나(되돌릴 시간), 4주가 지났다
+const youtubeDue = (m, now) => { const j = judgeOf(m, now); return !!m.video && j.ask > 0 && j.closed && j.sig !== (m.ytSig || ''); };
+// 짧은 영상을 지워도 되나: 판독이 다 끝났고 마감(게시 3일)과 마지막 판독 하루가 지났거나, 4주가 지났다
 function clipsOver(m, now) {
   if (!(m.clipIds || []).length) return false;
   const j = judgeOf(m);
-  return m.date < dayAgo(now, JUDGE_DAYS) || (!j.left && (!j.at || now - Date.parse(j.at) > 86400000));
+  return m.date < dayAgo(now, JUDGE_DAYS) || (!j.left && now >= closeAt(m) && (!j.at || now - Date.parse(j.at) > 86400000));
 }
 // 짧은 영상이 필요한 장면
 const clipsWanted = (m, now) => (m.date < dayAgo(now, JUDGE_DAYS) ? [] : scenesOf(m).filter(s => s.ai === 'goal' && !s.done && !s.clip).map(s => s.id));
@@ -470,7 +492,7 @@ function lineupFromBoard(board, roster, core) {
 
 module.exports = {
   KINDS, KIND_LABEL, POS_IDS, DURATION_DEFAULT, MatchError,
-  isDate, blank, setMeta, setLineup, follow, addEvent, cleanScenes, scenesOf, markScene, judgeOf, youtubeDue, clipsOver, clipsWanted, editEvent, delEvent, cleanVideo,
+  isDate, blank, setMeta, setLineup, follow, addEvent, cleanScenes, scenesOf, markScene, judgeOf, closeAt, youtubeDue, clipsOver, clipsWanted, editEvent, delEvent, cleanVideo,
   teamName, memberTeam, scoreOf, scoreFromEvents, stintMinutes, resultFor,
   filterMatches, filterQuick, quickTitle, playerStats, playerGames, matchTitle, lineupFromBoard,
 };

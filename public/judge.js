@@ -14,36 +14,54 @@
     return [...all.filter(x => x.open), ...all.filter(x => !x.open)].map(({ mid, sid }) => ({ mid, sid }));
   }
   const hasNames = (m, t) => t === 0 || m.kind === 'scrimmage';
-  const firstStep = s => (s.state === 'goal' ? { step: s.scorer ? 'assist' : 'scorer', team: s.team, scorer: s.scorer } : { step: 'pick' });
+  const firstStep = s => (s.state === 'goal' ? { step: s.scorer ? 'assist' : 'scorer', team: s.team, scorer: s.scorer, ...(s.og ? { og: true } : {}) } : { step: 'pick' });
   const btn = (act, text, x = '', cls = '') => `<button type="button" data-j="${act}"${cls ? ` class="${cls}"` : ''}${x}>${text}</button>`;
-  // ui: { step:'pick'|'scorer'|'assist', team, scorer, err }
-  function ask(m, ui, roster) {
+  // 판독이 끝난 뒤 보여주는 경기별 결과. 틀린 장면은 여기서 바로 고친다
+  function result(m, open) {
+    const list = (m.scenes || []).filter(goalish), wait = list.filter(s => s.state === 'open').length;
+    const say = s => {
+      if (s.state === 'open') return '확인 중';
+      if (s.state === 'no') return '골 아님';
+      if (!s.scorer) return `${esc(m.teams[s.team])} 골${s.og ? ' (자책골)' : ''}${s.done ? '' : ', 득점자 모름'}`;
+      return `${esc(s.scorerLabel || s.scorer)} ${s.og ? '자책골' : '골'}${s.assist ? `, 도움 ${esc(s.assistLabel || s.assist)}` : ''}`;
+    };
+    return `<details class="jres"${open ? ' open' : ''}><summary><span>${m.label}경기</span><b>${esc(m.teams[0])} ${m.score[0]} : ${m.score[1]} ${esc(m.teams[1])}</b>${wait ? `<small>확인 중 ${wait}장면</small>` : ''}</summary>
+      <ol>${list.map((s, i) => `<li${s.state === 'goal' ? ' class="goal"' : ''}><span>${i + 1}. ${say(s)}</span>${s.clip ? btn('fix', '다시 보기', ` data-m="${m.id}" data-s="${s.id}" aria-label="${i + 1}번 장면 다시 보기"`) : ''}</li>`).join('')}</ol></details>`;
+  }
+  // ui: { step:'pick'|'scorer'|'assist', team, scorer, og, err }   s = 지금 장면, fix = 결과 화면에서 고치러 왔나
+  function ask(m, ui, roster, s = {}, fix = false) {
     const lab = n => esc((roster.find(r => r.v === n) || { label: n }).label);
     const names = (t, skip) => {
       const mine = m.squad[t].filter(n => n !== skip), rest = roster.map(r => r.v).filter(n => n !== skip && !mine.includes(n) && !m.squad[1 - t].includes(n));
       const grid = l => `<div class="jnames">${l.map(n => btn('name', lab(n), ` data-n="${esc(n)}"`)).join('')}</div>`;
       return mine.length ? grid(mine) + `<details><summary>명단에 없는 회원</summary>${grid(rest)}</details>` : grid(rest);
     };
-    const err = ui.err ? `<p class="err" role="alert">${esc(ui.err)}</p>` : '';
-    if (ui.step === 'scorer') return `<h3>누가 넣었나요?</h3>${err}<div class="jrow">${btn('unknown', '모르겠음')}${btn('back', '뒤로')}</div>${names(ui.team)}`;
+    // 앞서 모르겠다고 한 사람 수. 지금 묻는 것이 그때 물은 것과 같을 때만 보여준다
+    const n = s.dunno, same = ui.step === firstStep(s).step, hint = n && same ? `<p class="jhint">${n}명이 모르겠다고 했습니다. 아시나요?</p>` : '';
+    const err = hint + (ui.err ? `<p class="err" role="alert">${esc(ui.err)}</p>` : '');
+    if (ui.step === 'scorer') return `<h3>${ui.og ? '자책골을 넣은 선수는 누구인가요?' : '누가 넣었나요?'}</h3>${err}<div class="jrow">${btn('unknown', '모르겠음')}${btn('back', '뒤로')}</div>${names(ui.og ? 1 - ui.team : ui.team)}`;
     if (ui.step === 'assist') return `<h3>${lab(ui.scorer)} 골, 누가 도왔나요?</h3>${err}<div class="jrow">${btn('noassist', '도움 없음')}${btn('unknown', '모르겠음')}${btn('back', '뒤로')}</div>${names(ui.team, ui.scorer)}`;
-    return `<h3>골이 들어갔나요?</h3>${err}<div class="jpick">${btn('team', `${esc(m.teams[0])} 골`, ' data-t="0"', 'goal')}${btn('team', `${esc(m.teams[1])} 골`, ' data-t="1"', 'goal')}${btn('no', '골 아님')}${btn('skip', '모르겠음')}</div>`;
+    return `<h3>골이 들어갔나요?</h3>${err}<div class="jpick">${btn('team', `${esc(m.teams[0])} 골`, ' data-t="0"', 'goal')}${btn('team', `${esc(m.teams[1])} 골`, ' data-t="1"', 'goal')}${btn('no', '골 아님')}${fix ? btn('keep', '그대로 두기') : btn('skip', '모르겠음')}</div>`;
   }
-  const api = { queue, ask, firstStep, key };
+  const api = { queue, ask, result, firstStep, key };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   const SKIP = 'hl_judge_skip';
   const readSkip = () => { try { return new Set(JSON.parse(localStorage.getItem(SKIP) || '[]')); } catch (e) { return new Set(); } };
   const saveSkip = s => { try { localStorage.setItem(SKIP, JSON.stringify([...s].slice(-200))); } catch (e) { /* 저장 못 해도 이번에는 건너뛴다 */ } };
 
+  api.isSkipped = () => { const set = readSkip(); return (m, s) => set.has(key(m.id, s)); };
+
   api.open = ({ matches, today, roster, send, close }) => {
     const ms = new Map(matches.map(m => [m.id, m])), skipped = readSkip(), blobs = new Map();
-    let list = queue(matches, today, skipped), at = 0, ui = null, saved = 0, last = null, busy = false;
+    let list = queue(matches, today, skipped), at = 0, ui = null, saved = 0, last = null, busy = false, fix = false;
+    const seen = new Set();                                    // 이번에 판독한 경기 — 끝에 결과를 보여준다
     const dlg = document.createElement('dialog');
     dlg.className = 'judge'; dlg.setAttribute('aria-label', '골 판독');
     dlg.innerHTML = '<header><p></p><button type="button" data-j="close">닫기</button></header><div class="jvid"><video muted loop playsinline autoplay></video><p></p><button type="button" data-j="big">크게 보기</button></div><div class="jask"></div><footer hidden></footer>';
     const $ = s => dlg.querySelector(s), video = $('video');
     video.muted = true;                                        // 속성만으로는 자동 재생이 막히는 폰이 있다
+    let shut = null;                                           // 방금 고친 경기 — 결과를 펼친 채 둔다
     const cur = () => list[at], M = () => ms.get(cur().mid), S = () => M().scenes.find(s => s.id === cur().sid);
     // 통째로 받아 두고 튼다. 다음 장면을 미리 받아 넘길 때 기다리지 않게 한다.
     const load = x => {
@@ -75,16 +93,18 @@
       if (!cur()) {
         video.pause(); $('.jvid').hidden = true; $('header p').textContent = '골 판독';
         const left = [...ms.values()].reduce((n, m) => n + (m.scenes || []).filter(s => s.clip && goalish(s) && !s.done && skipped.has(key(m.id, s))).length, 0);
-        $('.jask').innerHTML = `<div class="jend"><h3>${saved ? `${saved}개를 판독했습니다. 고맙습니다.` : '지금 판독할 장면이 없습니다.'}</h3>${left ? `<p>모르겠다고 하신 ${left}개는 다른 회원이 이어서 판독합니다.</p>${btn('again', '건너뛴 장면 다시 보기')}` : ''}${btn('close', '메인으로', '', 'goal')}</div>`;
+        const done = [...ms.values()].filter(m => seen.has(m.id)).sort((a, b) => b.date.localeCompare(a.date) || a.label - b.label);
+        $('.jask').innerHTML = `<div class="jend"><h3>${saved ? `${saved}개를 판독했습니다. 고맙습니다.` : seen.size ? '모두 보셨습니다. 고맙습니다.' : '지금 판독할 장면이 없습니다.'}</h3>${done.length ? `<p>결과가 맞나요? 틀린 장면은 「다시 보기」에서 고쳐 주세요.</p>${done.map(m => result(m, done.length === 1 || m.id === shut)).join('')}` : ''}${
+          left ? `<p>모르겠다고 하신 ${left}개는 다른 회원에게 이어서 묻습니다.</p>` : ''}${btn('close', done.length ? '맞아요, 메인으로' : '메인으로', '', 'goal')}${left ? btn('again', '모르겠다고 한 장면 다시 보기') : ''}</div>`;
         return;
       }
       const m = M();
       $('.jvid').hidden = false;
-      $('header p').innerHTML = `<b>${at + 1} / ${list.length}</b> ${F().md(m.date)} ${m.label}경기`;
-      $('.jask').innerHTML = ask(m, ui, roster);
+      $('header p').innerHTML = `<b>${fix ? '다시 보기' : `${at + 1} / ${list.length}`}</b> ${F().md(m.date)} ${m.label}경기`;
+      $('.jask').innerHTML = ask(m, ui, roster, S(), fix);
       dlg.querySelectorAll('.jask button').forEach(b => { b.disabled = busy; });
     }
-    const show = () => { ui = cur() ? firstStep(S()) : null; draw(); dlg.scrollTop = 0; if (cur()) play(); };
+    const show = () => { ui = cur() ? (fix ? { step: 'pick' } : firstStep(S())) : null; draw(); dlg.scrollTop = 0; if (cur()) play(); };
     async function put(body, say) {
       const x = cur(), before = S();
       busy = true; draw();
@@ -96,17 +116,19 @@
         else { ui = { ...(S().rev === before.rev ? ui : firstStep(S())), err }; draw(); }
         return;
       }
+      seen.add(x.mid);
       // 내가 모른다고 한 칸은 나에게 다시 묻지 않는다
       if (!S().done) { skipped.add(key(x.mid, S())); saveSkip(skipped); }
-      saved++; last = { at, x, before, say }; at++; show();
+      const count = body.result !== 'dunno';
+      if (count && !fix) saved++;
+      last = fix ? null : { at, x, before, say, count }; at++; show();
     }
     async function undo() {
       const l = last, b = l.before; last = null;
-      if (b.skip) { skipped.delete(b.skip); saveSkip(skipped); at = l.at; return show(); }
       const now = ms.get(l.x.mid).scenes.find(s => s.id === l.x.sid);
-      const { match, err } = await send(l.x.mid, l.x.sid, { rev: now.rev, ...(b.state === 'goal' ? { result: 'goal', team: b.team, og: b.og, scorer: b.scorer, assist: b.assist, noAssist: b.noAssist } : { result: 'open' }) });
+      const { match, err } = await send(l.x.mid, l.x.sid, { rev: now.rev, ...(!l.count ? { result: 'dunno', off: true } : b.state === 'goal' ? { result: 'goal', team: b.team, og: b.og, scorer: b.scorer, assist: b.assist, noAssist: b.noAssist } : { result: 'open' }) });
       if (match) ms.set(match.id, match);
-      if (!err) { saved--; skipped.delete(key(l.x.mid, now)); saveSkip(skipped); }
+      if (!err) { if (l.count) saved--; skipped.delete(key(l.x.mid, now)); saveSkip(skipped); }
       at = l.at; show();
       if (err) { ui = { ...ui, err }; draw(); }
     }
@@ -117,27 +139,29 @@
       if (act === 'close') return history.back();
       if (act === 'retry') return play();
       if (act === 'undo') return undo();
-      if (act === 'again') { skipped.clear(); saveSkip(skipped); list = queue([...ms.values()], today, skipped); at = 0; last = null; return show(); }
+      if (act === 'again') { skipped.clear(); saveSkip(skipped); fix = false; list = queue([...ms.values()], today, skipped); at = 0; last = null; return show(); }
+      if (act === 'fix') { fix = true; shut = +b.dataset.m; list = [{ mid: shut, sid: +b.dataset.s }]; at = 0; last = null; return show(); }
+      if (act === 'keep') { at++; return show(); }
       if (act === 'big') { const f = video.requestFullscreen || video.webkitEnterFullscreen; if (f) f.call(video); return; }
       if (act === 'no') return put({ result: 'no' }, '골 아님');
-      if (act === 'skip') {
-        const k = key(cur().mid, S());
-        skipped.add(k); saveSkip(skipped); last = { at, before: { skip: k }, say: '모르겠음' }; at++; return show();
-      }
-      if (act === 'back') { ui = ui.step === 'assist' ? { step: 'scorer', team: ui.team } : { step: 'pick' }; return draw(); }
+      if (act === 'skip') return put({ result: 'dunno' }, '모르겠음');
+      if (act === 'back') { ui = ui.step === 'assist' ? { step: 'scorer', team: ui.team, og: ui.og } : { step: 'pick' }; return draw(); }
       if (act === 'team') {
         const t = +b.dataset.t;
         if (!hasNames(M(), t)) return put({ result: 'goal', team: t }, `${M().teams[t]} 골`);
         ui = { step: 'scorer', team: t }; return draw();
       }
-      const goal = { result: 'goal', team: ui.team }, tn = M().teams[ui.team];
+      const goal = { result: 'goal', team: ui.team, ...(ui.og ? { og: true } : {}) }, tn = M().teams[ui.team], was = S();
+      // 이미 적힌 골의 빈칸을 모르는 것이면 기록은 두고 모른다는 것만 남긴다
+      const same = was.state === 'goal' && was.team === ui.team && !!was.og === !!ui.og;
       if (ui.step === 'scorer') {
-        if (act === 'unknown') return put(goal, `${tn} 골`);
+        if (act === 'unknown') return same && !was.scorer ? put({ result: 'dunno' }, '모르겠음') : put({ ...goal, dunno: true }, `${tn} 골`);
+        if (ui.og) return put({ ...goal, scorer: b.dataset.n }, `${who(b.dataset.n)} 자책골`);
         ui = { step: 'assist', team: ui.team, scorer: b.dataset.n }; return draw();
       }
       const g = { ...goal, scorer: ui.scorer }, say = `${who(ui.scorer)} 골`;
       if (act === 'noassist') return put({ ...g, noAssist: true }, say);
-      if (act === 'unknown') return put(g, say);
+      if (act === 'unknown') return same && was.scorer === ui.scorer && !was.done ? put({ result: 'dunno' }, '모르겠음') : put({ ...g, dunno: true }, say);
       if (act === 'name') return put({ ...g, assist: b.dataset.n }, `${say}, 도움 ${who(b.dataset.n)}`);
     });
     // 폰의 「뒤로」로도 닫힌다

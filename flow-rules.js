@@ -28,12 +28,12 @@ function merge(prev, b, now) {
   return out;
 }
 
-// 점수와 득점자. 골로 보이는 장면을 다 고르기 전에는 틀린 점수가 나갈 수 있어 적지 않는다.
+// 점수와 득점자. 골로 보이는 장면을 다 고르거나 게시 3일이 지난 뒤에 적는다. 아무도 못 고른 장면은 「확인 중」으로 남긴다.
 function resultLines(m, labelOf) {
   const j = R.judgeOf(m);
-  if (j.open || (!Array.isArray(m.score) && !(m.events || []).length)) return [];
+  if (!j.closed || (!Array.isArray(m.score) && !(m.events || []).length)) return [];
   const s = R.scoreOf(m);
-  const out = [`${R.teamName(m, 0)} ${s[0]} : ${s[1]} ${R.teamName(m, 1)}`];
+  const out = [`${R.teamName(m, 0)} ${s[0]} : ${s[1]} ${R.teamName(m, 1)}${j.open ? ` (확인 중 ${j.open}장면)` : ''}`];
   const who = (m.events || []).filter(e => e.scorer && !e.og).map(e => labelOf(e.scorer) + (e.assist ? `(도움 ${labelOf(e.assist)})` : ''));
   if (who.length) out.push('득점: ' + who.join(', '));
   return out;

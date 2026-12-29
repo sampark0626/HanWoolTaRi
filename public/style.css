@@ -1763,4 +1763,10 @@ html.judging { overflow: hidden; }
 .jask summary { min-height: 48px; padding: 12px 0; font-size: 16px; font-weight: 700; cursor: pointer; }
 .judge footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 16px 24px; padding-top: 12px; border-top: 1px solid var(--hw-gray-1); font-size: 16px; } .judge footer[hidden] { display: none; }
 .judge footer button { flex: none; }
-.jend { display: grid; gap: 12px; padding-top: 24px; } .jend p { font-size: 16px; line-height: 1.55; }
+.jend { display: grid; gap: 12px; padding-top: 8px; } .jend p { font-size: 16px; line-height: 1.55; }
+.jhint { margin: -4px 0 12px; padding: 10px 12px; font-size: 16px; font-weight: 700; background: #eef3ff; border-radius: 10px; }
+.jres { border: 1px solid #cfd4dc; border-radius: 12px; } .jask .jres summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 12px 14px; }
+.jres summary b { font-size: 18px; font-weight: 800; overflow-wrap: anywhere; } .jres summary small { font-size: 15px; font-weight: 700; color: #a34400; }
+.jres ol { margin: 0; padding: 0 14px 6px; list-style: none; } .jres li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 16px; border-top: 1px solid var(--hw-gray-1); }
+.jres li span { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; } .jres li.goal span { font-weight: 800; } .jres li button { flex: none; min-height: 44px; font-size: 15px; }
+.frdunno { margin-top: 6px; font-size: 15px; font-weight: 700; }
