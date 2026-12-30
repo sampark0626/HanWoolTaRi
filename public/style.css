@@ -1567,17 +1567,17 @@ body.acct { background: var(--hw-gray-0); }
 }
 
 /* 메인 맨 위의 「관리」: 직책이 있는 분에게만 (2026-12-25) */
-.mgcard { margin: 14px 0; padding: 16px; border-radius: 14px; background: var(--hw-black); color: #fff; }
+.mgcard { margin: 14px 0; padding: 16px; border-radius: 14px; }
 .mgcard header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.mgcard h3 { margin: 0; font-size: 18px; color: #fff; }
-.mgcard header span { font-size: 14px; color: #c3c9d4; }
-.mgcard p { margin: 8px 0 0; font-size: 15px; line-height: 1.55; color: #e3e6ec; }
+.mgcard h3 { margin: 0; font-size: 18px; }
+.mgcard header span { font-size: 14px; color: #3d4654; }
+.mgcard p { margin: 8px 0 0; font-size: 15px; line-height: 1.55; color: #3d4654; }
 .mgcard .mgbtns { margin-top: 12px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
-.mgcard .mgbtns button { min-height: 48px; border: 1px solid #3a4356; border-radius: 10px; background: #1a2130; color: #fff; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
-.mgcard .mgbtns button:hover { background: #252e40; }
-.mgcard .mgbtns button:focus-visible { outline: 3px solid #8fb0ff; outline-offset: 2px; }
-.mgcard label { display: block; margin-top: 14px; color: #fff; }
-.mgcard .sgerr { color: #ffb4a8; }
+.mgcard .mgbtns button { min-height: 48px; border: 1px solid var(--role-line); border-radius: 10px; background: #fff; color: var(--hw-black); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.mgcard .mgbtns button:hover { background: var(--hw-gray-0); }
+.mgcard .mgbtns button:focus-visible { outline: 3px solid var(--hw-blue); outline-offset: 2px; }
+.mgcard label { display: block; margin-top: 14px; }
+.mgcard .sgerr { color: #a3190f; }
 
 /* 가입 결과: 승인 여부 · 직책 · 번호 (2026-12-25) */
 .sgres { margin: 0 0 4px; }
@@ -1792,3 +1792,19 @@ html.judging { overflow: hidden; }
 .frtools a.frline { color: inherit; text-decoration: none; } .frtools a.frline i { margin-left: auto; }
 .frfold .mylist { margin-top: 12px; } .frfold .mylist .mine { padding: 8px 10px; } .frfold .mylist img { width: 34px; height: 34px; }
 .frfold > summary .frside { font-size: 16px; color: var(--hw-black); }
+
+/* 직책이 있는 분에게만 보이는 메뉴는 회색, 모두 보는 메뉴는 흰색 (단장 요청 2026-12-30).
+   펼친 내용은 읽고 적는 자리라 흰 바탕으로 둔다. */
+:root { --role: #d9dee6; --role-line: #bcc4d0; }
+.lkquick.frtools { background: var(--role); border-color: var(--role-line); overflow: hidden; }
+.lkquick.frtools > * + * { border-top-color: var(--role-line); }
+.frtools > details > summary, .frtools a.frline { background: var(--role); }
+.frtools > .frcard > summary { margin: 0 -16px; padding: 0 16px; }
+.frtools > details[open] { background: #fff; }
+.frtools > details > summary > span, .frtools a.frline i { color: #3d4654; }
+.frtools > details > summary::after, .frtools > .frvform > summary::after { border-color: #3d4654; }
+.frtools > .s-error > summary > span { color: #a3190f; }
+.frtools summary:focus-visible, .frtools a.frline:focus-visible { outline-offset: -3px; }
+.frcoach, .mgcard { background: var(--role); border: 1px solid var(--role-line); }
+.frcoach > header > span, .frcoach .frhelp { color: #3d4654; }
+#home .primary[data-pact="new"] { background: var(--role); color: var(--hw-black); border: 1px solid var(--role-line); }
