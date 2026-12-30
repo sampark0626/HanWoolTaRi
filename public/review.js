@@ -107,12 +107,13 @@
   }
   function html(data, ui) {
     if (data === undefined) return '';
-    const head = '<header><h3>영상 검토</h3><span>본인만 보임</span></header>', again = '<button type="button" class="ghost" data-rv="reload">다시 불러오기</button>';
+    const w = data && data.view ? waiting(data) : 0;
+    const head = `<summary><h3>영상 검토</h3><span>${w ? `검토할 경기 ${w}개` : data ? '검토할 경기 없음' : '확인 불가'}</span></summary><p class="frhelp">본인만 볼 수 있습니다.</p>`, again = '<button type="button" class="ghost" data-rv="reload">다시 불러오기</button>';
     if (!data) return head + '<p class="frhelp">검토 목록을 불러오지 못했습니다.</p>' + again;
     const err = ui.err ? `<p class="err" role="alert">${esc(ui.err)}</p>` : '';
     if (!data.view) return head + err + '<p class="frhelp">아직 받은 검토 목록이 없습니다. 다음 확인 때 보입니다.</p>' + again;
-    const n = waiting(data), v = data.view;
-    return `${head}<p class="frstage"><b>${n ? `검토할 경기 ${n}개` : '검토할 경기가 없습니다'}</b></p>
+    const v = data.view;
+    return `${head}
       <p class="frhelp">마지막 확인 ${hm(data.seenAt)} <button type="button" class="plainlink" data-rv="reload">새로고침</button></p>${err}
       ${v.games.map(g => game(data, g, ui)).join('')}${v.months.length ? `<details class="rvmonths" ${ui.months ? 'open' : ''}><summary>월간 영상</summary>${v.months.map(m => month(data, m, ui)).join('')}</details>` : ''}`;
   }

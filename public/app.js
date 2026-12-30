@@ -726,10 +726,13 @@
     }
 
     // --- 하이라이트 ---
-    if (CANREC || VIEW_AS || ct >= 0 || myCaps().includes('all')) G.video.push(FR.videoForm((EVENTS || {}).today));
-    if (CANREC && !VIEW_AS) G.video.unshift('<section class="frcard"><header><h3>골·도움 기록</h3></header><p class="frhelp">참석 투표한 선수만 불러와 「＋」「−」로 골·도움을 입력합니다. 저장하면 시즌 순위표에 바로 반영됩니다.</p><a class="primary linkbtn" href="/matches.html#quick">골·도움 기록하기</a> <a class="ghost linkbtn" href="/matches.html">경기·순위 전체</a></section>');
-    if (!VIEW_AS) G.video.unshift(FR.flow(FLOW), REVIEW === undefined ? '' : `<section class="frcard frflow" id="rvBox">${RV.html(REVIEW, RVUI)}</section>`);
-    G.video.push(FR.videos(MATCHES, CLIPS, vidWeeks), '<a class="ghost linkbtn" href="/matches.html">경기 기록과 순위 보기</a>');
+    // 관리하는 분에게만 보이는 것은 맨 위 한 상자에 한 줄씩 접어 둔다
+    const tools = [];
+    if (CANREC && !VIEW_AS) tools.push('<a class="frline" href="/matches.html#quick"><span>골·도움 기록</span><i>›</i></a>');
+    if (!VIEW_AS) tools.unshift(FR.flow(FLOW), REVIEW === undefined ? '' : `<details class="frcard frflow frfold" id="rvBox" data-fold="review">${RV.html(REVIEW, RVUI)}</details>`);
+    if (CANREC || VIEW_AS || ct >= 0 || myCaps().includes('all')) tools.push(FR.videoForm((EVENTS || {}).today));
+    if (tools.some(Boolean)) G.video.push(`<div class="lkquick frtools">${tools.join('')}</div>`);
+    G.video.push(FR.videos(MATCHES, CLIPS, vidWeeks));
 
     // --- 이벤트: 게시판, 그 아래 열려 있는 투표·신청 ---
     const win = KIT && KIT.winner;
@@ -747,8 +750,8 @@
           : '<button type="button" class="primary" data-go="vote">투표하러 가기</button>', !voted));
     }
     if (win) {
-      G.event.push(card('kit', '유니폼 투표 결과', `${win.voters}명 참여`,
-        `<div class="mylist"><div class="mine"><b>${win.tie ? '공동 1위' : '1위'}</b>
+      G.event.push(FR.fold('kit', '유니폼 투표 결과', esc(win.name),
+        `<p class="frhelp">${win.voters}명 참여</p><div class="mylist"><div class="mine"><b>${win.tie ? '공동 1위' : '1위'}</b>
           <img src="/kits/${win.id}.jpg?v=${V}" alt=""><span>${esc(win.name)}</span></div></div>`));
     }
     return { G, todo, teamHead };
@@ -768,7 +771,7 @@
     show('home');
     if (evFor !== voter) {                 // 다른 회원의 답·회비가 잠깐이라도 보이지 않게
       EVENTS = POSTS = DUES = undefined; MYSTATS = null; CANREC = false; evFor = voter;
-      cal = { ym: '', sel: '' }; teamSeg = -1; openPost = postEdit = 0;
+      cal = { ym: '', sel: '' }; folds = {}; teamSeg = -1; openPost = postEdit = 0;
     }
     renderHome();
     setHomeTab(homeTab, true);
@@ -972,6 +975,17 @@
     if ($('home').classList.contains('on')) renderHome();
   }
 
+  // 접었다 편 것을 기억한다 — 화면은 자료가 올 때마다 통째로 다시 그려진다
+  let folds = {};
+  const openFolds = () => document.querySelectorAll('#home [data-fold]').forEach(d => { if (d.dataset.fold in folds) d.open = folds[d.dataset.fold]; });
+  function foldClick(e) {
+    const s = e.target.closest('[data-fold] > summary'); if (!s) return;
+    const d = s.parentNode;
+    folds[d.dataset.fold] = !d.open;
+    // 접으면 그 안에서 재생하던 영상도 멈춘다
+    if (d.open && playing && d.contains(playing.fr)) { playing.fr.closest('.frvid').classList.remove('on'); playing.fr.replaceWith(playing.b); }
+  }
+
   function renderHome() {
     const { G, todo, teamHead } = homeModel();
     // 적던 글·영상 주소는 다른 자료가 늦게 도착해 다시 그려도 지우지 않는다
@@ -985,8 +999,8 @@
       $('evBox').innerHTML = EV.homeCard(EVENTS, VIEW_AS);
       if (!cal.ym && EVENTS) cal.ym = EVENTS.today.slice(0, 7);
       const day = FR.onDate(EVENTS, cal.sel);
-      $('calBox').innerHTML = EVENTS ? `<section class="frcard">${FR.calendar(EVENTS, cal)}</section>
-        <div id="calDay">${day.map(e => EV.item(e, EVENTS, VIEW_AS, true)).join('')}</div>` : '';
+      $('calBox').innerHTML = EVENTS ? FR.fold('cal', '일정 달력', EVENTS.upcoming.length ? `예정 ${EVENTS.upcoming.length}건` : '',
+        `${FR.calendar(EVENTS, cal)}<div id="calDay">${day.map(e => EV.item(e, EVENTS, VIEW_AS, true)).join('')}</div>`) : '';
       $('todo').hidden = !todo.length || VIEW_AS;
       $('todo').innerHTML = `<h3>할 일 ${todo.length}</h3>` + todo.map(t =>
         `<button type="button" class="todoit" data-go="${t.go}"${t.id ? ` data-id="${t.id}"` : ''}><span>${esc(t.text)}</span><i>›</i></button>`).join('');
@@ -997,6 +1011,7 @@
       const lines = spot + FR.duesLine(DUES);
       $('newsBox').innerHTML = (lines ? `<div class="lkquick">${lines}</div>` : '') + FR.titles(POSTS);
       $('ruleBox').innerHTML = FR.rules(POSTS);
+      openFolds();
       return;
     }
     $('secTag').textContent = SECS[hubSec].tag;
@@ -1014,6 +1029,7 @@
     $('cards').classList.toggle('lkrows', hubSec === 'me');
     if (hubSec === 'room' && EVENTS && EVENTS.upcoming[0]) $('secTag').innerHTML = `${EV.when(EVENTS.upcoming[0])} · ${EV.counts(EVENTS.upcoming[0])}`;
     $('cards').innerHTML = G[hubSec].join('');
+    openFolds();
     for (const f of keep) {
       const now = $(f.id);
       if (now && now.dataset.id === f.dataset.id) now.replaceWith(f);
@@ -1194,7 +1210,8 @@
     art.querySelector('.frfill').innerHTML = box.hidden ? FR.sceneBtn(m) : '골 판독 닫기';
   }
   function openScenes(b) {
-    const art = b.closest('.frvid'), open = art.querySelector('.frscenes').hidden;
+    const art = b.closest('.frvid'), open = art.querySelector('.frscenes').hidden, wk = b.closest('[data-fold]');
+    if (wk && !wk.open) wk.open = folds[wk.dataset.fold] = true;   // 할 일에서 바로 온 때
     document.querySelectorAll('.frscenes:not([hidden])').forEach(x => {
       const a = x.closest('.frvid'); x.hidden = true; x.innerHTML = '';
       a.querySelector('.frfill').innerHTML = FR.sceneBtn(MATCHES.find(y => y.id === SC.mid));
@@ -2103,6 +2120,7 @@
     const b = e.target.closest('.evbtn'); if (b) return replyEvent(b);
     if (e.target.closest('[data-tab="room"]')) openSec('room');          // 누가 나오는지
   });
+  $('home').addEventListener('click', foldClick);
   $('calBox').addEventListener('click', e => {
     const ev = e.target.closest('.evbtn'); if (ev) return replyEvent(ev);
     const m = e.target.closest('[data-ym]'); if (m) { cal.ym = m.dataset.ym; return renderHome(); }

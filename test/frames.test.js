@@ -381,3 +381,14 @@ test('팀정보: 팀 구성을 시작하기 전에도 감독과 고정 선수가
   assert.equal(F.teamStatus({ ...d, phase: 'done' }), '');
   assert.equal(F.withFixed(null), null);
 });
+
+test('접기: 최근 주만 펼치고, 지난 주·달력·회비 안내는 접어 둔다', () => {
+  const clip = (date, yt) => ({ date, part: '1경기', yt });
+  const html = F.videos([], [clip('2026-12-27', 'aaaaaaaaaaa'), clip('2026-12-13', 'bbbbbbbbbbb')], 6, '2026');
+  assert.deepEqual([...html.matchAll(/<details class="frweek frfold" data-fold="(w[\d-]+)"( open)?>/g)].map(m => [m[1], !!m[2]]), [['w2026-12-27', true], ['w2026-12-13', false]]);
+  assert.match(F.rules({ rules: { lines: ['가'] } }), /<details class="frcard frfold" data-fold="rules"><summary>/);
+  // 처리가 중단되면 접지 않는다
+  const f = stage => F.flow({ state: { stage, videos: 1, at: '2026-12-27T03:00:00Z' } }, Date.parse('2026-12-27T03:10:00Z'));
+  assert.match(f('error'), /data-fold="flow" open>/); assert.match(f('error'), /처리 중단/);
+  assert.match(f('idle'), /data-fold="flow"><summary>/);
+});

@@ -1291,9 +1291,9 @@ body.acct { background: var(--hw-gray-0); }
 
 /* 하이라이트 */
 .frweek + .frweek { margin-top: 14px; }
-.frweek > header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.frweek > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .frweek h3 { font-size: 20px; font-weight: 900; letter-spacing: -.02em; }
-.frweek header span { flex: none; font-size: 15px; color: #475467; }
+.frweek > summary > span { flex: none; font-size: 15px; color: #475467; }
 .frvids { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
 .frvid.on { grid-column: 1 / -1; }
 .frthumb { position: relative; display: block; width: 100%; aspect-ratio: 16/9; border: 0; border-radius: 10px; overflow: hidden; background: var(--hw-black); }
@@ -1521,8 +1521,8 @@ body.acct { background: var(--hw-gray-0); }
 .lkquick { margin-top: 14px; background: #fff; border: 1px solid var(--hw-gray-1); border-radius: 12px; }
 .lkquick .frline { margin: 0; border: 0; border-radius: 0; background: none; }
 .lkquick .frline + .frline { border-top: 1px solid var(--hw-gray-1); }
-button.frline { width: 100%; min-height: 58px; display: flex; align-items: center; gap: 10px; font-size: 17px; text-align: left; }
-button.frline b { margin-left: auto; font-weight: 800; text-align: right; } button.frline i { font-style: normal; font-size: 22px; color: #5b6472; }
+:is(button, a).frline { width: 100%; min-height: 58px; display: flex; align-items: center; gap: 10px; font-size: 17px; text-align: left; }
+:is(button, a).frline b { margin-left: auto; font-weight: 800; text-align: right; } :is(button, a).frline i { font-style: normal; font-size: 22px; color: #5b6472; }
 .todo h3 { font-size: 15px; }
 
 /* 관리 화면의 틀. 폰은 검은 머리와 메뉴, PC는 왼쪽 검은 메뉴 */
@@ -1770,3 +1770,25 @@ html.judging { overflow: hidden; }
 .jres ol { margin: 0; padding: 0 14px 6px; list-style: none; } .jres li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 16px; border-top: 1px solid var(--hw-gray-1); }
 .jres li span { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; } .jres li.goal span { font-weight: 800; } .jres li button { flex: none; min-height: 44px; font-size: 15px; }
 .frdunno { margin-top: 6px; font-size: 15px; font-weight: 700; }
+
+/* 접어 두는 상자 (단장 요청 2026-12-30) — 제목과 요점만 보이고 누르면 펼쳐진다 */
+.frfold > summary, .frtools .frvform > summary { min-height: 58px; display: flex; align-items: center; gap: 10px; list-style: none; cursor: pointer; }
+.frfold > summary::-webkit-details-marker, .frtools .frvform > summary::-webkit-details-marker { display: none; }
+.frfold > summary > span { margin-left: auto; font-size: 15px; color: #475467; text-align: right; }
+.frfold > summary::after, .frtools .frvform > summary::after { content: ''; flex: none; width: 9px; height: 9px; margin: -5px 3px 0 2px; border: solid #5b6472; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.frtools .frvform > summary::after { margin-left: auto; }
+.frfold[open] > summary::after, .frtools .frvform[open] > summary::after { margin-top: 5px; transform: rotate(-135deg); }
+.frfold > summary:focus-visible, .frtools summary:focus-visible { outline: 2px solid var(--hw-blue); outline-offset: 2px; border-radius: 12px; }
+.frcard.frfold { padding-top: 0; padding-bottom: 0; }
+.frcard.frfold[open] { padding-bottom: 16px; }
+.frweek > summary { min-height: 52px; margin-bottom: 0; }
+.frweek + .frweek { margin-top: 0; border-top: 1px solid var(--hw-gray-1); }
+.frweek[open] { padding-bottom: 14px; }
+.frtools { margin-top: 0; }
+.frtools > * { margin: 0 !important; border: 0; border-radius: 0; background: none; }
+.lkquick.frtools > * + * { border-top: 1px solid var(--hw-gray-1); }
+.frtools h3, .frtools .frline, .frtools .frvform > summary { font-size: 17px; font-weight: 700; }
+.frtools .frvform > summary { padding: 0 16px; }
+.frtools a.frline { color: inherit; text-decoration: none; } .frtools a.frline i { margin-left: auto; }
+.frfold .mylist { margin-top: 12px; } .frfold .mylist .mine { padding: 8px 10px; } .frfold .mylist img { width: 34px; height: 34px; }
+.frfold > summary .frside { font-size: 16px; color: var(--hw-black); }
