@@ -505,7 +505,7 @@
     if (!r.ok) return null;
     return r.json();
   }
-  const fetchBoard = () => fetch('/api/board').then(r => (r.ok ? r.json() : null)).catch(() => null);
+  const fetchBoard = () => fetch('/api/board').then(r => (r.ok ? r.json() : null)).then(FR.withFixed).catch(() => null);
 
   function readMe() {
     const mine = BOARD && (BOARD.members || []).find(m => m.v === voter);
@@ -709,9 +709,10 @@
         <button type="button" class="primary" data-go="coach">팀 구성 열기</button></section>`);
     }
     if (!BOARD) G.team.push('<p class="frhelp">팀 정보를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.</p>');
-    else if (BOARD.phase === 'setup') G.team.push('<p class="frhelp frempty">아직 팀을 나누기 전입니다. 팀이 정해지면 명단과 자리가 여기에 표시됩니다.</p>');
+    else if (!BOARD.teams.some(l => l.length)) G.team.push('<p class="frhelp frempty">아직 팀을 나누기 전입니다. 팀이 정해지면 명단과 자리가 여기에 표시됩니다.</p>');
     else {
-      const t = teamSeg >= 0 ? teamSeg : Math.max(mt, 0), tp = teamParts(t, voter, true), co = coachName(t);
+      const t = teamSeg >= 0 ? teamSeg : Math.max(mt, 0), tp = teamParts(t, voter, true), co = coachName(t), now = FR.teamStatus(BOARD);
+      if (now) G.team.push(`<p class="frhelp" role="status">${now}</p>`);
       G.team.push(`<div class="frseg" role="group" aria-label="팀 선택">${[0, 1].map(i =>
         `<button type="button" data-team="${i}" class="${i === t ? 'on' : ''}" aria-pressed="${i === t}" style="--tc:${esc((BOARD.colors || [])[i] || '#1f4fd8')}">
           <i></i>${esc(teamName(i))}${i === mt ? '<small>내 팀</small>' : ''}</button>`).join('')}</div>`);
@@ -1049,8 +1050,16 @@
   }
   async function refreshBoard() {
     const b = await fetchBoard();
-    if (b && $('home').classList.contains('on')) { BOARD = b; renderHome(); }
+    // 달라진 것이 없으면 다시 그리지 않는다 — 읽던 자리와 누르던 버튼이 그대로 남게
+    if (b && $('home').classList.contains('on') && JSON.stringify(b) !== JSON.stringify(BOARD)) { BOARD = b; renderHome(); }
   }
+  // 팀정보를 보고 있는 동안에는 선발과 게시가 저절로 따라온다. 선발 중 3초, 그 밖에는 10초 (단장 요청 2026-12-30)
+  const watching = () => !document.hidden && hubSec === 'team' && homeTab === 'me' && $('home').classList.contains('on');
+  (function watchTeam() {
+    setTimeout(async () => { if (watching()) await refreshBoard(); watchTeam(); },
+      BOARD && (BOARD.phase === 'draft' || BOARD.phase === 'review') ? 3000 : 10000);
+  })();
+  document.addEventListener('visibilitychange', () => { if (watching()) refreshBoard(); });
 
   // ---------- 게시판 · 하이라이트 올리기 ----------
   const whoBody = () => (VIEW_AS || $('admin').classList.contains('on') ? {} : { who: { name: voter, code: $('code').value.trim() } });

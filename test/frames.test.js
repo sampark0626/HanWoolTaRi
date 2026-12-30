@@ -367,3 +367,17 @@ test('하단 탭 빨간 점: 할 일이 있는 탭에만 붙는다', () => {
   assert.deepEqual(dots(F.tabs('me', new Set(['', 'event']))).filter(x => x[1]).map(x => x[0]), ['', 'event']);
   assert.deepEqual(dots(F.tabs('', new Set(['me']))).filter(x => x[1]).map(x => x[0]), ['me']);
 });
+
+test('팀정보: 팀 구성을 시작하기 전에도 감독과 고정 선수가 보인다', () => {
+  const b = { phase: 'setup', names: ['청', '백'], coaches: [{ v: '가', label: '가' }, null], teams: [[], []], fixed: [['나', '가'], ['다']], pool: ['라', '마'] };
+  assert.deepEqual(F.withFixed(b).teams, [['가', '나'], ['다']]);
+  assert.match(F.teamStatus(b), /나머지 2명은 감독이 선발합니다/);
+  // 아무것도 정하지 않았으면 비어 있고, 시작한 뒤에는 서버가 준 명단 그대로다
+  assert.deepEqual(F.withFixed({ phase: 'setup', coaches: [null, null], teams: [[], []], fixed: [[], []] }).teams, [[], []]);
+  const d = { ...b, phase: 'draft', turn: 1, teams: [['가', '라'], ['다']], pool: ['마'], log: [{ kind: 'pick', text: '1번째 · 청: <라>' }] };
+  assert.equal(F.withFixed(d), d);
+  assert.match(F.teamStatus(d), /<b>백<\/b> 차례이며 1명/);
+  assert.match(F.teamStatus(d), /최근 선발: 1번째 · 청: &lt;라&gt;/);
+  assert.equal(F.teamStatus({ ...d, phase: 'done' }), '');
+  assert.equal(F.withFixed(null), null);
+});

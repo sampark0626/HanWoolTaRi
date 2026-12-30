@@ -188,6 +188,25 @@
     const ds = [...new Set(w.items.map(x => x.date))], vs = [...new Set(w.items.map(x => x.vs || ''))];
     return `${w.key.slice(0, 4) === year ? '' : w.key.slice(0, 4) + '년 '}${ds.map(md).join(' · ')}${vs.length === 1 && vs[0] ? ' ' + esc(vs[0]) + '전' : ''}`;
   };
+  // ---------- 팀정보 ----------
+  // 팀 구성을 시작하기 전에는 서버의 teams 가 비어 있다. 정해진 감독과 고정 선수를 그 자리에 넣어 바로 보이게 한다 (단장 요청 2026-12-30)
+  function withFixed(b) {
+    if (!b || b.phase !== 'setup') return b;
+    const teams = [0, 1].map(t => {
+      const c = (b.coaches || [])[t], list = ((b.fixed || [])[t]) || [];
+      return [...new Set([...(c ? [c.v || c] : []), ...list])];
+    });
+    return { ...b, teams };
+  }
+  // 명단 위의 진행 상황 한 줄. 정해진 선수가 없으면 빈 글
+  function teamStatus(b) {
+    const n = (b.pool || []).length, name = t => esc((b.names || [])[t] || `${t ? 'B' : 'A'}팀`);
+    if (b.phase === 'setup') return (b.fixed || []).some(l => l.length) ? `고정 선수 명단입니다.${n ? ` 나머지 ${n}명은 감독이 선발합니다.` : ''}` : '';
+    if (b.phase === 'review') return '선수 선발을 마쳤습니다. 두 감독의 최종 확정을 기다리고 있습니다.';
+    if (b.phase !== 'draft') return '';
+    const last = (b.log || [])[0];
+    return `선수를 선발하고 있습니다. 현재 <b>${name(b.turn)}</b> 차례이며 ${n}명이 남았습니다.${last && last.kind === 'pick' ? `<br>최근 선발: ${esc(last.text)}` : ''}`;
+  }
   // ---------- 골 장면 채우기 ----------
   // 처리기가 골로 본 장면을 먼저 보여주고, 회원들이 득점자와 도움을 함께 채운다. 나머지 슈팅 장면은 접어 둔다(놓친 골 찾기).
   const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -281,7 +300,7 @@
       <p class="hintline">같은 날짜, 같은 번호의 영상이 이미 있으면 새 영상으로 바뀝니다.</p>
       <p class="err" role="alert" hidden></p><button class="primary" type="submit">등록</button></form></details>`;
 
-  const api = { TABS, HREF, md, tabs, pageTabs, plainTitle, kindBadge, left, calendar, onDate, attendance, dues, duesLine, payLinks, payAmount, titles, rules, posts, postForm, weeks, videos, scenes, sceneBtn, sceneLeft, sceneAsk, flow, videoForm, won, esc, ytId };
+  const api = { withFixed, teamStatus, TABS, HREF, md, tabs, pageTabs, plainTitle, kindBadge, left, calendar, onDate, attendance, dues, duesLine, payLinks, payAmount, titles, rules, posts, postForm, weeks, videos, scenes, sceneBtn, sceneLeft, sceneAsk, flow, videoForm, won, esc, ytId };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.Frames = api;
 })();
