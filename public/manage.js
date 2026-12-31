@@ -23,7 +23,7 @@
   const inviteText = names => `한울타리 FC 사이트 가입 안내\n\n${names.join(', ')} 님, 아래 주소에서 구글로 로그인하고 이름과 전화번호를 입력하시면 바로 가입됩니다.\n${site()}`;
 
   // ---------- 함께 쓰는 자료 ----------
-  const D = { q: '', caps: [], full: false, roster: null, acc: null, ev: null, con: null };
+  const D = { q: '', caps: [], full: false, roster: null, acc: null, ev: null, ideas: null, con: null };
   const can = c => D.full || D.caps.includes(c);
   const use = (q, me) => { D.q = q; D.full = q !== '?key=me' || ((me && me.caps) || []).includes('all'); D.caps = (me && me.caps) || []; };
   const get = (path, ok) => (ok ? call(path, D.q) : Promise.resolve(null));
@@ -82,6 +82,8 @@
         <details class="mgnames"><summary>이름 보기</summary><p>${l.map(m => esc(m.label)).join(', ')}</p></details>
         <button type="button" class="ghost" data-txt="answer">안내 문구 복사</button>`));
     }
+    const fresh = D.ideas ? D.ideas.ideas.filter(x => x.state === 'new').length : 0;
+    if (fresh) out.push(todoCard('새 건의', fresh + '건', '<button type="button" class="ghost" data-open="idea">건의함 열기</button>'));
     if (D.roster) {
       const no = D.roster.members.filter(m => m.active && m.join === 'no');
       if (no.length) out.push(todoCard('아직 가입하지 않은 활동 회원', no.length + '명', `<details class="mgnames"><summary>이름 보기</summary><p>${no.map(m => esc(m.label)).join(', ')}</p></details>
@@ -102,6 +104,7 @@
         const b = ev.target.closest('button'); if (!b) return;
         const card = b.closest('.mgtodo');
         if (b.dataset.copy) return copy(b, b.dataset.copy);
+        if (b.dataset.open) return box.go(b.dataset.open);
         if (b.dataset.addnew) return box.go('roster', b.dataset.addnew);
         if (b.dataset.txt === 'lines') return copy(b, lines());
         if (b.dataset.txt === 'invite') return copy(b, inviteText(D.roster.members.filter(m => m.active && m.join === 'no').map(m => m.label)));
@@ -123,7 +126,7 @@
     box.go = o.go; box.count = o.count;
     box.innerHTML = '<p class="note">불러오는 중…</p>';
     try {
-      await Promise.all([loadAcc(), loadRoster(), get('/api/events/admin/list', can('events')).then(j => { D.ev = j; })]);
+      await Promise.all([loadAcc(), loadRoster(), get('/api/events/admin/list', can('events')).then(j => { D.ev = j; }), get('/api/ideas/admin/list', can('idea')).catch(() => null).then(j => { D.ideas = j; })]);
       drawTodo(box);
     } catch (e) { box.innerHTML = `<p class="note">${esc(e.message)}</p>`; }
   }
@@ -330,7 +333,7 @@
 
   // ---------- 메인 맨 위의 「관리」 ----------
   // 자주 쓰는 메뉴를 바로 연다. 볼 수 없는 메뉴는 넣지 않는다.
-  const QUICK = [['todo', '할 일', 'approve'], ['roster', '회원 명부', 'members'], ['dues', '회비', 'dues'], ['cal', '일정·참석', 'events'], ['board', '팀·포메이션', 'teams']];
+  const QUICK = [['todo', '할 일', 'approve'], ['roster', '회원 명부', 'members'], ['dues', '회비', 'dues'], ['cal', '일정·참석', 'events'], ['idea', '건의함', 'idea'], ['board', '팀·포메이션', 'teams']];
   function card(me) {
     if (!me || (!(me.roles || []).length && !me.admin)) return '';
     const caps = me.caps || [];

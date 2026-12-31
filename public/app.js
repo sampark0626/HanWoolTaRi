@@ -598,6 +598,7 @@
   const RVUI = { open: '', ask: '', busy: '', err: '', months: false, draft: {} };   // 보내기 전의 표시는 여기에만 있다
   let POSTS;                              // 게시판과 회비 안내. 뜻은 위와 같다
   let statYear = 'latest', payOf = null;  // 내 기록에서 고른 연도 · 이체 창을 연 연도의 회비
+  let IDEAS, ideaUrl = '';                 // 내 건의 · 방금 만든 AI 비서용 주소
   let DUES;                               // 내 회비. 뜻은 위와 같다
   let CANREC = false;                     // 하이라이트를 올릴 수 있는 사람인지 (기록원·감독)
   let cal = { ym: '', sel: '' };          // 달력에 펼친 달 · 누른 날
@@ -755,6 +756,7 @@
         `<p class="frhelp">${win.voters}명 참여</p><div class="mylist"><div class="mine"><b>${win.tie ? '공동 1위' : '1위'}</b>
           <img src="/kits/${win.id}.jpg?v=${V}" alt=""><span>${esc(win.name)}</span></div></div>`));
     }
+    G.event.push(Ideas.member(IDEAS, VIEW_AS));
     return { G, todo, teamHead };
   }
 
@@ -771,7 +773,7 @@
     if (homeTab === 'coach' && coachTeamOf(voter) < 0) homeTab = 'me';
     show('home');
     if (evFor !== voter) {                 // 다른 회원의 답·회비가 잠깐이라도 보이지 않게
-      EVENTS = POSTS = DUES = undefined; MYSTATS = null; statYear = 'latest'; CANREC = false; evFor = voter;
+      EVENTS = POSTS = DUES = IDEAS = undefined; MYSTATS = null; statYear = 'latest'; CANREC = false; evFor = voter;
       cal = { ym: '', sel: '' }; folds = {}; teamSeg = -1; openPost = postEdit = 0;
     }
     renderHome();
@@ -903,6 +905,45 @@
     if ($('home').classList.contains('on')) renderHome();
   }
 
+  // ---------- 건의함 ----------
+  async function loadIdeas() {
+    if (VIEW_AS) return;
+    const who = voter;
+    const j = await fetch('/api/ideas?member=' + encodeURIComponent(who), { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    if (voter !== who) return;
+    IDEAS = j;
+    if ($('home').classList.contains('on')) renderHome();
+  }
+  async function addIdea(f) {
+    if (await sendForm(f, v => postJson('/api/ideas/add', { text: v.text, member: voter }))) { f.reset(); await loadIdeas(); }
+  }
+  async function delIdea(b) {
+    if (!window.confirm('이 건의를 삭제하시겠습니까?')) return;
+    b.disabled = true;
+    try { await postJson('/api/ideas/del', { id: +b.dataset.ideadel, member: voter }); } catch (e) { window.alert(e.message); }
+    loadIdeas();
+  }
+  const ideaQ = () => '?key=' + encodeURIComponent(AKEY);
+  async function renderAdIdea() {
+    const j = await fetch('/api/ideas/admin/list' + ideaQ(), { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    $('adIdea').innerHTML = j ? Ideas.admin(j, ideaUrl) : '<p class="note">불러오지 못했습니다. 잠시 후 다시 열어 주세요.</p>';
+  }
+  async function ideaLink(b) {
+    const act = b.dataset.idealink;
+    if (act === 'copy') {
+      try { await navigator.clipboard.writeText(ideaUrl); b.textContent = '복사했습니다'; } catch (e) { getSelection().selectAllChildren($('ideaUrl')); b.textContent = '주소를 길게 눌러 복사해 주세요'; }
+      return;
+    }
+    if (act === 'off' && !window.confirm('AI 비서용 주소를 차단합니다. 듀엣이 건의함을 읽거나 답변할 수 없습니다.')) return;
+    if (act === 'new' && b.textContent.includes('교체') && !window.confirm('새 주소를 만들면 지금 주소는 바로 차단됩니다. 듀엣에도 새 주소를 알려 주셔야 합니다.')) return;
+    b.disabled = true;
+    try {
+      const j = await postJson('/api/ideas/admin/link' + ideaQ(), act === 'off' ? { remove: true } : {});
+      ideaUrl = j.path ? location.origin + j.path : '';
+      renderAdIdea();
+    } catch (e) { b.disabled = false; $('ideaErr').textContent = e.message; $('ideaErr').hidden = false; }
+  }
+
   // 경기영상·내 기록은 회원 화면이 뜬 뒤 받아 와서 채운다 (첫 화면을 붙잡지 않는다)
   async function loadFlow() {
     const who = voter;
@@ -957,7 +998,7 @@
   }
   async function loadHomeExtras() {
     const who = voter;
-    loadDues();
+    loadDues(); loadIdeas();
     loadPosts().then(() => { if (voter === who && $('home').classList.contains('on')) renderHome(); });
     const [ms, st, meta] = await Promise.all([
       MATCHES ? MATCHES : fetch('/api/matches').then(r => (r.ok ? r.json() : { matches: [] })).then(j => { CLIPS = j.clips || CLIPS; if (j.flow) loadFlow(); return j.matches || []; }).catch(() => []),
@@ -1003,7 +1044,7 @@
   function renderHome() {
     const { G, todo, teamHead } = homeModel();
     // 적던 글·영상 주소는 다른 자료가 늦게 도착해 다시 그려도 지우지 않는다
-    const keep = ['postForm', 'vidForm'].map(id => $(id)).filter(Boolean);
+    const keep = ['postForm', 'vidForm', 'ideaForm'].map(id => $(id)).filter(Boolean);
     const vidOpen = !!document.querySelector('.frvform[open]');
     $('frTabs').innerHTML = FR.tabs(hubSec === 'room' ? '' : hubSec, new Set(VIEW_AS ? [] : todo.map(t => t.sec)));
     $('hub').hidden = !!hubSec;
@@ -1504,7 +1545,7 @@
     show('start'); window.scrollTo(0, 0);
   }
   // 이 탭을 볼 수 있나: 비밀번호나 회장이면 전부, 아니면 직책에 맞는 것만
-  const TABCAP = { todo: 'approve', roster: 'members', cal: 'events', board: 'teams', kit: 'kit', dues: 'dues' };
+  const TABCAP = { todo: 'approve', roster: 'members', cal: 'events', board: 'teams', kit: 'kit', dues: 'dues', idea: 'idea' };
   const canTab = t => AKEY !== 'me' || myCaps().includes('all') || myCaps().includes(TABCAP[t]);
   // 큰 메뉴 다섯 안에 작은 메뉴를 묶는다. 쓸 수 없는 것은 보이지 않는다 (총무 요청 2026-12-24).
   const MENU = [
@@ -1512,7 +1553,7 @@
     ['회원', [['roster', '회원 명부'], ['roles', '직책']]],
     ['경기·팀', [['cal', '일정·참석'], ['board', '팀 구성'], ['teams', '팀 보기'], ['pos', '포지션']]],
     ['유니폼', [['kit', '유니폼']]],
-    ['소식·회비', [['posts', '글·영상'], ['dues', '회비']]],
+    ['소식·회비', [['posts', '글·영상'], ['dues', '회비'], ['idea', '건의함']]],
   ].map(([name, subs]) => ({ name, subs }));
   let adCount = 0;                        // 할 일 종류 수. 「할 일」을 열어 본 뒤에 메뉴에 붙는다
   let adAdd = '';                         // 「할 일」에서 명부에 넣으려고 고른 새 회원 이름
@@ -1599,6 +1640,7 @@
     $('adCal').hidden = adTab !== 'cal';
     $('adPosts').hidden = adTab !== 'posts';
     $('adDues').hidden = adTab !== 'dues';
+    $('adIdea').hidden = adTab !== 'idea';
     $('adTeams').hidden = adTab !== 'teams';
     $('adPos').hidden = adTab !== 'pos';
     $('adBoard').hidden = adTab !== 'board';
@@ -1612,6 +1654,7 @@
     if (adTab === 'cal') { renderAdCal(); return; }
     if (adTab === 'posts') { postEdit = 0; renderAdPosts(); return; }
     if (adTab === 'dues') { renderAdDues(); return; }
+    if (adTab === 'idea') { ideaUrl = ''; renderAdIdea(); return; }
     if (adTab === 'kit') { renderAdKit(); return; }        // 보드 정보가 없어도 열린다
     if (!BOARD) {
       $('adTeams').innerHTML = $('adPos').innerHTML =
@@ -2159,9 +2202,10 @@
   $('adCal').addEventListener('change', e => { if (e.target.name === 'kind') evTitleLabel(); });
   $('cards').addEventListener('click', e => {
     const ft = e.target.closest('[data-foot]'); if (ft) return saveFoot(ft);
-    const x = e.target.closest('[data-season],[data-pact],[data-post],[data-team],[data-share],[data-tab],[data-weeks],[data-flow],[data-rv],[data-fill],[data-sc],.frthumb,[data-go]'); if (!x) return;
+    const x = e.target.closest('[data-season],[data-ideadel],[data-pact],[data-post],[data-team],[data-share],[data-tab],[data-weeks],[data-flow],[data-rv],[data-fill],[data-sc],.frthumb,[data-go]'); if (!x) return;
     const d = x.dataset;
     if (d.season) return seasonPick(x);
+    if (d.ideadel) return delIdea(x);
     if (d.flow) return flowAct(x);
     if (d.rv) return rvAct(x);
     if (d.fill) return openScenes(x);
@@ -2190,7 +2234,7 @@
   });
   $('cards').addEventListener('toggle', e => { if (e.target.matches('.rvmonths')) RVUI.months = e.target.open; }, true);
   window.addEventListener('beforeunload', e => { if (Object.values(RVUI.draft).some(d => !RV.empty(d))) e.preventDefault(); });
-  $('cards').addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'postForm') savePost(e.target); if (e.target.id === 'vidForm') saveVideo(e.target); });
+  $('cards').addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'postForm') savePost(e.target); if (e.target.id === 'vidForm') saveVideo(e.target); if (e.target.id === 'ideaForm') addIdea(e.target); });
   $('adPosts').addEventListener('click', e => {
     const x = e.target.closest('[data-pact],[data-post]'); if (!x) return;
     if (x.dataset.pact) return postAct(x);
@@ -2203,6 +2247,11 @@
     if (f.id === 'vidForm') saveVideo(f);
     if (f.id === 'rulesForm') sendForm(f, v => postJson('/api/posts/admin/rules?key=' + encodeURIComponent(AKEY), v)).then(ok => { if (ok) renderAdPosts(); });
   });
+  $('adIdea').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (await sendForm(e.target, v => postJson('/api/ideas/admin/decide' + ideaQ(), { ...v, id: +e.target.dataset.idea }))) renderAdIdea();
+  });
+  $('adIdea').addEventListener('click', e => { const b = e.target.closest('[data-idealink]'); if (b) ideaLink(b); });
   $('adDues').addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'payForm') savePay(e.target); else uploadDues(e.target); });
   $('adDues').addEventListener('click', async e => {
     if (e.target.id === 'payOff' && window.confirm('회원 화면에서 「이체하기」 버튼을 삭제합니다. 저장한 계좌도 삭제됩니다.')) {

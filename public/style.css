@@ -1814,3 +1814,19 @@ html.judging { overflow: hidden; }
 .frseason button { flex: none; min-height: 44px; padding: 0 18px; border: 1px solid var(--hw-gray-1); border-radius: 999px; background: #fff; color: var(--hw-black); font-size: 16px; font-weight: 700; }
 .frcard .frseason { margin-top: 10px; }
 .frseason .on { background: var(--hw-blue); border-color: var(--hw-blue); color: #fff; }
+
+/* 건의함 */
+.idbox .evform { margin: 10px 0 0; padding: 0; border: 0; }
+.idlist { list-style: none; margin: 14px 0 0; padding: 0; }
+.idlist > li { padding: 12px 0; border-top: 1px solid var(--hw-gray-1); }
+.idhead { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
+.idhead time { flex: none; color: var(--mute); }
+.idhead .plainlink { flex: none; width: auto; margin: 0 0 0 auto; padding: 0 4px; min-height: 44px; }
+.idst { padding: 2px 9px; border-radius: 999px; background: var(--role); font-size: 13px; font-weight: 700; font-style: normal; }
+.idst.s-new { background: #e7eefc; color: var(--hw-blue); }
+.idst.s-done { background: #e3f3e8; color: #14612f; }
+.idtext, .idreply { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.idreply { padding: 8px 12px; border-radius: 8px; background: #eef1f5; }
+.idend { margin-top: 14px; } .idend summary { min-height: 44px; line-height: 44px; cursor: pointer; font-weight: 700; }
+.idlink { padding: 10px 12px; border-radius: 8px; background: #eef1f5; overflow-wrap: anywhere; }
+.idacts { display: flex; gap: 8px; margin-top: 10px; }

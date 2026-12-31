@@ -607,6 +607,13 @@ try {
   console.error('[회비] 시작 실패 — 나머지는 그대로 동작합니다:', e);
 }
 
+// ---------- 건의함 ----------
+try {
+  require('./idea-routes')(app, { store: require('./idea-store')(pgPool), settings, ROSTER, LABELS, guard, login, accounts, IS_PROD });
+} catch (e) {
+  console.error('[건의함] 시작 실패 — 나머지는 그대로 동작합니다:', e);
+}
+
 const PORT = process.env.PORT || 3000;
 require('./keepalive').start({ url: process.env.RENDER_EXTERNAL_URL });
 app.listen(PORT, () => console.log(
