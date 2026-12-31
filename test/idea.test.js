@@ -101,6 +101,17 @@ test('AI 비서 답변: 처리 중인 것만 적고, 사람이 처리한 건의�
   assert.ok(!(await call.page(url)).text.includes('<form'));                                         // 적을 것이 없으면 칸도 없다
 });
 
+test('사용 안내: 지금 화면의 메뉴와 버튼 이름을 담고, 답변 페이지에 나온다', async t => {
+  const fs = require('node:fs'), path = require('node:path'), read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const guide = read('agent-guide.md'), tabs = require('../public/frames').tabs('', new Set());
+  for (const [, name] of tabs.matchAll(/>([가-힣]+)</g)) assert.ok(guide.includes(name), '메뉴 ' + name);
+  // 안내에 「 」로 적은 이름은 화면 코드에 그대로 있어야 한다. 버튼 이름을 바꾸면 여기서 걸린다
+  const ui = fs.readdirSync(path.join(__dirname, '../public')).filter(f => /\.(js|html)$/.test(f)).map(f => read('public/' + f)).join('\n');
+  for (const [, name] of guide.matchAll(/「([^」]+)」/g)) assert.ok(ui.includes(name), '화면에 없는 이름: ' + name);
+  const call = await serve(t), url = (await call('/admin/link?key=me', {}, '박민수')).body.path;
+  assert.match((await call.page(url)).text, /<h3>골 판독<\/h3>/);
+});
+
 test('가리기와 고르기: 날짜는 남기고, 오래전에 끝난 건의는 뺀다', () => {
   assert.equal(R.mask('2026-12-27 경기, 계좌 3333 01 1234567', []), '2026-12-27 경기, 계좌 (번호)');
   const now = Date.parse('2027-02-01T00:00:00Z'), x = (id, state, decidedAt) => ({ id, state, text: 't', by: '김철수', at: '2026-12-01T00:00:00Z', decidedAt });

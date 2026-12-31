@@ -11,6 +11,8 @@ const crypto = require('crypto');
 const form = require('express').urlencoded({ extended: false, limit: '16kb' });
 const R = require('./idea-rules');
 const LINK = 'idea_link';
+// 듀엣이 답변할 때 읽는 플랫폼 사용 안내. 회원 화면이 바뀌면 함께 고친다
+const GUIDE = require('fs').readFileSync(require('path').join(__dirname, 'agent-guide.md'), 'utf8');
 
 module.exports = function mountIdeas(app, deps) {
   const { store, settings, LABELS = {}, ROSTER, guard, IS_PROD, accounts = null, login = require('./login-gate').OFF } = deps;
@@ -83,7 +85,7 @@ module.exports = function mountIdeas(app, deps) {
       res.status(503).send('<!doctype html><meta charset="utf-8"><p>건의함을 불러오지 못했습니다. 잠시 후 다시 열어 주세요.</p>');
     }
   };
-  const draw = async (res, note) => res.send(R.agentPage(R.forAgent(await store.all(), await names()), Date.now(), note));
+  const draw = async (res, note) => res.send(R.agentPage(R.forAgent(await store.all(), await names()), Date.now(), note, GUIDE));
   app.get('/agent/ideas/:token', page((req, res) => draw(res, req.query.ok ? '답변을 등록했습니다.' : '')));
   app.post('/agent/ideas/:token', form, page(async (req, res) => {
     try {
