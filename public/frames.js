@@ -82,8 +82,14 @@
   }
 
   // ---------- 내 회비 ----------
+  // ---------- 연도 (단장 요청 2026-12-31) ----------
+  // 회비·기록·하이라이트를 해마다 나눠 보여준다. 고를 해가 하나뿐이면 버튼은 나오지 않는다.
+  const thisYear = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 4);
+  const seasonTabs = (kind, years, cur) => (years.length < 2 ? '' : `<div class="frseason" role="group" aria-label="연도 선택">${years.map(y =>
+    `<button type="button" data-season="${kind}" data-y="${y}" class="${y === cur ? 'on' : ''}" aria-pressed="${y === cur}">${y}년</button>`).join('')}</div>`);
+
   // 연중 미납은 정상이다(회비는 연말까지 받는다). 재촉하는 말을 쓰지 않는다.
-  const NOTDUE = { 면제: '올해 회비는 면제입니다', 휴면: '올해 회비 대상이 아닙니다', 객원: '객원회원은 회비가 없습니다', 가족: '회비 대상이 아닙니다' };
+  const NOTDUE = { 면제: '회비 면제입니다', 휴면: '회비 대상이 아닙니다', 객원: '객원회원은 회비가 없습니다', 가족: '회비 대상이 아닙니다' };
   const left = m => (NOTDUE[m.state] && !m.target ? NOTDUE[m.state] : m.unpaid ? `${won(m.unpaid)} 남았습니다` : '납부 완료');
   function dues(d) {
     if (d === undefined) return card('내 회비', '<p class="frhelp">불러오는 중…</p>');
@@ -91,20 +97,25 @@
       : { phone: '본인 확인을 위해 전화번호를 한 번만 확인해 주세요.', 'phone-wait': '입력하신 새 전화번호를 총무가 명부에 옮기면 회비가 보입니다.',
         'login-off': '구글 로그인이 열리면 본인 회비를 여기서 볼 수 있습니다.', empty: '아직 회비 내역이 등록되지 않았습니다.',
         none: '장부에서 회원님을 찾지 못했습니다. 총무에게 문의해 주세요.' }[d.state];
-    if (say) return card('내 회비', `<p class="frhelp">${say}</p>${d && d.state === 'phone' ? '<a class="primary linkbtn" href="/account.html">전화번호 확인하기</a>' : ''}`);
+    const past = ((d && d.past) || []).map(x => duesCard({ ...x, pay: d.pay })).join('');
+    if (say) return card('내 회비', `<p class="frhelp">${say}</p>${d && d.state === 'phone' ? '<a class="primary linkbtn" href="/account.html">전화번호 확인하기</a>' : ''}`) + past;
+    return duesCard(d) + past;
+  }
+  // 한 해가 한 상자다
+  function duesCard(d) {
     const t = left(d.me), side = !!d.me.target;
-    return side ? fold('dues', `${d.year}년 회비`, `<b class="frside">${t}</b>`, duesBody(d)) : card(`${d.year}년 회비`, `<p class="frhelp">${t}</p>` + duesBody(d));
+    return side ? fold('dues' + d.year, `${d.year}년 회비`, `<b class="frside">${t}</b>`, duesBody(d)) : card(`${d.year}년 회비`, `<p class="frhelp">${t}</p>` + duesBody(d));
   }
   // 얼마 중 얼마를, 언제 냈는지
   function duesBody(d) {
     const m = d.me, pct = m.target ? Math.min(100, Math.round(m.paid / m.target * 100)) : 0;
     return `${m.target ? `<div class="frbar" role="img" aria-label="${pct}퍼센트 납부"><i style="width:${pct}%"></i></div>
-        <p class="frsum"><span>납부액 <b>${won(m.paid)}</b></span><span>${m.state === '직책' ? '상조비' : '올해 회비'} <b>${won(m.target)}</b></span></p>` : ''}
+        <p class="frsum"><span>납부액 <b>${won(m.paid)}</b></span><span>${m.state === '직책' ? '상조비' : '회비'} <b>${won(m.target)}</b></span></p>` : ''}
       ${m.rows.length || m.target ? `<h4 class="frsub">납부 내역<span>${md(d.asOf)} 기준</span></h4>` : ''}
-      ${m.rows.length ? `<ul class="frrows">${m.rows.map(r => `<li><span>${r.date ? md(r.date) : '전년도 선납'}</span><b>${won(r.amount)}</b></li>`).join('')}</ul>`
-        : m.target ? '<p class="frhelp">올해 납부 내역이 없습니다.</p>' : ''}
-      ${d.pay && m.unpaid ? '<button type="button" class="primary" data-pay>이체하기</button>' : ''}
-      ${m.unpaid ? '<p class="frhelp">납부 기한은 연말까지입니다</p>' : ''}`;
+      ${m.rows.length ? `<ul class="frrows">${m.rows.map(r => `<li><span>${r.date ? (r.date.slice(0, 4) === d.year ? '' : r.date.slice(0, 4) + '년 ') + md(r.date) : '전년도 선납'}</span><b>${won(r.amount)}</b></li>`).join('')}</ul>`
+        : m.target ? '<p class="frhelp">납부 내역이 없습니다.</p>' : ''}
+      ${d.pay && m.unpaid ? `<button type="button" class="primary" data-pay="${d.year}">이체하기</button>` : ''}
+      ${m.unpaid && d.year === thisYear() ? '<p class="frhelp">납부 기한은 연말까지입니다</p>' : ''}`;
   }
   // 송금 앱을 받는 계좌와 금액이 채워진 채로 연다. 보내는 것은 회원이 앱에서 한다.
   //   카카오페이: 공식 「계좌송금 앱링크 가이드」의 money/to/bank 를 카카오톡 안에서 연다
@@ -115,8 +126,9 @@
   });
   const payAmount = (s, max) => { const n = Number(String(s).replace(/[^\d]/g, '')); return Number.isInteger(n) && n >= 1000 && n <= max ? n : 0; };
   // 메인에는 한 줄로 두고, 누르면 그 자리에서 내역이 펼쳐진다. 볼 수 있을 때만 나온다.
-  const duesLine = d => (d && d.state === 'ok'
-    ? `<details class="frline"><summary><span>내 회비</span><b>${left(d.me)}</b><i>›</i></summary>${duesBody(d)}</details>` : '');
+  // 지난해 것은 남은 금액이 있을 때만 메인에 보인다.
+  const duesLine = d => (d ? [...(d.state === 'ok' ? [d] : []), ...(d.past || []).filter(x => x.me.unpaid)] : []).map(x =>
+    `<details class="frline"><summary><span>${x.year}년 회비</span><b>${left(x.me)}</b><i>›</i></summary>${duesBody({ ...x, pay: d.pay })}</details>`).join('');
 
   // ---------- 게시판 ----------
   const titles = (P, n = 3) => {
@@ -187,9 +199,9 @@
     return [...by].sort((p, q) => q[0].localeCompare(p[0])).map(([key, items]) => ({ key, items }));
   }
   // 한 주의 제목. 상대가 하나면 같이 적는다.
-  const weekName = (w, year) => {
+  const weekName = w => {
     const ds = [...new Set(w.items.map(x => x.date))], vs = [...new Set(w.items.map(x => x.vs || ''))];
-    return `${w.key.slice(0, 4) === year ? '' : w.key.slice(0, 4) + '년 '}${ds.map(md).join(' · ')}${vs.length === 1 && vs[0] ? ' ' + esc(vs[0]) + '전' : ''}`;
+    return `${ds.map(md).join(' · ')}${vs.length === 1 && vs[0] ? ' ' + esc(vs[0]) + '전' : ''}`;
   };
   // ---------- 팀정보 ----------
   // 팀 구성을 시작하기 전에는 서버의 teams 가 비어 있다. 정해진 감독과 고정 선수를 그 자리에 넣어 바로 보이게 한다 (단장 요청 2026-12-30)
@@ -260,12 +272,16 @@
       ${rest.length ? `<details${!main.length || (ui && (ui.more || rest.some(s => s.id === ui.sid))) ? ' open' : ''} data-more><summary>누락된 골 확인 · 다른 슈팅 장면 ${rest.length}개</summary><ol>${rest.map(row).join('')}</ol></details>` : ''}`;
   }
   const sceneBtn = m => { const n = sceneLeft(m); return m.scenes.some(goalish) ? (n ? `골 판독하기 <b>${n}</b>` : '골 판독 보기') : '골 장면 찾기'; };
-  function videos(ms, clips, show = 6, year = String(new Date().getFullYear())) {
+  // sel: 고른 연도. 비어 있으면 영상이 있는 가장 최근 해
+  function videos(ms, clips, show = 6, sel = '', now = thisYear()) {
     if (!ms) return '<p class="frhelp">불러오는 중…</p>';
-    const ws = weeks(ms, clips);
+    const has = [...new Set([...ms.filter(m => m.video && m.date), ...(clips || [])].map(x => x.date.slice(0, 4)))].sort().reverse();
+    const year = sel || has[0] || now, of = l => (l || []).filter(x => (x.date || '').slice(0, 4) === year);
+    const tabs = seasonTabs('video', [...new Set([now, ...has])].sort().reverse(), year), ws = weeks(of(ms), of(clips));
+    if (!ws.length && has.length) return `${tabs}<p class="frhelp frempty">${year}년에 등록된 하이라이트가 없습니다.</p>`;
     if (!ws.length) return '<p class="frhelp frempty">아직 등록된 하이라이트가 없습니다.</p>';
     // 가장 최근 주만 펼쳐 둔다
-    return ws.slice(0, show).map((w, i) => fold('w' + w.key, weekName(w, year), `${w.items.length}편`, `
+    return tabs + ws.slice(0, show).map((w, i) => fold('w' + w.key, weekName(w), `${w.items.length}편`, `
       <div class="frvids">${w.items.map(x => `<article class="frvid"><button type="button" class="frthumb" ${x.yt ? `data-yt="${x.yt}"` : ''} aria-label="${esc(md(x.date) + ' ' + x.part)} 재생">
           ${x.yt ? `<img src="https://i.ytimg.com/vi/${x.yt}/mqdefault.jpg" width="320" height="180" alt="" loading="lazy">` : ''}<i></i></button>
         <h4>${esc(x.part)}${x.score ? ` <span>${esc(x.score)}</span>` : ''}</h4>
@@ -306,7 +322,7 @@
       <p class="hintline">같은 날짜, 같은 번호의 영상이 이미 있으면 새 영상으로 바뀝니다.</p>
       <p class="err" role="alert" hidden></p><button class="primary" type="submit">등록</button></form></details>`;
 
-  const api = { fold, withFixed, teamStatus, TABS, HREF, md, tabs, pageTabs, plainTitle, kindBadge, left, calendar, onDate, attendance, dues, duesLine, payLinks, payAmount, titles, rules, posts, postForm, weeks, videos, scenes, sceneBtn, sceneLeft, sceneAsk, flow, videoForm, won, esc, ytId };
+  const api = { fold, seasonTabs, thisYear, withFixed, teamStatus, TABS, HREF, md, tabs, pageTabs, plainTitle, kindBadge, left, calendar, onDate, attendance, dues, duesLine, payLinks, payAmount, titles, rules, posts, postForm, weeks, videos, scenes, sceneBtn, sceneLeft, sceneAsk, flow, videoForm, won, esc, ytId };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.Frames = api;
 })();

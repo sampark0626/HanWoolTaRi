@@ -15,7 +15,7 @@
 
   const S = {
     meta: null, auth: null, sort: 'points',
-    filt: { year: '', kind: '' },
+    filt: { year: (/[?&]year=(\d{4})/.exec(location.search) || [])[1] || 'latest', kind: '' },      // latest = 기록이 있는 가장 최근 해
     cur: null,                 // 보고 있는 경기 상세
     edit: null,                // 고치는 중인 라인업 사본
     ev: null,                  // 골 입력 칸 초안 {id|null, team, scorer, assist, minute, og}
@@ -142,8 +142,7 @@
   function filters(withKind = true) {
     const years = (S.meta && S.meta.years) || [];
     return `<div class="m-filters">
-      <select id="fYear" aria-label="연도"><option value="">전체 기간</option>
-        ${years.map(y => `<option value="${y}"${S.filt.year === y ? ' selected' : ''}>${y}년</option>`).join('')}</select>
+      <select id="fYear" aria-label="연도">${years.map(y => `<option value="${y}"${S.year === y ? ' selected' : ''}>${y}년</option>`).join('')}<option value=""${S.year ? '' : ' selected'}>전체 기간</option></select>
       ${withKind ? `<select id="fKind" aria-label="경기 종류"><option value="">모든 경기</option>
         <option value="scrimmage"${S.filt.kind === 'scrimmage' ? ' selected' : ''}>청백전</option>
         <option value="opponent"${S.filt.kind === 'opponent' ? ' selected' : ''}>상대팀 경기</option></select>` : ''}
@@ -200,14 +199,14 @@
   }
   async function showList() {
     const r = await api('GET', '/api/matches' + qs());
-    if (S.meta) S.meta.years = r.years;
+    if (S.meta) S.meta.years = r.years; S.year = r.year || '';
     const v = $('view');
     const rows = [
       ...r.matches.map(m => ({ date: m.date, html: matchCard(m) })),
       ...(r.quick || []).map(q => ({ date: q.date, html: quickCard(q) })),
     ].sort((a, b) => b.date.localeCompare(a.date));            // 날짜 내림차순 — 같은 날은 자세한 경기 → 간단 기록 순(안정 정렬)
     v.innerHTML = filters()
-      + (S.auth && !S.filt.year && !S.filt.kind ? startHtml(r.matches) : '')
+      + (S.auth && ['', 'latest', todayKst().slice(0, 4)].includes(S.filt.year) && !S.filt.kind ? startHtml(r.matches) : '')
       + (rows.length ? rows.map((x, i) => `${i && rows[i - 1].date === x.date ? '' : `<h3 class="b-h m-day">${x.date.slice(0, 4) === todayKst().slice(0, 4) ? '' : x.date.slice(0, 4) + '년 '}${md(x.date)}</h3>`}${x.html}`).join('')
         : `<p class="m-empty">아직 기록된 경기가 없습니다.</p>`);
     bindFilters();
@@ -620,7 +619,7 @@
   ];
   async function showStats() {
     const r = await api('GET', '/api/match-stats' + qs());
-    if (S.meta) S.meta.years = r.years;
+    if (S.meta) S.meta.years = r.years; S.year = r.year || '';
     const key = S.sort;
     const rows = r.rows.slice().sort((a, b) => b[key] - a[key] || b.points - a.points || b.minutes - a.minutes
       || a.label.localeCompare(b.label, 'ko'));
@@ -877,7 +876,7 @@
   async function showPlayer(name) {
     const p = new URLSearchParams(qs().slice(1)); p.set('name', name);
     const r = await api('GET', '/api/match-stats/player?' + p.toString());
-    if (S.meta) S.meta.years = r.years;
+    if (S.meta) S.meta.years = r.years; S.year = r.year || '';
     $('view').innerHTML = `<a class="m-back" href="#stats">← 기록 순위</a>
       <div class="b-card"><h2>${esc(r.label)} ${badge(r.mainPos)}</h2>
         <p>${r.apps}경기${r.w + r.d + r.l ? ` · ${r.w}승 ${r.d}무 ${r.l}패` : ''}${r.og ? ` · 자책골 ${r.og}` : ''}</p></div>

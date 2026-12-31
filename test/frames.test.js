@@ -148,6 +148,45 @@ test('회비: 로그인한 본인 것만, 정해진 칸만 내려간다', async 
   assert.equal((await call('/dues?key=X&member=' + encodeURIComponent('김철수'))).status, 403);
 });
 
+test('회비: 연도마다 따로 두고, 새해 것을 올려도 지난해 내역이 남는다', async t => {
+  const call = await serve(t, { loginOn: true }), y27 = structuredClone(DUES);
+  Object.assign(y27, { year: '2027', asOf: '2027-01-05' });
+  y27.members = { 김철수: { target: 360000, paid: 0, unpaid: 360000, state: '미납', rows: [] }, 박민수: { target: 0, paid: 0, unpaid: 0, state: '면제', rows: [] } };
+  await call('/dues/admin/upload?key=K', y27);
+  await call('/dues/admin/upload?key=K', DUES);                                      // 지난해 것을 나중에 올려도 새해가 먼저
+  let r = (await call('/dues', null, '김철수')).body;
+  assert.deepEqual([r.year, r.me.unpaid, r.past.map(p => [p.year, p.me.unpaid])], ['2027', 360000, [['2026', 270000]]]);
+  assert.match(F.dues(r), /2027년 회비[\s\S]*360,000원 남았습니다[\s\S]*2026년 회비[\s\S]*270,000원 남았습니다/);
+  assert.deepEqual([...F.duesLine(r).matchAll(/<summary><span>(\d+)년/g)].map(m => m[1]), ['2027', '2026']);
+  for (const html of [F.dues({ ...r, pay: {} }), F.duesLine({ ...r, pay: {} })]) assert.deepEqual([...html.matchAll(/data-pay="(\d+)"/g)].map(m => m[1]), ['2027', '2026']);
+  r = (await call('/dues', null, '이영희')).body;                                     // 새해 명단에 없는 분도 지난해 내역은 본다
+  assert.deepEqual([r.state, r.past.length, F.duesLine(r)], ['none', 1, '']);
+  assert.deepEqual((await call('/dues', null, '박민수')).body.past, []);
+  assert.deepEqual((await call('/dues/admin/info?key=K')).body.years.map(x => [x.year, x.count]), [['2027', 2], ['2026', 2]]);
+  assert.equal((await call('/dues/admin/clear?key=K', {})).status, 400);
+  await call('/dues/admin/clear?key=K', { year: '2027' });
+  r = (await call('/dues', null, '김철수')).body;
+  assert.deepEqual([r.year, r.past], ['2026', []]);
+});
+
+test('회비: 연도를 나누기 전에 저장한 한 해치도 그대로 읽는다', async () => {
+  const settings = memSettings(), app = express(); await settings.set('dues_doc', JSON.stringify(DUES));
+  require('../dues-routes')(app, { settings, ROSTER, guard: () => true });
+  const srv = app.listen(0); await new Promise(r => srv.once('listening', r));
+  const r = await (await fetch(`http://127.0.0.1:${srv.address().port}/api/dues?key=K&member=` + encodeURIComponent('김철수'))).json();
+  srv.close();
+  assert.deepEqual([r.year, r.me.paid, r.past], ['2026', 90000, []]);
+});
+
+test('하이라이트: 연도를 고르면 그 해 영상만, 고르지 않으면 영상이 있는 최근 해', () => {
+  const clips = [{ date: '2026-12-27', part: '1경기', yt: 'aaaaaaaaaaa' }], one = { date: '2027-01-03', label: 1, video: 'https://youtu.be/bbbbbbbbbbb', teams: [], score: [] };
+  assert.ok(F.videos([], clips, 6, '', '2027').includes('aaaaaaaaaaa'));               // 새해 첫 영상 전에는 지난해가 보인다
+  assert.match(F.videos([], clips, 6, '2027', '2027'), /2027년에 등록된 하이라이트가 없습니다/);
+  const h = F.videos([one], clips, 6, '', '2027');
+  assert.ok(h.includes('bbbbbbbbbbb') && !h.includes('aaaaaaaaaaa') && h.includes('data-y="2026"'));
+  assert.ok(!F.videos([], clips, 6, '', '2026').includes('data-season'));               // 한 해뿐이면 버튼이 없다
+});
+
 test('이체 계좌: 총무만 정하고, 남은 돈이 있는 본인에게만 간다', async t => {
   const call = await serve(t, { loginOn: true }), acc = { bank: '카카오뱅크', account: '0000-00-0000000', holder: '홍길동' };
   await call('/dues/admin/upload?key=K', DUES);
@@ -157,7 +196,7 @@ test('이체 계좌: 총무만 정하고, 남은 돈이 있는 본인에게만 �
   assert.equal((await call('/dues/admin/pay?key=K', acc)).status, 200);
   const r = await call('/dues', null, '김철수');
   assert.deepEqual(r.body.pay, { bank: '카카오뱅크', code: '090', account: '0000000000000', show: '0000-00-0000000', holder: '홍길동' });
-  assert.match(F.dues(r.body), /data-pay/);
+  assert.match(F.dues(r.body), /data-pay="2026"/);
   assert.equal((await call('/dues', null, '이영희')).body.pay, undefined);       // 다 낸 분
   assert.equal((await call('/dues', null, '박민수')).body.pay, undefined);       // 장부에 없는 분
   assert.equal((await call('/dues', null, '김철수', { 'x-phone': 'wait' })).body.pay, undefined);
@@ -349,7 +388,8 @@ test('하이라이트: 주마다 묶고, 경기 기록에 붙은 영상과 겹�
     ['2026-12-13', ['a1경기']], ['2026-08-02', ['c영상 1', 'c2경기', 'c10경기']], ['2025-12-07', ['y1경기']]]);
   const html = F.videos([], clips, 9, '2026');
   assert.match(html, /8월 1일 · 8월 2일</);
-  assert.match(html, /2025년 12월 7일 &lt;b&gt;전/);
+  assert.ok(!html.includes('12월 7일'));                     // 다른 해는 섞이지 않는다
+  assert.match(F.videos([], clips, 9, '2025'), /12월 7일 &lt;b&gt;전/);
   assert.match(F.videos([], clips, 1, '2026'), /data-weeks="7"/);
   assert.ok(!F.videos([], clips, 3, '2026').includes('data-weeks'));
 });

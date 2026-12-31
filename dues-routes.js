@@ -8,6 +8,9 @@
 //
 //   올리기: 총무 PC에서 scripts/make_dues_upload.py 가 만든 파일을 총무 화면에서 고른다 → POST /api/dues/admin/upload
 //
+//   연도마다 따로 둔다 (단장 요청 2026-12-31). 새해 파일을 올려도 지난해 내역은 남고, 같은 해를 다시 올리면 그 해만 바뀐다.
+//     저장: { years: { '2026': {...}, '2027': {...} } }. 전에는 한 해치만 그대로 적었다 — 읽을 때 옮겨 담는다.
+//
 //   이체 계좌: 총무가 관리 화면에서 직접 적는다. 코드·저장소에는 적지 않는다.
 //     남은 금액이 있는 본인에게만 내려간다. 돈은 회원이 자기 앱에서 보내고, 이 서버는 이체에 관여하지 않는다.
 const KEY = 'dues_doc', PAY = 'dues_pay';
@@ -58,7 +61,13 @@ module.exports = function mountDues(app, deps) {
       res.status(503).json({ error: '회비를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' });
     }
   };
-  const read = async () => { const raw = await settings.get(KEY); return raw ? JSON.parse(raw) : null; };
+  // 새 해가 먼저
+  const read = async () => {
+    const raw = await settings.get(KEY), j = raw ? JSON.parse(raw) : null;
+    const years = !j ? {} : j.years || { [j.year]: j };
+    return Object.values(years).sort((a, b) => b.year.localeCompare(a.year));
+  };
+  const write = list => settings.set(KEY, list.length ? JSON.stringify({ years: Object.fromEntries(list.map(d => [d.year, d])) }) : '');
 
   const readPay = async () => { const raw = await settings.get(PAY); return raw ? JSON.parse(raw) : null; };
 
@@ -72,19 +81,18 @@ module.exports = function mountDues(app, deps) {
       const p = await login.phone(req);
       if (p !== 'ok') return res.json({ state: p === 'wait' ? 'phone-wait' : 'phone' });
     }
-    const d = await read();
-    if (!d) return res.json({ state: 'empty' });
-    const m = Object.prototype.hasOwnProperty.call(d.members, who) ? d.members[who] : null;
-    const p = m && m.unpaid && !req.query.key ? await readPay() : null;
-    res.json({ state: m ? 'ok' : 'none', year: d.year, asOf: d.asOf, me: m,
+    const list = await read();
+    if (!list.length) return res.json({ state: 'empty' });
+    const [d, ...past] = list.map(x => ({ year: x.year, asOf: x.asOf, me: Object.prototype.hasOwnProperty.call(x.members, who) ? x.members[who] : null }));
+    const p = !req.query.key && [d, ...past].some(x => x.me && x.me.unpaid) ? await readPay() : null;
+    res.json({ state: d.me ? 'ok' : 'none', ...d, past: past.filter(x => x.me),
       ...(p ? { pay: { bank: p.bank, code: BANKS[p.bank], account: p.account, show: p.show, holder: p.holder } } : {}) });
   }));
 
   // 총무: 올려 둔 것이 언제 것인지만 본다.
   app.get('/api/dues/admin/info', wrap(async (req, res) => {
     if (!guard(req, res)) return;
-    const d = await read();
-    res.json({ loginOn: login.on, year: d ? d.year : null, asOf: d ? d.asOf : null, count: d ? Object.keys(d.members).length : 0,
+    res.json({ loginOn: login.on, years: (await read()).map(d => ({ year: d.year, asOf: d.asOf, count: Object.keys(d.members).length })),
       pay: await readPay(), banks: Object.keys(BANKS) });
   }));
   app.post('/api/dues/admin/pay', wrap(async (req, res) => {
@@ -98,12 +106,14 @@ module.exports = function mountDues(app, deps) {
   app.post('/api/dues/admin/upload', wrap(async (req, res) => {
     if (!guard(req, res)) return;
     const d = cleanDoc(req.body, ROSTER);
-    await settings.set(KEY, JSON.stringify(d));
+    await write([...(await read()).filter(x => x.year !== d.year), d]);
     res.json({ ok: true, year: d.year, asOf: d.asOf, count: Object.keys(d.members).length });
   }));
   app.post('/api/dues/admin/clear', wrap(async (req, res) => {
     if (!guard(req, res)) return;
-    await settings.set(KEY, '');
+    const year = String((req.body || {}).year || ''), list = await read();
+    if (!list.some(d => d.year === year)) throw new DuesError('삭제할 연도를 선택해 주세요.');
+    await write(list.filter(d => d.year !== year));
     res.json({ ok: true });
   }));
 };

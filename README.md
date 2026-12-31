@@ -501,6 +501,7 @@ test/match.test.js · test/quick.test.js · test/edit.test.js · test/ui.test.js
 - 총무 PC에서 `scripts/make_dues_upload.py`로 파일을 만들고, 총무 화면 → 회비에서 올린다. 저절로 올라가지 않는다.
 - 파일에는 이름·목표·낸 돈·남은 돈·(날짜, 금액)만 있다. 입금자명·잔액·메모는 없다. 이 저장소에 넣지 않는다.
 - 합계가 안 맞거나 명부에 없는 이름이 있으면 통째로 거절한다.
+- **연도마다 따로 둔다.** 같은 해를 다시 올리면 그 해만 바뀌고, 지난해 내역은 남는다. 본인 화면에는 새해가 먼저 나오고, 지난해 남은 금액은 메인에도 따로 보인다.
 
 파일: `post-rules.js`·`post-store.js`(표 `posts`)·`post-routes.js`, `dues-routes.js`(설정 `dues`), 테스트 `test/frames.test.js`.
 

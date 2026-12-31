@@ -590,13 +590,14 @@
   // ---------- 여섯 화면 (총무 요청 2026-12-24) ----------
   // 들어오면 메인. 아래 탭으로 내정보 · 팀정보 · 경기기록 · 하이라이트 · 이벤트를 오간다.
   let hubSec = '';                        // '' = 메인 | me | team | video | event
-  let CLIPS = [], vidWeeks = 6;            // 경기 기록에 붙기 전의 영상 · 하이라이트에 보이는 주 수
+  let CLIPS = [], vidYear = '', vidWeeks = 6;            // 경기 기록에 붙기 전의 영상 · 하이라이트에 보이는 주 수
   let MATCHES = null, MYSTATS = null;     // 하이라이트·내 기록 (한 번 받아 둔다)
   let EVENTS;                             // 일정·참석. undefined = 받는 중, null = 못 받음
   let FLOW;                               // 하이라이트 처리 상태(단장 본인만). undefined = 볼 수 없거나 받는 중, null = 못 받음
   let REVIEW;                             // 영상 검토(단장 본인만). 뜻은 위와 같다
   const RVUI = { open: '', ask: '', busy: '', err: '', months: false, draft: {} };   // 보내기 전의 표시는 여기에만 있다
   let POSTS;                              // 게시판과 회비 안내. 뜻은 위와 같다
+  let statYear = 'latest', payOf = null;  // 내 기록에서 고른 연도 · 이체 창을 연 연도의 회비
   let DUES;                               // 내 회비. 뜻은 위와 같다
   let CANREC = false;                     // 하이라이트를 올릴 수 있는 사람인지 (기록원·감독)
   let cal = { ym: '', sel: '' };          // 달력에 펼친 달 · 누른 날
@@ -685,8 +686,8 @@
     G.me.push(FR.attendance(EVENTS), FR.dues(DUES));
     // --- 내정보: 경기 기록 · 계정 ---
     const st = MYSTATS;
-    if (st && st.apps) {
-      G.me.push(`<section class="frcard"><header><h3>내 경기 기록</h3><a class="frmore" href="/matches.html#p/${encodeURIComponent(voter)}">경기별로 보기</a></header><div class="statrow">
+    if (st && (st.apps || (st.years || []).length > 1)) {
+      G.me.push(`<section class="frcard"><header><h3>${st.year ? st.year + '년 ' : ''}내 경기 기록</h3><a class="frmore" href="/matches.html${st.year ? `?year=${st.year}` : ''}#p/${encodeURIComponent(voter)}">경기별로 보기</a></header>${FR.seasonTabs('stat', st.years || [], st.year)}<div class="statrow">
           <div><b>${st.apps}</b><span>경기</span></div><div><b>${st.minutes}</b><span>분</span></div>
           <div><b>${st.goals}</b><span>골</span></div><div><b>${st.assists}</b><span>도움</span></div></div></section>`);
     }
@@ -732,7 +733,7 @@
     if (!VIEW_AS) tools.unshift(FR.flow(FLOW), REVIEW === undefined ? '' : `<details class="frcard frflow frfold" id="rvBox" data-fold="review">${RV.html(REVIEW, RVUI)}</details>`);
     if (CANREC || VIEW_AS || ct >= 0 || myCaps().includes('all')) tools.push(FR.videoForm((EVENTS || {}).today));
     if (tools.some(Boolean)) G.video.push(`<div class="lkquick frtools">${tools.join('')}</div>`);
-    G.video.push(FR.videos(MATCHES, CLIPS, vidWeeks));
+    G.video.push(FR.videos(MATCHES, CLIPS, vidWeeks, vidYear));
 
     // --- 이벤트: 게시판, 그 아래 열려 있는 투표·신청 ---
     const win = KIT && KIT.winner;
@@ -770,7 +771,7 @@
     if (homeTab === 'coach' && coachTeamOf(voter) < 0) homeTab = 'me';
     show('home');
     if (evFor !== voter) {                 // 다른 회원의 답·회비가 잠깐이라도 보이지 않게
-      EVENTS = POSTS = DUES = undefined; MYSTATS = null; CANREC = false; evFor = voter;
+      EVENTS = POSTS = DUES = undefined; MYSTATS = null; statYear = 'latest'; CANREC = false; evFor = voter;
       cal = { ym: '', sel: '' }; folds = {}; teamSeg = -1; openPost = postEdit = 0;
     }
     renderHome();
@@ -960,7 +961,7 @@
     loadPosts().then(() => { if (voter === who && $('home').classList.contains('on')) renderHome(); });
     const [ms, st, meta] = await Promise.all([
       MATCHES ? MATCHES : fetch('/api/matches').then(r => (r.ok ? r.json() : { matches: [] })).then(j => { CLIPS = j.clips || CLIPS; if (j.flow) loadFlow(); return j.matches || []; }).catch(() => []),
-      fetch('/api/match-stats/player?name=' + encodeURIComponent(who)).then(r => (r.ok ? r.json() : null)).catch(() => null),
+      fetch(statsUrl(who, statYear)).then(r => (r.ok ? r.json() : null)).catch(() => null),
       fetch('/api/matches/meta').then(r => (r.ok ? r.json() : null)).catch(() => null),
     ]);
     if (voter !== who) return;
@@ -973,6 +974,19 @@
     }
     MATCHES = ms; MYSTATS = st || { apps: 0, minutes: 0, goals: 0, assists: 0 };
     if ($('home').classList.contains('on')) renderHome();
+  }
+
+  const statsUrl = (name, year) => `/api/match-stats/player?year=${year}&name=${encodeURIComponent(name)}`;
+  // 연도 버튼. 하이라이트는 받아 둔 것을 거르고, 내 기록은 그 해 것을 새로 받는다
+  async function seasonPick(b) {
+    const y = b.dataset.y;
+    if (b.dataset.season === 'video') { vidYear = y; vidWeeks = 6; return renderHome(); }
+    const who = voter;
+    statYear = y; b.disabled = true;
+    const st = await fetch(statsUrl(who, y)).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    if (voter !== who || statYear !== y) return;
+    if (st) MYSTATS = st;
+    renderHome();
   }
 
   // 접었다 편 것을 기억한다 — 화면은 자료가 올 때마다 통째로 다시 그려진다
@@ -1305,12 +1319,11 @@
     const j = await fetch('/api/dues/admin/info?key=' + encodeURIComponent(AKEY)).then(r => (r.ok ? r.json() : null)).catch(() => null);
     if (!j) { box.innerHTML = '<p class="note">불러오지 못했습니다. 잠시 후 다시 열어 주세요.</p>'; return; }
     box.innerHTML = `<h3 class="sub">회비 내역</h3>
-      <section class="frcard adstat"><header><h3>${j.count ? `${j.year}년 회비` : '등록된 회비 내역이 없습니다'}</h3>${j.count ? `<span>${FR.md(j.asOf)} 기준</span>` : ''}</header>
-      ${j.count ? `<p class="adnum"><b>${j.count}</b>명</p>` : ''}
+      <section class="frcard adstat"><header><h3>${j.years.length ? '등록된 회비' : '등록된 회비 내역이 없습니다'}</h3></header>
+      ${j.years.length ? `<ul class="frrows">${j.years.map(d => `<li><span><b>${d.year}년</b> ${d.count}명 · ${FR.md(d.asOf)} 기준</span><button type="button" class="plainlink" data-dueclear="${d.year}">삭제</button></li>`).join('')}</ul>` : ''}
       <p class="frhelp">${j.loginOn ? '회원은 구글로 로그인해 본인 것만 봅니다.' : '구글 로그인이 아직 꺼져 있어, 등록해도 회원에게는 보이지 않습니다.'}</p></section>
-      <form class="evform" id="duesForm"><label>회비 파일 <small>총무 PC의 reports/dues_upload_연도.json</small><input type="file" name="file" accept=".json,application/json" required></label>
+      <form class="evform" id="duesForm"><label>회비 파일 <small>총무 PC의 reports/dues_upload_연도.json · 같은 연도의 내역만 바뀝니다</small><input type="file" name="file" accept=".json,application/json" required></label>
         <p class="err" role="alert" hidden></p><button class="primary" type="submit">등록</button></form>
-      ${j.count ? '<button type="button" class="plainlink" id="duesClear">등록한 회비 내역 삭제</button>' : ''}
       <h3 class="sub">회비 받는 계좌</h3>
       <p class="note">${j.pay ? `${esc(j.pay.by)} 님이 ${new Date(j.pay.at).toLocaleDateString('ko-KR')}에 정했습니다. 남은 회비가 있는 회원의 「이체하기」에 이 계좌가 나옵니다.` : '계좌를 입력하면 남은 회비가 있는 회원에게 「이체하기」 버튼이 생깁니다. 로그인한 본인에게만 보입니다.'}</p>
       <form class="evform" id="payForm"><label>은행<select name="bank">${j.banks.map(b => `<option${j.pay && j.pay.bank === b ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label>
@@ -1386,7 +1399,7 @@
         <dl><div><dt>선호 포지션</dt><dd>${m.pos && m.pos.length ? m.pos.map(codeOf).join(' · ') : '미입력'}</dd></div>
           <div><dt>주발</dt><dd>${foot || '미입력'}</dd></div></dl>
         ${st === undefined ? '<p class="frhelp">기록을 불러오는 중입니다.</p>' : st === null ? '<p class="frhelp">기록을 불러오지 못했습니다. 잠시 후 다시 눌러 주세요.</p>'
-          : `<div class="statrow three"><div><b>${st.apps}</b><span>출전</span></div><div><b>${st.goals}</b><span>득점</span></div><div><b>${st.assists}</b><span>도움</span></div></div>
+          : `${st.year ? `<p class="frhelp">${st.year}년 기록</p>` : ''}<div class="statrow three"><div><b>${st.apps}</b><span>출전</span></div><div><b>${st.goals}</b><span>득점</span></div><div><b>${st.assists}</b><span>도움</span></div></div>
             ${st.apps ? `<p class="frhelp">${st.w}승 ${st.d}무 ${st.l}패${st.mainPos ? ` · 주 출전 포지션 ${codeOf(st.mainPos)}` : ''}</p>` : st.goals || st.assists ? '' : '<p class="frhelp">아직 기록된 경기가 없습니다.</p>'}
             ${(st.games || []).length ? `<a class="ghost linkbtn" href="/matches.html#p/${encodeURIComponent(v)}">경기별 기록 보기</a>` : ''}`}`;
     };
@@ -1395,7 +1408,7 @@
     draw();
     $('plCard').hidden = false; document.body.style.overflow = 'hidden';
     $('pcClose').focus();
-    const st = await fetch('/api/match-stats/player?name=' + encodeURIComponent(v)).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    const st = await fetch(statsUrl(v, 'latest')).then(r => (r.ok ? r.json() : null)).catch(() => null);
     if (id === openPl.id && !$('plCard').hidden) draw(st);      // 그새 다른 선수를 눌렀으면 버린다
   }
   function closePl() {
@@ -1406,11 +1419,11 @@
   // ---------- 회비 이체 ----------
   let payFrom = null;
   function openPay(from) {
-    const d = DUES, p = d && d.pay;
-    if (!p) return;
-    payFrom = from;
+    const p = DUES && DUES.pay, d = p && [DUES, ...(DUES.past || [])].find(x => x.year === from.dataset.pay);
+    if (!d || !d.me) return;
+    payFrom = from; payOf = d.me;
     const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    $('payBody').innerHTML = `<h3 id="payTitle">회비 이체</h3>
+    $('payBody').innerHTML = `<h3 id="payTitle">${d.year}년 회비 이체</h3>
       <label class="payamt"><span>이체 금액</span><input id="payAmt" inputmode="numeric" autocomplete="off" value="${d.me.unpaid.toLocaleString('ko-KR')}"><em>원</em></label>
       <p class="payto"><b>${esc(p.bank)} ${esc(p.show)}</b><span>예금주 ${esc(p.holder)}</span></p>
       ${phone ? '<div class="paybtns"><button type="button" class="paybtn kakao" data-app="kakao"><img src="/pay/kakaopay.png" width="60" height="22" alt=""><span>카카오페이로 보내기</span></button><button type="button" class="paybtn toss" data-app="toss"><img src="/pay/toss.png" width="36" height="36" alt=""><span>토스로 보내기</span></button></div>' : ''}
@@ -1434,8 +1447,8 @@
     const say = t => { $('payMsg').textContent = t; };
     if (e.target.id === 'payCopy') return say(await copyAccount() ? '계좌번호를 복사했습니다. 사용하시는 은행 앱에 붙여 넣어 주세요.' : '복사하지 못했습니다. 위의 계좌번호를 길게 눌러 복사해 주세요.');
     const b = e.target.closest('[data-app]'); if (!b) return;
-    const n = FR.payAmount($('payAmt').value, DUES.me.unpaid);
-    if (!n) { say(`이체 금액은 1,000원부터 ${DUES.me.unpaid.toLocaleString('ko-KR')}원까지 입력할 수 있습니다.`); return $('payAmt').focus(); }
+    const n = FR.payAmount($('payAmt').value, payOf.unpaid);
+    if (!n) { say(`이체 금액은 1,000원부터 ${payOf.unpaid.toLocaleString('ko-KR')}원까지 입력할 수 있습니다.`); return $('payAmt').focus(); }
     copyAccount();                                     // 앱이 안 열려도 붙여 넣을 수 있게
     say('');
     location.href = FR.payLinks(DUES.pay, n)[b.dataset.app];
@@ -2146,8 +2159,9 @@
   $('adCal').addEventListener('change', e => { if (e.target.name === 'kind') evTitleLabel(); });
   $('cards').addEventListener('click', e => {
     const ft = e.target.closest('[data-foot]'); if (ft) return saveFoot(ft);
-    const x = e.target.closest('[data-pact],[data-post],[data-team],[data-share],[data-tab],[data-weeks],[data-flow],[data-rv],[data-fill],[data-sc],.frthumb,[data-go]'); if (!x) return;
+    const x = e.target.closest('[data-season],[data-pact],[data-post],[data-team],[data-share],[data-tab],[data-weeks],[data-flow],[data-rv],[data-fill],[data-sc],.frthumb,[data-go]'); if (!x) return;
     const d = x.dataset;
+    if (d.season) return seasonPick(x);
     if (d.flow) return flowAct(x);
     if (d.rv) return rvAct(x);
     if (d.fill) return openScenes(x);
@@ -2195,8 +2209,9 @@
       try { await postJson('/api/dues/admin/pay?key=' + encodeURIComponent(AKEY), { remove: true }); renderAdDues(); } catch (x) { window.alert(x.message); }
       return;
     }
-    if (e.target.id !== 'duesClear' || !window.confirm('서버에 등록한 회비 내역을 삭제합니다. 장부는 그대로입니다.')) return;
-    try { await postJson('/api/dues/admin/clear?key=' + encodeURIComponent(AKEY), {}); renderAdDues(); } catch (x) { window.alert(x.message); }
+    const year = e.target.dataset.dueclear;
+    if (!year || !window.confirm(`서버에 등록한 ${year}년 회비 내역을 삭제합니다. 장부는 그대로입니다.`)) return;
+    try { await postJson('/api/dues/admin/clear?key=' + encodeURIComponent(AKEY), { year }); renderAdDues(); } catch (x) { window.alert(x.message); }
   });
   $('todo').addEventListener('click', e => {
     const b = e.target.closest('[data-go]'); if (!b) return;
@@ -2206,6 +2221,7 @@
     if (b.dataset.go === 'coach') setHomeTab('coach');
     if (b.dataset.go === 'scenes' && openJudge()) return;
     if (b.dataset.go === 'scenes') {
+      vidYear = ((MATCHES || []).find(m => String(m.id) === b.dataset.id) || { date: '' }).date.slice(0, 4);      // 그 경기가 있는 해를 연다
       openSec('video');
       const f = document.querySelector(`[data-fill="${b.dataset.id}"]`); if (f) openScenes(f);
     }

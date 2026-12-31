@@ -144,6 +144,15 @@ test('API: 간단 기록 — 참석 투표자만 등번호 순으로 불러오�
   assert.deepEqual([r.body.goals, r.body.assists, r.body.apps], [2, 0, 1]);
   assert.deepEqual(r.body.games.map(g => [g.date, g.quick, g.goals, g.assists]), [['2026-12-13', true, 2, 0]]);
 
+  // 시즌은 해마다 나뉜다. latest 는 기록이 있는 가장 최근 해다
+  await call('POST', '/api/match-goals?key=K', { date: '2025-12-14', players: [{ member: '나', goals: 5 }] });
+  const mine = async y => (await call('GET', `/api/match-stats/player?year=${y}&name=` + encodeURIComponent('나'))).body;
+  assert.deepEqual([(await mine('latest')).year, (await mine('latest')).goals, (await mine('2025')).goals, (await mine('')).goals], ['2026', 2, 5, 7]);
+  assert.ok((await mine('latest')).years.includes('2025'));
+  r = await call('GET', '/api/matches?year=latest');
+  assert.deepEqual([r.body.year, r.body.quick.map(q => q.date)], ['2026', ['2026-12-13']]);
+  await call('POST', '/api/match-goals/clear?key=K', { date: '2025-12-14' });
+
   // 지우기는 저장과 같은 권한 — 일반 회원은 막히고, 기록원(자체전 감독 '가')은 지울 수 있다
   r = await call('POST', '/api/match-goals/clear', { who: { name: '나' }, date: '2026-12-13' });
   assert.equal(r.status, 403);

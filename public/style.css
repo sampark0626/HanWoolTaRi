@@ -1808,3 +1808,9 @@ html.judging { overflow: hidden; }
 .frcoach, .mgcard { background: var(--role); border: 1px solid var(--role-line); }
 .frcoach > header > span, .frcoach .frhelp { color: #3d4654; }
 #home .primary[data-pact="new"] { background: var(--role); color: var(--hw-black); border: 1px solid var(--role-line); }
+
+/* 연도 고르기: 내 기록·하이라이트 */
+.frseason { display: flex; gap: 8px; margin: 0 0 12px; overflow-x: auto; }
+.frseason button { flex: none; min-height: 44px; padding: 0 18px; border: 1px solid var(--hw-gray-1); border-radius: 999px; background: #fff; color: var(--hw-black); font-size: 16px; font-weight: 700; }
+.frcard .frseason { margin-top: 10px; }
+.frseason .on { background: var(--hw-blue); border-color: var(--hw-blue); color: #fff; }

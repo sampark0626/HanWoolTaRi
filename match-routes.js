@@ -168,12 +168,15 @@ module.exports = function mountMatches(app, deps) {
     const one = m => ({ ...m, drive: null, drives: [], ...(m.videoInfo ? { videoInfo: { ...m.videoInfo, drive: null, drives: [] } } : {}) });
     return Array.isArray(x) ? x.map(one) : one(x);
   };
-  const filt = q => ({
-    year: /^\d{4}$/.test(q.year || '') ? q.year : null,
+  // 시즌은 해마다 나눈다 (단장 요청 2026-12-31). year=latest 는 기록이 있는 가장 최근 해다 —
+  // 새해 첫 경기를 기록하기 전에는 지난 시즌이, 기록한 뒤에는 새 시즌이 먼저 보인다.
+  const newest = all => all.map(m => (m.date || '').slice(0, 4)).sort().pop() || Q.todayKst().slice(0, 4);
+  const filt = (q, all) => ({
+    year: q.year === 'latest' ? newest(all) : /^\d{4}$/.test(q.year || '') ? q.year : null,
     month: /^\d{4}-\d{2}$/.test(q.month || '') ? q.month : null,
     kind: R.KINDS.includes(q.kind) ? q.kind : null,
   });
-  const yearsOf = all => [...new Set(all.map(m => (m.date || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+  const yearsOf = all => [...new Set([Q.todayKst(), ...all.map(m => m.date || '')].map(d => d.slice(0, 4)).filter(Boolean))].sort().reverse();
 
   // ---------- 보기 (누구나) ----------
   app.get('/api/matches/meta', wrap(async (req, res) => {
@@ -202,7 +205,7 @@ module.exports = function mountMatches(app, deps) {
 
   app.get('/api/matches', wrap(async (req, res) => {
     const [all, quick] = await Promise.all([store.all(), quickAll()]);
-    const f = filt(req.query);
+    const f = filt(req.query, [...all, ...quick]);
     const list = R.filterMatches(all, f)
       .sort((a, b) => b.date.localeCompare(a.date) || b.label - a.label);
     // 경기 목록에 간단 기록도 같은 날짜 줄에 같이 보여 준다 (목록에서 바로 열어 고치거나 지울 수 있게).
@@ -220,7 +223,7 @@ module.exports = function mountMatches(app, deps) {
           detailed: detailedDates.has(q.date),
         };
       });
-    res.json({ matches: await strip(req, list.map(summary)), quick: qList, years: yearsOf([...all, ...quick]), clips: CLIPS, ...((await isOwner(req)) ? { flow: true } : {}) });
+    res.json({ matches: await strip(req, list.map(summary)), quick: qList, year: f.year, years: yearsOf([...all, ...quick]), clips: CLIPS, ...((await isOwner(req)) ? { flow: true } : {}) });
   }));
 
   app.get('/api/matches/:id(\\d+)', wrap(async (req, res) => {
@@ -234,22 +237,22 @@ module.exports = function mountMatches(app, deps) {
 
   app.get('/api/match-stats', wrap(async (req, res) => {
     const [all, quick] = await Promise.all([store.all(), quickAll()]);
-    const f = filt(req.query);
+    const f = filt(req.query, [...all, ...quick]);
     const rows = R.playerStats(all, f, quick).map(x => ({ ...x, label: labelOf(x.member) }));
     // 경기에 적힌 날 수: 간단 기록이 있는 날은 자세한 경기 대신 간단 기록 하나로 센다
     const qs = R.filterQuick(quick, f), qDates = new Set(qs.map(q => q.date));
     const count = R.filterMatches(all, f).filter(m => !qDates.has(m.date)).length + qs.length;
-    res.json({ rows, matches: count, years: yearsOf([...all, ...quick]) });
+    res.json({ rows, matches: count, year: f.year, years: yearsOf([...all, ...quick]) });
   }));
 
   app.get('/api/match-stats/player', wrap(async (req, res) => {
     const name = String(req.query.name || '');
     if (!(await rosterSet()).has(name)) return bad(res, '명부에 없는 이름입니다.', 404);
     const [all, quick] = await Promise.all([store.all(), quickAll()]);
-    const f = filt(req.query);
+    const f = filt(req.query, [...all, ...quick]);
     const mine = R.playerStats(all, f, quick).find(x => x.member === name)
       || { member: name, apps: 0, minutes: 0, goals: 0, assists: 0, og: 0, w: 0, d: 0, l: 0, points: 0, mainPos: null };
-    res.json({ ...mine, label: labelOf(name), games: R.playerGames(R.filterMatches(all, f), name, R.filterQuick(quick, f)), years: yearsOf([...all, ...quick]) });
+    res.json({ ...mine, label: labelOf(name), games: R.playerGames(R.filterMatches(all, f), name, R.filterQuick(quick, f)), year: f.year, years: yearsOf([...all, ...quick]) });
   }));
 
   // ---------- 기록 (기록원·총무) ----------
