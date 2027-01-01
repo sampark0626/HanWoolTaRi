@@ -372,7 +372,7 @@ test('달력: 답한 날과 투표할 날이 다르게 보인다', () => {
 
 test('회비: 전화번호가 확인되지 않은 계정에는 금액을 보내지 않는다', async t => {
   const call = await serve(t, { loginOn: true });
-  for (const [p, state] of [['no', 'phone'], ['wait', 'phone-wait']]) {
+  for (const [p, state] of [['no', 'phone-wait'], ['wait', 'phone-wait']]) {
     const r = await call('/dues', null, '김철수', { 'x-phone': p });
     assert.deepEqual(r.body, { state });
   }

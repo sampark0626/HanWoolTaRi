@@ -1399,8 +1399,7 @@ body.acct { background: var(--hw-gray-0); }
 .mgdetail .mgform { margin: 12px 0 0; padding-bottom: 16px; }
 .mgdetail > .ghost { margin-top: 0; }
 .mgdetail .frhelp { margin-top: 6px; }
-.mgcon { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; padding: 14px 16px; background: #fff; border: 1px solid var(--hw-gray-1); border-radius: 12px; font-size: 17px; }
-.mgcon dt { color: #475467; } .mgcon dd { font-weight: 700; } .mgcon a, .mgwho a { color: var(--hw-blue); }
+
 .mgacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 12px; }
 .mgacts .ghost, .mgacts .primary, .frcard .mgacts .ghost, .frcard .mgacts .primary { margin: 0; min-height: 48px; padding: 0 12px; font-size: 16px; }
 .mgrows { list-style: none; margin-top: 8px; }
@@ -1588,12 +1587,10 @@ body.acct { background: var(--hw-gray-0); }
 .sgres dd.ok { color: #17693a; }
 .sgres dd.wait { color: #a84a00; }
 .sgres small { display: block; margin-top: 3px; font-size: 14.5px; font-weight: 400; line-height: 1.5; color: #475467; }
-#start #stPhone .sgbox { padding: 0; }
 #start .sgbox + .primary { margin-top: 16px; }
 .sgjoin .sggoogle { margin-top: 10px; }
 /* 알려드릴 내용이 있으면 그림을 줄여 「입장하기」까지 한 화면에 보이게 */
 @media (max-width: 899px) { #start.told { --cover: clamp(180px, 26svh, 240px); } #start.told h1 { font-size: clamp(32px, 9vw, 42px); } #start.told .wrap { padding-bottom: 24px; } }
-#start #stPhone .primary { background: #fff; color: var(--hw-blue); border: 1.5px solid var(--hw-blue); }
 
 /* 줄바꿈: 낱말 한가운데서 끊지 않고, 이름은 언제나 한 줄 (총무 요청 2026-12-25) */
 body { word-break: keep-all; overflow-wrap: break-word; }

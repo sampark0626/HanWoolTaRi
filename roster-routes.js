@@ -1,7 +1,7 @@
 // 회원 명부 보기·고치기 (운영단·회장·총무).  /api/roster
 //
 //   서버가 이미 가진 값만 다룬다: 이름·등번호·사이즈·연령대·활동/휴면.
-//   **연락처와 생년월일은 여기로 나가지 않는다** — 따로 잠가 둔 contacts.js 만 다룬다.
+//   **연락처와 생년월일은 사이트에 없다** — PC 명부에만 있다.
 //
 //   바탕은 환경변수(총무 PC의 명부에서 만든 값)이고, 화면에서 고친 것만 DB(settings 의 roster_edit)에 덧댄다.
 //   덧댄 값은 투표·등번호·보드·일정이 함께 쓰는 ROSTER·BASE·SIZE·AGE·DORMANT 에 바로 반영한다(그 객체를 그 자리에서 고친다).
@@ -17,7 +17,7 @@ const fail = (m, s) => { throw new RosterError(m, s); };
 module.exports = function mountRoster(app, deps) {
   const {
     settings, kitStore, boardStore, accounts, guard,
-    ROSTER, ROSTER_VIEW, LABELS, DORMANT, AGE, BASE, BASE_SIZE, AUTH = {}, roles = null,
+    ROSTER, ROSTER_VIEW, LABELS, DORMANT, AGE, BASE, BASE_SIZE, roles = null,
   } = deps;
   const labelOf = n => LABELS[n] || n;
   const env = {
@@ -116,8 +116,8 @@ module.exports = function mountRoster(app, deps) {
         return {
           v, label, ...cur,
           join: (st[v] || {}).join || 'no',
-          // 번호: ok 확인됨 | diff 명부와 다름 | no 아직 | none 명부에 번호가 없어 견줄 수 없음
-          phone: st[v] && st[v].phone !== 'no' ? st[v].phone : Object.prototype.hasOwnProperty.call(AUTH, v) ? 'no' : 'none',
+          // 번호: ok 확인됨 | wait PC 확인 중 | diff 명부와 다름 | no 아직
+          phone: (st[v] || {}).phone || 'no',
           roles: kinds.filter(k => (rl[k.id] || []).includes(v)).map(k => k.name),
           added: !env.roster.includes(v),
           // 명부에서 온 값과 달라진 항목 — 총무 PC 명부에 옮길 것

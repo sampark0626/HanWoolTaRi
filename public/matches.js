@@ -647,7 +647,7 @@
     catch (e) { return; }
     const chosen = new Set(r.recorders.map(x => x.v));
     $('recAdmin').innerHTML = `<div class="b-card m-edit" style="margin-top:16px"><h2>기록원 지정 (총무)</h2>
-      <p class="m-help">지정된 회원은 이름과 전화 뒷 4자리로 경기를 입력할 수 있습니다. 자체전 보드의 감독·위임받은 분은 따로 지정하지 않아도 됩니다${r.coaches.length ? ` (지금: ${r.coaches.map(x => esc(x.label)).join(', ')})` : ''}.</p>
+      <p class="m-help">지정된 회원은 본인 구글 계정으로 로그인해 경기를 입력할 수 있습니다. 자체전 보드의 감독·위임받은 분은 따로 지정하지 않아도 됩니다${r.coaches.length ? ` (지금: ${r.coaches.map(x => esc(x.label)).join(', ')})` : ''}.</p>
       <label class="m-field">기록원<select id="raSel" multiple size="6">${S.meta.members.map(x => `<option value="${esc(x.v)}"${chosen.has(x.v) ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
       <div class="m-row"><button type="button" class="primary" id="raSave">저장</button></div></div>`;
     $('raSave').onclick = async () => {

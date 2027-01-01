@@ -138,7 +138,7 @@ async function load() {
   const voterRows = j.voters.map(v => `
     <tr>
       <td>${v.voter}${v.codeOk === false
-        ? ` <span class="sm" style="color:#c2410c">번호 불일치 ${v.code || '(빈칸)'}</span>` : ''}</td>
+        ? ` <span class="sm" style="color:#c2410c">번호 불일치</span>` : ''}</td>
       <td class="sm">${new Date(v.at).toLocaleString('ko-KR')}</td>
       <td class="n"><button class="del" data-del="${v.voter}">삭제</button></td>
     </tr>`).join('');

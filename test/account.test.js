@@ -43,13 +43,14 @@ test('로그인 쿠키: 서버만 만들 수 있고, 고치거나 만료되면 �
 // ---------- 활동명 규칙 ----------
 const ROSTER = ['김철수', '임꺽정S', '임꺽정B', '이영희', '박민수'];
 const LABELS = { 임꺽정S: '임꺽정 (동생)', 임꺽정B: '임꺽정 (형님)' };
-const OKP = '010-0000-1234';                 // 명부 번호 뒷자리는 모두 1234라고 친다
+const OKP = '010-0000-1234';
 const ctx = (others = []) => ({
-  phoneOk: (v, last4) => last4 === '1234',
+  seal: (p, sub) => `BOX:${sub}`,
   roster: ROSTER, labels: LABELS,
   linkedSub: (m, sub) => (others.find(o => o.sub !== sub && o.status === 'approved' && o.member === m) || {}).sub || null,
   nameTaken: (name, sub) => others.some(o => o.sub !== sub && o.status === 'approved' && !o.member && o.name === name),
 });
+const join = (a, input, c) => A.submitName(a, input, c);
 const fresh = (sub = 'g-1') => ({ sub, status: 'new', name: null, member: null });
 
 test('활동명: 실명 형식만 받는다', () => {
@@ -59,48 +60,45 @@ test('활동명: 실명 형식만 받는다', () => {
   assert.throws(() => A.cleanName('<b>철수</b>'), /실명/);
 });
 
-test('명단에 있고 번호가 맞으면 바로 승인', () => {
-  const r = A.submitName(fresh(), { name: '김철수', phone: OKP }, ctx());
-  assert.equal(r.auto, true);
-  assert.deepEqual([r.account.status, r.account.member, r.account.decided_by], ['approved', '김철수', 'auto']);
-  assert.equal(A.memberOf(r.account), '김철수');
-  assert.equal(A.submitName(fresh('g-9'), { name: '이영희', phone: OKP }, ctx()).auto, true);
+test('명단에 있으면 바로 가입되고, 번호는 잠긴 채로만 남는다', () => {
+  const a = A.submitName(fresh(), { name: '김철수', phone: OKP }, ctx());
+  assert.deepEqual([a.status, a.reason, a.member, a.phone_box, A.memberOf(a)], ['approved', null, '김철수', 'BOX:g-1', '김철수']);
+  assert.ok(!JSON.stringify(a).includes('0000'));
 });
 
-test('명단에 없거나 이미 다른 계정과 묶인 이름이면 총무 승인 대기', () => {
-  let r = A.submitName(fresh(), { name: '홍길동', phone: OKP }, ctx());
-  assert.deepEqual([r.account.status, r.account.reason, r.account.member], ['pending', 'not_in_roster', null]);
-  r = A.submitName(fresh('g-2'), { name: '김철수', phone: OKP }, ctx([{ sub: 'g-1', status: 'approved', member: '김철수' }]));
-  assert.deepEqual([r.account.status, r.account.reason, r.account.member], ['pending', 'taken', '김철수']);
-  assert.equal(A.memberOf(r.account), null);
+test('명단에 없거나 이미 다른 계정과 묶인 이름이면 임원진 승인 대기', () => {
+  let a = A.submitName(fresh(), { name: '홍길동', phone: OKP }, ctx());
+  assert.deepEqual([a.status, a.reason, a.member], ['pending', 'not_in_roster', null]);
+  a = join(fresh('g-2'), { name: '김철수', phone: OKP }, ctx([{ sub: 'g-1', status: 'approved', member: '김철수' }]));
+  assert.deepEqual([a.status, a.reason, a.member], ['pending', 'taken', '김철수']);
+  assert.equal(A.memberOf(a), null);
   // 같은 계정이 다시 신청하면 자기 자신과는 겹치지 않는다
-  r = A.submitName(fresh('g-1'), { name: '김철수', phone: OKP }, ctx([{ sub: 'g-1', status: 'pending', member: '김철수' }]));
-  assert.equal(r.auto, true);
+  assert.equal(join(fresh('g-1'), { name: '김철수', phone: OKP }, ctx([{ sub: 'g-1', status: 'pending', member: '김철수' }])).status, 'approved');
 });
 
-test('동명이인: 본인을 선택해야 승인', () => {
+test('동명이인: 본인을 선택해야 한다', () => {
   assert.throws(() => A.submitName(fresh(), { name: '임꺽정', phone: OKP }, ctx()),
     e => e.status === 409 && e.extra.needChoice.map(c => c.label).join() === '임꺽정 (동생),임꺽정 (형님)');
   assert.throws(() => A.submitName(fresh(), { name: '임꺽정', phone: OKP, member: '김철수' }, ctx()), e => e.status === 409);
-  const r = A.submitName(fresh(), { name: '임꺽정', phone: OKP, member: '임꺽정B' }, ctx());
-  assert.deepEqual([r.account.status, r.account.member, r.account.name], ['approved', '임꺽정B', '임꺽정']);
+  const a = join(fresh(), { name: '임꺽정', phone: OKP, member: '임꺽정B' }, ctx());
+  assert.deepEqual([a.status, a.member, a.name], ['approved', '임꺽정B', '임꺽정']);
 });
 
-test('동명이인: 활동 회원이 한 명이면 그분으로 바로 승인, 다음 분은 총무 확인', () => {
+test('동명이인: 활동 회원이 한 명이면 그분으로 바로 가입, 다음 분은 승인 대기', () => {
   const c = o => ({ ...ctx(o), dormant: new Set(['임꺽정B']) });
-  const a = A.submitName(fresh(), { name: '임꺽정', phone: OKP }, c()).account;
+  const a = join(fresh(), { name: '임꺽정', phone: OKP }, c());
   assert.deepEqual([a.status, a.member], ['approved', '임꺽정S']);
-  // 휴면인 쪽을 골라 보내도 바로 승인되지 않는다
-  assert.equal(A.submitName(fresh(), { name: '임꺽정', phone: OKP, member: '임꺽정B' }, c()).account.member, '임꺽정S');
-  const b = A.submitName(fresh('g-2'), { name: '임꺽정', phone: OKP }, c([a])).account;
-  assert.deepEqual([b.status, b.reason, b.member], ['pending', 'homonym', '임꺽정B']);
-  const d = A.submitName(fresh('g-3'), { name: '임꺽정', phone: OKP }, c([a, { sub: 'g-2', status: 'approved', member: '임꺽정B' }])).account;
+  // 휴면인 쪽을 골라 보내도 활동 회원으로 본다
+  assert.equal(A.submitName(fresh(), { name: '임꺽정', phone: OKP, member: '임꺽정B' }, c()).member, '임꺽정S');
+  const two = () => A.submitName(fresh('g-2'), { name: '임꺽정', phone: OKP }, c([a]));
+  assert.deepEqual([two().status, two().reason, two().member], ['pending', 'homonym', '임꺽정B']);
+  const d = A.submitName(fresh('g-3'), { name: '임꺽정', phone: OKP }, c([a, { sub: 'g-2', status: 'approved', member: '임꺽정B' }]));
   assert.deepEqual([d.status, d.reason], ['pending', 'taken']);
 });
 
-test('이름: 띄어 적어도 명부와 맞고, 휴면 회원도 본인 이름이면 승인된다', () => {
-  assert.equal(A.submitName(fresh(), { name: '김 철수', phone: OKP }, ctx()).account.member, '김철수');
-  assert.equal(A.submitName(fresh(), { name: '이영희', phone: OKP }, { ...ctx(), dormant: new Set(['이영희']) }).auto, true);
+test('이름: 띄어 적어도 명부와 맞고, 휴면 회원도 본인 이름이면 된다', () => {
+  assert.equal(A.submitName(fresh(), { name: '김 철수', phone: OKP }, ctx()).member, '김철수');
+  assert.equal(join(fresh(), { name: '이영희', phone: OKP }, { ...ctx(), dormant: new Set(['이영희']) }).status, 'approved');
 });
 
 test('이름 미리 입력: 한글 실명 꼴일 때만', () => {
@@ -151,21 +149,21 @@ test('API: 구글 이름은 채워 주기만 하고 저장하거나 승인에 �
 });
 
 test('승인된 계정은 스스로 활동명을 변경할 수 없다', () => {
-  const a = A.submitName(fresh(), { name: '김철수', phone: OKP }, ctx()).account;
+  const a = join(fresh(), { name: '김철수', phone: OKP }, ctx());
   assert.throws(() => A.submitName(a, { name: '홍길동', phone: OKP }, ctx()), /이미 승인/);
 });
 
 test('총무: 새 회원 승인·명부 회원으로 묶어 승인·같은 이름 막기·연결 해제', () => {
-  let a = A.submitName(fresh(), { name: '홍길동', phone: OKP }, ctx()).account;
+  let a = A.submitName(fresh(), { name: '홍길동', phone: OKP }, ctx());
   A.decide(a, 'approve', {}, ctx());
   assert.deepEqual([a.status, a.member, A.memberOf(a)], ['approved', null, '홍길동']);
-  const b = A.submitName(fresh('g-2'), { name: '홍길동', phone: OKP }, ctx([a])).account;
+  const b = A.submitName(fresh('g-2'), { name: '홍길동', phone: OKP }, ctx([a]));
   assert.equal(b.reason, 'name_taken');
   assert.throws(() => A.decide(b, 'approve', {}, ctx([a])), /같은 활동명/);
-  const c = A.submitName(fresh('g-3'), { name: '박민수', phone: OKP }, ctx()).account;
+  const c = A.submitName(fresh('g-3'), { name: '박민수', phone: OKP }, ctx());
   A.decide(c, 'approve', {}, ctx());
   assert.equal(A.memberOf(c), '박민수');
-  const d = A.submitName(fresh('g-4'), { name: '박민수', phone: OKP }, ctx([c])).account;
+  const d = A.submitName(fresh('g-4'), { name: '박민수', phone: OKP }, ctx([c]));
   assert.throws(() => A.decide(d, 'approve', { member: '박민수' }, ctx([c])), /이미 다른 계정/);
   A.decide(a, 'unlink', {}, ctx());
   assert.deepEqual([a.status, a.name], ['new', null]);
@@ -182,10 +180,12 @@ async function serve() {
     tooMany: k => (fails.get(k) || 0) >= 5, noteFail: k => fails.set(k, (fails.get(k) || 0) + 1),
     guard: (req, res) => (req.query.key === 'K' ? true : (res.status(403).json({ error: 'no' }), false)),
   };
+  const store = require('../account-store')(null), box = { seal: () => 'BOX', tokenOk: t => t === 'PC' };
   const accounts = require('../account-routes')(app, {
-    ...common, store: require('../account-store')(null), ADMINS: '이영희(영희누나), 박민수',
+    ...common, store, box, ADMINS: '이영희(영희누나), 박민수',
     CLIENT_ID: CLIENT, SECRET: 's', IS_PROD: false, getKey,
   });
+  require('../join-routes')(app, { store, box, votes: null });
   const cfg = new Map();
   require('../match-routes')(app, {
     ...common, store: require('../match-store')(null),
@@ -209,11 +209,18 @@ async function serve() {
       return { status: r.status, body: await r.json(), cookie: set };
     };
   };
-  return { srv, client };
+  // 이름과 번호를 내고, PC가 명부와 같다고 알려 온 것까지
+  const pc = (path, body) => fetch(base + '/api/join/' + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', 'x-join-key': 'PC' }, body: body && JSON.stringify(body) }).then(r => r.json());
+  const enter = async (c, name, result = 'same') => {
+    const r = await c('POST', '/api/auth/name', { name, phone: OKP });
+    for (const it of (await pc('pull')).items.filter(x => x.name === name)) await pc('done', { sub: it.sub, id: it.id, result });
+    return r;
+  };
+  return { srv, client, pc, enter };
 }
 
-test('API: 로그인 → 활동명 → 자동 승인, 로그인한 기록원은 번호 없이 기록', async t => {
-  const { srv, client } = await serve();
+test('API: 로그인 → 활동명 → 바로 가입, 로그인한 기록원은 번호 없이 기록', async t => {
+  const { srv, client, enter } = await serve();
   t.after(() => srv.close());
   const c = client();
   let r = await c('GET', '/api/auth/me');
@@ -221,8 +228,10 @@ test('API: 로그인 → 활동명 → 자동 승인, 로그인한 기록원은 
   r = await c('POST', '/api/auth/google', { credential: idToken({ sub: 'g-kim' }) });
   assert.match(r.cookie, /hl_sess=.*HttpOnly.*SameSite=Lax/);
   assert.equal(r.body.me.status, 'new');
-  r = await c('POST', '/api/auth/name', { name: '김철수', phone: OKP });
-  assert.equal(r.body.auto, true); assert.equal(r.body.me.status, 'approved');
+  r = await enter(c, '김철수');
+  assert.deepEqual([r.body.me.status, r.body.me.phoneOk], ['approved', false]);
+  r = await c('GET', '/api/auth/me');
+  assert.deepEqual([r.body.me.status, r.body.me.phoneOk], ['approved', true]);
   // 김철수는 보드 감독 → 기록원. 로그인만으로 기록 모드
   r = await c('POST', '/api/matches/auth', {});
   assert.equal(r.body.ok, true);
@@ -231,12 +240,12 @@ test('API: 로그인 → 활동명 → 자동 승인, 로그인한 기록원은 
 });
 
 test('API: 명단 밖 회원은 대기 → 총무 승인 뒤 경기 라인업에 추가할 수 있다', async t => {
-  const { srv, client } = await serve();
+  const { srv, client, enter } = await serve();
   t.after(() => srv.close());
   const newbie = client(), admin = client(), kim = client();
   await newbie('POST', '/api/auth/google', { credential: idToken({ sub: 'g-new', email: 'n@example.com' }) });
   let r = await newbie('POST', '/api/auth/name', { name: '홍길동', phone: OKP });
-  assert.deepEqual([r.body.auto, r.body.me.status], [false, 'pending']);
+  assert.equal(r.body.me.status, 'pending');
   r = await newbie('POST', '/api/matches/auth', {});
   assert.equal(r.status, 401);                                    // 승인 전이라 로그인 회원으로 안 친다
   r = await admin('GET', '/api/auth/admin/accounts?key=K');
@@ -248,7 +257,7 @@ test('API: 명단 밖 회원은 대기 → 총무 승인 뒤 경기 라인업에
   r = await admin('GET', '/api/matches/meta');
   assert.ok(r.body.members.some(m => m.v === '홍길동' && m.extra));
   await kim('POST', '/api/auth/google', { credential: idToken({ sub: 'g-kim' }) });
-  await kim('POST', '/api/auth/name', { name: '김철수', phone: OKP });
+  await enter(kim, '김철수');
   r = await kim('POST', '/api/matches', { date: '2026-12-20', label: 1 });
   r = await kim('POST', `/api/matches/${r.body.match.id}/lineup`, { rows: [{ member: '홍길동', team: 0 }, { member: '김철수', team: 1 }] });
   assert.equal(r.status, 200);
@@ -273,16 +282,15 @@ test('가입 관리자 이름: 괄호 안 다른 이름도 같이 인정', () =>
 });
 
 test('API: 가입 관리자는 로그인만으로 승인하고, 일반 회원·본인 처리는 막힌다', async t => {
-  const { srv, client } = await serve();
+  const { srv, client, enter } = await serve();
   t.after(() => srv.close());
   const lee = client(), kim = client(), newbie = client();
   await lee('POST', '/api/auth/google', { credential: idToken({ sub: 'g-lee' }) });
-  let r = await lee('POST', '/api/auth/name', { name: '이영희', phone: OKP });
-  assert.equal(r.body.me.status, 'approved');
-  r = await lee('GET', '/api/auth/me');
+  await enter(lee, '이영희');
+  let r = await lee('GET', '/api/auth/me');
   assert.equal(r.body.me.admin, true);
   await kim('POST', '/api/auth/google', { credential: idToken({ sub: 'g-kim' }) });
-  await kim('POST', '/api/auth/name', { name: '김철수', phone: OKP });
+  await enter(kim, '김철수');
   r = await kim('GET', '/api/auth/me');
   assert.equal(r.body.me.admin, false);
   r = await kim('GET', '/api/auth/admin/accounts');
@@ -308,75 +316,42 @@ test('번호: 휴대전화 꼴만 받고 +82도 받는다', () => {
   for (const p of ['', '1234', '02-000-0000', '010-12']) assert.throws(() => A.cleanPhone(p), /휴대전화/);
 });
 
-test('이름이 명부에 있으면 번호가 달라도 바로 승인, 새 번호는 명부에 옮길 때까지만 둔다', () => {
-  const NEW = '010-0000-9999';
-  const r = A.submitName(fresh(), { name: '김철수', phone: NEW }, ctx()), a = r.account;
-  assert.equal(r.auto, true);
-  assert.deepEqual([a.status, a.reason, a.member, a.phone, a.phone_ok], ['approved', null, '김철수', '01000009999', false]);
-  assert.equal(A.memberOf(a), '김철수');
-  A.decide(a, 'filed', {}, ctx());
-  assert.ok(!('phone' in a) && a.phone_ok);
-  assert.throws(() => A.decide(a, 'filed', {}, ctx()), /옮길 전화번호가 없/);
-  const none = A.submitName(fresh(), { name: '김철수', phone: NEW }, { ...ctx(), phoneOk: () => null }).account;
-  assert.deepEqual([none.status, none.phone, none.phone_ok], ['approved', '01000009999', false]);
-  // 맞은 번호는 저장하지 않는다
-  assert.ok(!('phone' in A.submitName(fresh(), { name: '김철수', phone: OKP }, ctx()).account));
-});
-
-test('번호를 5번 틀리면 맞는 번호를 넣어도 번호는 총무가 확인한다 (가입은 그대로)', () => {
-  const a = A.submitName(fresh(), { name: '김철수', phone: '010-0000-0000' }, ctx()).account;
-  for (let i = 1; i < 5; i++) A.submitPhone(a, { phone: '010-0000-000' + i }, ctx());
-  A.submitPhone(a, { phone: OKP }, ctx());
-  assert.deepEqual([a.status, a.phone_ok], ['approved', false]);
-});
-
-test('동명이인은 번호가 맞는 분으로, 연결을 풀면 번호 확인도 풀린다', () => {
-  const a = A.submitName(fresh(), { name: '임꺽정', phone: OKP }, { ...ctx(), phoneOk: v => v === '임꺽정B' }).account;
-  assert.deepEqual([a.status, a.member], ['approved', '임꺽정B']);
-  A.decide(a, 'unlink', {}, ctx());
-  assert.equal(a.phone_ok, false);
-});
-
-test('번호 확인: 맞으면 바로, 다르면 총무가 명부에 옮긴 뒤 phone_ok', () => {
-  const old = () => ({ sub: 'g-1', status: 'approved', name: '김철수', member: '김철수', decided_by: 'auto' });
-  assert.equal(A.submitPhone(old(), { phone: OKP }, ctx()).phone_ok, true);
-  const w = A.submitPhone(old(), { phone: '010-0000-9999' }, ctx());
-  assert.deepEqual([!!w.phone_ok, w.phone, w.status], [false, '01000009999', 'approved']);
-  A.decide(w, 'filed', {}, ctx());
-  assert.equal(w.phone_ok, true);
-  assert.throws(() => A.submitPhone({ ...old(), phone_ok: true }, { phone: '010-0000-9999' }, ctx()), /이미/);
-});
-
-test('API: 남의 이름으로 먼저 가입해도 번호가 안 맞으면 관리 권한이 없고, 번호를 계속 넣어 볼 수 없다', async t => {
-  const { srv, client } = await serve();
+test('API: 번호가 달라도 가입되지만, 관리 권한은 본인 확인 뒤에 열린다', async t => {
+  const { srv, client, pc, enter } = await serve();
   t.after(() => srv.close());
   const c = client();
   await c('POST', '/api/auth/google', { credential: idToken({ sub: 'g-x0' }) });
-  let r = await c('POST', '/api/auth/name', { name: '이영희', phone: '010-0000-0000' });      // 이영희는 가입 관리자 이름
-  assert.deepEqual([r.body.me.status, r.body.me.phoneOk, r.body.me.phoneWait, r.body.me.admin], ['approved', false, true, false]);
-  assert.ok(!JSON.stringify(r.body).includes('0100000'));
+  let r = await enter(c, '이영희', 'differs');                                      // 이영희는 가입 관리자 이름
+  assert.ok(!JSON.stringify(r.body).includes('0000') && !JSON.stringify(r.body).includes('BOX'));
+  r = await c('GET', '/api/auth/me');
+  assert.deepEqual([r.body.me.status, r.body.me.phoneOk, r.body.me.admin], ['approved', false, false]);
+  assert.equal(r.body.me.phoneDiff, true);
   assert.equal((await c('GET', '/api/auth/admin/accounts')).status, 403);
-  // 두 번째 계정은 같은 이름으로 바로 가입되지 않는다
-  const d = client();
-  await d('POST', '/api/auth/google', { credential: idToken({ sub: 'g-x1' }) });
-  assert.equal((await d('POST', '/api/auth/name', { name: '이영희', phone: OKP })).body.me.status, 'pending');
-  for (let i = 1; i < 6; i++) r = await c('POST', '/api/auth/phone', { phone: '010-0000-000' + i });
-  assert.equal(r.status, 429);
-  assert.equal((await client()('POST', '/api/auth/phone', { phone: OKP })).status, 401);
+  assert.equal((await c('POST', '/api/auth/name', { name: '김철수', phone: OKP })).status, 409);
+  // 관리 목록에는 번호가 잠긴 채로도 나오지 않는다
   const list = await client()('GET', '/api/auth/admin/accounts?key=K');
-  assert.equal(list.body.accounts.find(a => a.sub === 'g-x0').phone, '010****0004');       // 볼 수 있는 분에게만 다 보인다 (security.test.js)
+  assert.ok(!/BOX|phone_box|"phone"/.test(JSON.stringify(list.body)));
+  // 운영진이 본인 확인을 하면 열린다. 표가 다른 완료 신고로는 번호가 지워지지 않는다
+  assert.equal((await client()('POST', '/api/auth/admin/decide?key=K', { sub: 'g-x0', action: 'filed' })).status, 200);
+  assert.equal((await c('GET', '/api/auth/me')).body.me.admin, true);
+  const k = client();
+  await k('POST', '/api/auth/google', { credential: idToken({ sub: 'g-x1' }) });
+  await k('POST', '/api/auth/name', { name: '김철수', phone: OKP });
+  const [it] = (await pc('pull')).items;
+  assert.equal((await pc('done', { sub: it.sub, id: '다른표', result: 'same' })).done, false);
+  assert.equal((await pc('pull')).items.length, 1);
 });
 
-test('가입 결과: 자동 승인 여부와 직책, 번호 상태를 알려준다', () => {
+test('가입 결과: 승인 여부와 직책, 번호 상태를 알려준다', () => {
   const { result } = require('../public/signin');
   const base = { status: 'approved', name: '김철수', roles: [], phoneOk: true };
   const t = (o, j) => result({ ...base, ...o }, j);
-  assert.match(t({ roles: ['운영단'] }, 'auto'), /자동 승인되었습니다[^]*운영단[^]*관리[^]*확인되었습니다/);
-  assert.match(t({}, 'auto'), /일반 회원/);
-  assert.match(t({}, 'approved'), /임원진이 승인했습니다/);
-  assert.doesNotMatch(t({}), /자동/);
+  assert.match(t({ roles: ['운영단'] }, 'approved'), /승인되었습니다[^]*운영단[^]*관리 메뉴를/);
+  assert.match(t({}, 'approved'), /일반 회원/);
+  assert.match(t({}), /승인된 회원입니다/);
   // 번호가 안 맞으면 관리 메뉴가 열렸다고 말하지 않는다
-  assert.match(t({ roles: ['감독'], phoneOk: false, phoneWait: true }, 'auto'), /번호가 확인되면 관리 메뉴가 열립니다[^]*명부와 다릅니다/);
+  assert.match(t({ roles: ['감독'], phoneOk: false, phoneDiff: true }), /본인 확인이 끝나면 관리 메뉴가 열립니다[^]*번호가 바뀌어/);
+  assert.match(t({ phoneOk: false }, 'auto'), /가입되었습니다[^]*자동으로 열립니다/);
   // 기다리는 분에게는 직책을 미리 말하지 않는다
   const w = t({ status: 'pending', roles: ['회장'], reason: '<b>' });
   assert.match(w, /승인 대기 중/); assert.doesNotMatch(w, /회장|<b>/);

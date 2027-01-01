@@ -150,21 +150,20 @@
     const h1 = document.querySelector('#start h1');
     if (m) {
       const lab = (CFG.roster.find(x => x.v === m) || {}).label || m;
-      // 방금 가입했거나 번호 확인이 남은 분에게는 승인 여부와 직책을 알려준다. 다른 분은 바로 「입장하기」만 본다.
+      // 방금 가입했거나 본인 확인이 남은 분에게는 승인 여부와 직책을 알려준다. 다른 분은 바로 「입장하기」만 본다.
       const tell = joined || !a.phoneOk;
       $('start').classList.toggle('told', !!tell);
       h1.innerHTML = joined ? '가입이 완료되었습니다' : '한울타리 FC';
       $('intro').textContent = `${lab} 님, ${joined ? '환영합니다' : '반갑습니다'}.`;
-      box.innerHTML = `${tell ? `<div class="sgbox">${window.SignIn.result(a, joined)}${a.phoneOk ? '' : '<div id="stPhone"></div>'}</div>` : ''}
+      box.innerHTML = `${tell ? `<div class="sgbox">${window.SignIn.result(a, joined)}</div>` : ''}
         <button type="button" class="primary" id="loginGo">입장하기</button>
         <p class="note"><a href="/account.html">계정 · 로그아웃</a></p>`;
       $('loginGo').onclick = enterByLogin;
-      if ($('stPhone')) window.SignIn.mountPhone($('stPhone'), { onMe: x => { LOGIN.me = x; startByLogin(joined); } });
       return;
     }
     $('start').classList.toggle('told', !!a);
     const [head, lead] = !a ? ['한울타리 FC', '일정, 우리 팀, 내 회비를 한곳에서 봅니다.']
-      : a.status === 'pending' ? ['가입 승인을<br>승인 대기 중입니다', '임원진이 승인하면 이용할 수 있습니다.']
+      : a.status === 'pending' ? ['가입 승인<br>대기 중입니다', '승인되면 이용할 수 있습니다.']
         : ['이름과 전화번호를<br>입력해 주세요', '명부에 있는 이름이면 바로 가입됩니다.'];
     h1.innerHTML = head;
     $('intro').textContent = lead;
@@ -648,7 +647,6 @@
     const todo = [];                       // { sec, text, go } — sec 은 아래 탭 중 실제로 그 일이 있는 곳(빨간 점을 찍는다)
     // 승인 대기는 관리 화면에서 하는 일이다. 메인의 「할 일」에만 뜨고 내정보 안에는 없다 — 메인( '') 탭에 점을 찍는다.
     if (PENDING && !VIEW_AS) todo.push({ sec: '', text: `가입 신청 ${PENDING}명 승인 대기`, go: 'approve' });
-    if (CFG.login && !VIEW_AS && LOGIN && LOGIN.me && !LOGIN.me.phoneOk && !LOGIN.me.phoneWait) todo.push({ sec: 'me', text: '전화번호를 확인해 주세요', go: 'phone' });
     const ask = FR.sceneAsk(MATCHES, new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), Judge.isSkipped());
     if (ask) todo.push({ sec: 'video', text: ask.until ? `골 장면 ${ask.n}개를 판독해 주세요 (${FR.md(new Date(ask.until + 9 * 3600000).toISOString().slice(0, 10))}까지)` : `골 장면 ${ask.n}개의 득점자와 도움을 확인해 주세요`, go: 'scenes', id: ask.id });
     const kclosed = !KIT || KIT.open === false;
@@ -783,16 +781,12 @@
     loadHomeExtras();
   }
 
-  // 메인 맨 위의 「관리」. 번호를 적는 중에 화면이 다시 그려져도 지워지지 않게, 달라졌을 때만 바꾼다.
+  // 메인 맨 위의 「관리」. 달라졌을 때만 바꾼다.
   let mgHtml = null;
   function drawManage() {
     const h = VIEW_AS ? '' : MG.card(LOGIN && LOGIN.me);
     if (h === mgHtml) return;
     mgHtml = h; $('mgBox').innerHTML = h;
-    if ($('mgPhone')) window.SignIn.mountPhone($('mgPhone'), { onMe: async x => {
-      LOGIN.me = x; mgHtml = null; DUES = undefined;
-      renderHome(); loadHomeExtras();
-    } });
   }
 
   // ---------- 일정 · 참석 ----------
@@ -2274,7 +2268,6 @@
       openSec('video');
       const f = document.querySelector(`[data-fill="${b.dataset.id}"]`); if (f) openScenes(f);
     }
-    if (b.dataset.go === 'phone') location.href = '/account.html';
     if (b.dataset.go === 'approve') roleOpen('todo');
   });
   window.addEventListener('popstate', e => {

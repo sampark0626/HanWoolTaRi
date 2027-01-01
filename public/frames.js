@@ -94,11 +94,11 @@
   function dues(d) {
     if (d === undefined) return card('내 회비', '<p class="frhelp">불러오는 중…</p>');
     const say = !d ? '회비를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.'
-      : { phone: '본인 확인을 위해 전화번호를 한 번만 확인해 주세요.', 'phone-wait': '입력하신 새 전화번호를 총무가 명부에 옮기면 회비가 보입니다.',
+      : { 'phone-wait': '본인 확인이 끝나면 회비가 보입니다.',
         'login-off': '구글 로그인이 열리면 본인 회비를 여기서 볼 수 있습니다.', empty: '아직 회비 내역이 등록되지 않았습니다.',
         none: '장부에서 회원님을 찾지 못했습니다. 총무에게 문의해 주세요.' }[d.state];
     const past = ((d && d.past) || []).map(x => duesCard({ ...x, pay: d.pay })).join('');
-    if (say) return card('내 회비', `<p class="frhelp">${say}</p>${d && d.state === 'phone' ? '<a class="primary linkbtn" href="/account.html">전화번호 확인하기</a>' : ''}`) + past;
+    if (say) return card('내 회비', `<p class="frhelp">${say}</p>`) + past;
     return duesCard(d) + past;
   }
   // 한 해가 한 상자다

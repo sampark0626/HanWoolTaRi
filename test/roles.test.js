@@ -47,28 +47,28 @@ test('선수 명단 수정: 확정 뒤에도 옮기고, 말과 게시본에서 �
 // 진짜 서버를 띄운다. 구글 확인만 「번호|이름」을 믿는 것으로 바꾼다.
 const N = ['회장님', '운영님', '감독님', '임원님', '회원님', '상대님', '휴면님', '대기님'];
 async function boot(t) {
-  const crypto = require('node:crypto'), port = 33000 + Math.floor(Math.random() * 2000);
-  const h = n => crypto.createHash('sha256').update(`${n}:1234:s`).digest('hex').slice(0, 20);
+  const PC = require('../phone-box').makeKeys(), port = 33000 + Math.floor(Math.random() * 2000);
   const p = spawn(process.execPath, ['-e', `const g=require('./google-auth');g.verifyIdToken=async t=>({sub:t,email:t+'@e.com'});require('./server.js')`], {
     cwd: path.join(__dirname, '..'),
     env: { ...process.env, DATABASE_URL: '', PORT: String(port), ROSTER: N.join(','), DORMANT: '휴면님', ADMIN_KEY: 'K', ADMIN_PIN: '',
-      GOOGLE_CLIENT_ID: 'x', AUTH_SALT: 's', AUTH: N.map(n => n + ':' + h(n)).join(','), ACCOUNT_ADMINS: '임원님',
+      GOOGLE_CLIENT_ID: 'x', JOIN_PC: PC.env, AUTH: '', ACCOUNT_ADMINS: '임원님',
       NUMBERS: N.map((n, i) => `${n}:${i + 1}`).join(','), SIZES: N.map(n => n + ':L').join(','), AGE: N.map(n => n + ':30대').join(','),
       ROLES: '회장:회장님;운영단:운영님,대기님;감독:감독님;임원:임원님' },
   });
   t.after(() => p.kill());
   await new Promise((ok, no) => { p.stdout.on('data', d => /서버 :/.test(d) && ok()); p.on('exit', () => no(new Error('서버가 꺼졌습니다'))); });
   const cookies = {};
-  const call = async (url, me, body) => {
+  const call = async (url, me, body, pc) => {
     const r = await fetch(`http://127.0.0.1:${port}/api${url}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
-      headers: { 'content-type': 'application/json', ...(cookies[me] ? { cookie: cookies[me] } : {}) } });
+      headers: { 'content-type': 'application/json', ...(pc ? { 'x-join-key': PC.token } : {}), ...(cookies[me] ? { cookie: cookies[me] } : {}) } });
     const c = r.headers.get('set-cookie'); if (c && me) cookies[me] = c.split(';')[0];
     return { status: r.status, body: await r.json() };
   };
   for (const n of N) {
     await call('/auth/google', n, { credential: 'sub' + N.indexOf(n) });
-    await call('/auth/name', n, { name: n, phone: n === '대기님' ? '010-0000-9999' : '010-0000-1234' });
+    await call('/auth/name', n, { name: n, phone: '010-0000-1234' });
   }
+  for (const it of (await call('/join/pull', '', null, true)).body.items) await call('/join/done', '', { sub: it.sub, id: it.id, result: it.name === '대기님' ? 'differs' : 'same' }, true);
   return call;
 }
 
@@ -82,14 +82,14 @@ test('서버: 직책대로 열리고, 번호가 확인되지 않은 사람과 �
   assert.deepEqual((await call('/auth/google', '회원님', { credential: 'sub4' })).body.me.roles, []);
   assert.deepEqual((await me('회장님')).roles, ['회장']);
   assert.ok((await me('회장님')).caps.includes('all'));
-  assert.deepEqual([(await me('대기님')).roles, (await me('대기님')).caps], [['운영단'], []]);
+  assert.deepEqual([(await me('대기님')).status, (await me('대기님')).caps], ['approved', []]);
   assert.deepEqual((await me('회원님')).caps, []);
 
   // 가입 승인: 임원 모두
   for (const n of ['회장님', '운영님', '감독님', '임원님']) assert.equal(await st('/auth/admin/accounts', n), 200, n);
-  for (const n of ['회원님', '대기님']) assert.equal(await st('/auth/admin/accounts', n), 403, n);
+  for (const [n, code] of [['회원님', 403], ['대기님', 403]]) assert.equal(await st('/auth/admin/accounts', n), code, n);
   assert.equal(await st('/auth/admin/accounts', ''), 401);
-  // 직책이 있는 분의 번호 확인은 회장·총무만
+  // 직책이 있는 분의 본인 확인은 회장·총무만
   assert.equal(await st('/auth/admin/decide', '임원님', { sub: 'sub7', action: 'filed' }), 403);
   assert.equal(await st('/roster?key=me', '대기님'), 403);
   assert.equal(await st('/auth/admin/decide', '회장님', { sub: 'sub7', action: 'filed' }), 200);

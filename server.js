@@ -16,7 +16,7 @@ const { KITS, pointsFor } = require('./kits');
 const ROLES = require('./roles');
 
 const SEC = require('./security');
-const CONTACTS = require('./contacts');
+const PHONE = require('./phone-box');
 const IS_PROD = !!(process.env.RENDER || process.env.NODE_ENV === 'production');
 
 const app = express();
@@ -206,6 +206,7 @@ if (process.env.DATABASE_URL) {
       const r = await pool.query('delete from votes where voter = $1', [voter]);
       return r.rowCount;
     },
+    async dropCodes() { await ready; await pool.query("update votes set payload = payload - 'code' where payload ? 'code'"); },
     async get(key) {
       await ready;
       const r = await pool.query('select value from settings where key = $1', [key]);
@@ -227,6 +228,7 @@ if (process.env.DATABASE_URL) {
     async all() { return [...mem.values()]; },
     async clear() { mem.clear(); },
     async del(voter) { return mem.delete(voter) ? 1 : 0; },
+    async dropCodes() { for (const r of mem.values()) delete r.payload.code; },
     async get(key) { return cfg.get(key) ?? null; },
     async set(key, value) { cfg.set(key, value); },
   };
@@ -249,7 +251,9 @@ catch (e) { console.error('[보드] 저장소 준비 실패:', e); }
 let rosterReady = Promise.resolve();
 app.use('/api', (req, res, next) => { rosterReady.then(() => next()); });
 // 여기부터 아래의 모든 /api 는 가입한 회원이나 총무만 지나간다 (security.js 의 OPEN 만 빼고)
+const joinBox = PHONE.sealer(process.env.JOIN_PC);
 app.use('/api', SEC.gate({
+  joinOk: t => !!joinBox && joinBox.tokenOk(t),
   login: () => login, guard, prod: IS_PROD, HL_KEY: process.env.HL_KEY || '',
   secret: require('./account-routes').secretFrom(process.env),
 }));
@@ -356,7 +360,7 @@ app.post('/api/vote', async (req, res) => {
 
   // 본인 확인 — 틀렸다고 막지는 않는다 (총무 확인 2026-10-09).
   // 한 번 되물어 오타를 잡아주고, 그래도 다르면 그대로 받고 번호만 남긴다.
-  let codeState = null, keep;
+  let codeState = null;
   if (viaLogin) codeState = true;
   else if (NEED_CODE) {
     const code = String((req.body && req.body.code) || '').replace(/\D/g, '');
@@ -374,13 +378,12 @@ app.post('/api/vote', async (req, res) => {
     // 6번마다 5번씩 다시 물어볼 수 있어 제한이 없는 것과 같아진다.
     if (ok) fails.delete(bucket);
     codeState = known ? ok : null;
-    // 맞는 번호는 남기지 않는다. 틀린 것만 남긴다 — 총무가 확인할 수 있게.
-    keep = ok ? undefined : code;
+    // 입력한 번호는 맞든 틀리든 남기지 않는다 (단장 결정 2027-01-01)
   }
 
   await store.put(voter, {
     picks, at: new Date().toISOString(),
-    codeOk: codeState, ...(keep ? { code: keep } : {}),
+    codeOk: codeState,
   });
   const rows = await store.all();
   res.json({ ok: true, saved: true, voters: rows.length });
@@ -442,7 +445,6 @@ app.get('/api/results', async (req, res) => {
       voter: r.voter, at: r.updated_at,
       picks: (r.payload && r.payload.picks) || [],
       codeOk: r.payload && r.payload.codeOk,
-      code: r.payload && r.payload.code,
     })),
     ranking: tally(rows),
   });
@@ -480,19 +482,18 @@ app.post('/api/admin/delete', async (req, res) => {
 // ---------- 구글 로그인 · 활동명 · 승인 (/account.html) ----------
 // 로그인 → 이름·전화번호 → 이름이 명부에 있으면 바로 승인, 없으면 임원진 승인. 따로 돈다.
 // 켜져 있으면 투표·보드·등번호·경기 기록도 이 로그인으로 본인을 정한다(login-gate.js). 그래서 그것들보다 먼저 붙인다.
-const box = CONTACTS.sealer(process.env.CONTACT_KEY);
-let contacts = null;
+// 전화번호는 잠가서 받고, 단장 PC가 가져가면 지운다 (join-routes.js).
 try {
-  const accountStore = CONTACTS.sealedAccounts(require('./account-store')(pgPool), box);
-  if (box) accountStore.migrate().catch(e => console.error('[연락처] 전에 받은 번호를 잠그지 못했습니다:', e.code || e.name));
+  const accountStore = require('./account-store')(pgPool);
   accounts = require('./account-routes')(app, {
-    store: accountStore, strongKey, seePhone: async req => !!contacts && (await contacts.viewer(req)).ok === true,
-    ROSTER, LABELS, DORMANT, guard, AUTH, codeOk, tooMany, noteFail,
+    store: accountStore, box: joinBox,
+    ROSTER, LABELS, DORMANT, guard, tooMany, noteFail,
     ADMINS: process.env.ACCOUNT_ADMINS || '', roles,
     CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
     SECRET: require('./account-routes').secretFrom(process.env),
     IS_PROD: !!(process.env.RENDER || process.env.NODE_ENV === 'production'),
   });
+  require('./join-routes')(app, { store: accountStore, box: joinBox, votes: store });
 } catch (e) {
   console.error('[계정] 시작 실패 — 나머지는 그대로 동작합니다:', e);
 }
@@ -503,17 +504,10 @@ try {
   ROLES.mount(app, { roles, guard, ROSTER, LABELS, accounts, strongKey });
   rosterReady = require('./roster-routes')(app, {
     settings, kitStore, boardStore, accounts, guard,
-    ROSTER, ROSTER_VIEW, LABELS, DORMANT, AGE, BASE: BASE_NUMBER, BASE_SIZE, AUTH, roles,
+    ROSTER, ROSTER_VIEW, LABELS, DORMANT, AGE, BASE: BASE_NUMBER, BASE_SIZE, roles,
   }).ready;
 } catch (e) {
   console.error('[명부] 시작 실패 — 나머지는 그대로 동작합니다:', e);
-}
-
-// ---------- 연락처·생년월일 (회장·운영단·임원만, 따로 잠금) ----------
-try {
-  if (accounts) contacts = CONTACTS.mount(app, { settings, box, ROSTER, LABELS, accounts, roles });
-} catch (e) {
-  console.error('[연락처] 시작 실패 — 나머지는 그대로 동작합니다:', e.code || e.name);
 }
 
 // 지금 등번호: 명부의 번호 위에 신청한 번호를 겹쳐 본다. 참석 명단과 팀 전술판이 쓴다.

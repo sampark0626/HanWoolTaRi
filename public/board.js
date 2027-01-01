@@ -1010,7 +1010,7 @@
         <div class="two"><div><label for="asK0">팀 색</label><input id="asK0" type="color" value="${esc(d.colors[0])}"></div>
         <div><label for="asK1">팀 색</label><input id="asK1" type="color" value="${esc(d.colors[1])}"></div></div>
         <button type="button" class="primary" data-act="asSetup" style="margin-top:12px">감독 저장</button>
-        <p style="font-size:13.5px;color:var(--mute);line-height:1.6;margin-top:8px">지정된 감독은 본인 이름과 전화번호 뒷 4자리로 <b>감독 모드</b>에 들어옵니다.</p></div>
+        <p style="font-size:13.5px;color:var(--mute);line-height:1.6;margin-top:8px">지정된 감독은 본인 구글 계정으로 로그인해 <b>감독 모드</b>에 들어옵니다.</p></div>
         <div class="b-adminblock b-form"><h4>고정팀</h4>
         <p style="font-size:13.5px;color:var(--mute);line-height:1.6;margin-bottom:10px">팀이 정해진 회원의 이름을 띄어쓰기나 줄바꿈으로 구분해 입력해 주세요. 감독은 나머지 회원만 선택합니다. 처음으로 되돌려도 고정팀은 유지됩니다.</p>
         ${[0, 1].map(t => `<label for="asF${t}">${esc(d.names[t])} 고정 선수</label><textarea id="asF${t}" rows="4">${esc(fixedOf(d)[t].map(lab).join(' '))}</textarea>`).join('')}

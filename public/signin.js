@@ -1,5 +1,6 @@
 // 로그인 · 가입 조각. 첫 화면(app.js)과 계정 화면(account.js)이 같이 쓴다.
-//   구글 버튼 한 번 → (처음이면) 이름과 전화번호 → 끝. 이름이 명부에 있으면 그 자리에서 승인된다.
+//   구글 버튼 한 번 → (처음이면) 이름과 전화번호 → 끝. 이름이 명부에 있으면 그 자리에서 가입된다.
+//   전화번호는 사이트에 남기지 않는다. PC가 명부에 옮기면 지운다 (서버의 join-routes.js).
 // 화면은 상자 하나만 그린다. 승인된 뒤에 어디로 갈지는 부른 쪽이 onMe 에서 정한다.
 (() => {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
@@ -63,6 +64,8 @@
     document.head.appendChild(s);
   }));
 
+  const KEEP = '전화번호는 회원 명부 관리에만 사용하며, 명부에 옮긴 뒤 사이트에서 삭제합니다.';
+
   // box: 그릴 자리.  o: { me, onMe(me) }
   function mount(box, o) {
     const me = o.me;
@@ -109,7 +112,7 @@
       const draw = join => {
         paint(`${app ? '<p>이 앱 안에서는 구글 로그인이 막힐 수 있습니다. 안 되면 메뉴에서 「다른 브라우저로 열기」를 눌러 주세요.</p>' : ''}
           ${join ? `<h3>가입 방법</h3>
-            <ol class="sgsteps"><li>아래에서 구글 계정을 선택합니다</li><li>이름과 전화번호를 입력합니다</li><li>승인 결과와 직책을 바로 알려드립니다</li></ol>
+            <ol class="sgsteps"><li>아래에서 구글 계정을 선택합니다</li><li>이름과 전화번호를 입력합니다</li><li>가입이 끝나고 직책이 안내됩니다</li></ol>
             <div class="sggoogle"></div>
             <p class="sghelp">명부에 있는 이름이면 바로 가입되고, 없으면 신규 회원으로 보고 임원진이 확인한 뒤 승인합니다.</p>
             <button type="button" class="plainlink" data-sg="mode">이미 가입했습니다</button>`
@@ -147,7 +150,8 @@
         value="${esc(me.name || me.suggest || '')}"></label>
       <label>전화번호<input name="phone" type="tel" inputmode="numeric" maxlength="20" autocomplete="tel-national" placeholder="010-0000-0000"></label>
       <button type="submit" class="primary">가입하기</button></form>
-      <p class="sghelp">명부에 있는 이름이면 바로 가입됩니다. 전화번호는 현재 사용하는 번호를 입력해 주세요. 명부와 다르면 확인한 뒤 이 번호로 수정합니다.</p>
+      <p class="sghelp">명부에 있는 이름이면 바로 가입됩니다. 현재 사용하는 번호를 입력하시면 회원 명부도 이 번호로 수정합니다.</p>
+      <p class="sghelp">${KEEP}</p>
       <div class="sgwho" hidden></div>
       ${me.status === 'rejected' ? '<p class="sghelp">지난 신청은 승인되지 않았습니다. 이름을 확인하고 다시 신청해 주세요.</p>' : ''}`);
     const f = box.querySelector('form'), btn = f.querySelector('button');
@@ -158,7 +162,7 @@
       const phone = f.elements.phone.value.trim();
       if (!phone) { err('전화번호를 입력해 주세요.'); f.elements.phone.focus(); return; }
       btn.disabled = true; err('');
-      try { const r = await post('/api/auth/name', { name, phone, member }); o.onMe({ ...r.me, joined: r.auto ? 'auto' : 'wait' }); }
+      try { const r = await post('/api/auth/name', { name, phone, member }); o.onMe({ ...r.me, joined: r.me.status === 'approved' ? 'auto' : 'wait' }); }
       catch (e) {
         btn.disabled = false;
         const c = (e.data || {}).needChoice, w = box.querySelector('.sgwho');
@@ -174,38 +178,19 @@
   }
 
   // 가입 결과: 승인됐는지, 직책이 무엇인지, 번호가 확인됐는지 (총무 요청 2026-12-25)
-  //   joined: 'auto' 방금 자동 승인 · 'approved' 기다리다 승인됨 · 없으면 전에 가입한 회원
+  //   joined: 'auto' 방금 가입 · 'approved' 기다리다 승인됨 · 없으면 전에 가입한 회원
   function result(me, joined) {
     const roles = me.roles || [], wait = me.status === 'pending';
     const row = (k, v, help, cls) => `<div><dt>${k}</dt><dd${cls ? ` class="${cls}"` : ''}>${esc(v)}${help ? `<small>${esc(help)}</small>` : ''}</dd></div>`;
     if (wait) return `<dl class="sgres">${row('이름', me.name)}${row('가입 승인', '승인 대기 중', me.reason, 'wait')}${row('직책', '승인 후 안내해 드립니다')}</dl>`;
     const role = !roles.length ? '메인, 내정보, 팀정보를 이용할 수 있습니다.'
-      : me.phoneOk ? '메인 상단의 「관리」에서 관리 메뉴를 이용할 수 있습니다.' : '전화번호가 확인되면 관리 메뉴가 열립니다.';
-    return `<dl class="sgres">${row('가입 승인', joined === 'auto' ? '자동 승인되었습니다' : joined === 'approved' ? '임원진이 승인했습니다' : '승인된 회원입니다', '', 'ok')}
+      : me.phoneOk ? '메인 상단의 「관리」에서 관리 메뉴를 이용할 수 있습니다.' : '본인 확인이 끝나면 관리 메뉴가 열립니다.';
+    return `<dl class="sgres">${row('가입 승인', joined === 'auto' ? '가입되었습니다' : joined ? '승인되었습니다' : '승인된 회원입니다', '', 'ok')}
       ${row('직책', roles.length ? roles.join(' · ') : '일반 회원', role)}
-      ${me.phoneOk ? row('전화번호', '확인되었습니다', '', 'ok') : row('전화번호', me.phoneWait ? '명부와 다릅니다' : '아직 확인하지 않았습니다',
-        me.phoneWait ? '잘못 입력하셨으면 다시 입력해 주세요. 번호가 바뀌었으면 ' + (roles.length ? '회장이나 총무가' : '임원진이') + ' 확인한 뒤 내 회비가 열립니다.' : '한 번 확인하면 내 회비가 열립니다.', 'wait')}</dl>`;
+      ${me.phoneOk ? '' : row('내 회비', '본인 확인 후 열립니다', me.phoneDiff ? '번호가 바뀌어 운영진이 본인을 확인하고 있습니다.' : '전화번호가 명부와 같으면 자동으로 열립니다.', 'wait')}</dl>`;
   }
 
-  // 번호를 묻기 전에 가입한 회원이 번호만 한 번 확인한다 (계정 화면)
-  function mountPhone(box, o) {
-    box.innerHTML = `<div class="sgbox"><form><label>전화번호<input name="phone" type="tel" inputmode="numeric" maxlength="20" autocomplete="tel-national" placeholder="010-0000-0000"></label>
-      <button type="submit" class="primary">번호 확인</button></form>
-      <p class="sgerr" role="alert" hidden></p></div>`;
-    const f = box.querySelector('form'), p = box.querySelector('.sgerr'), btn = f.querySelector('button');
-    phoneInput(f.elements.phone);
-    f.onsubmit = async e => {
-      e.preventDefault(); btn.disabled = true; p.hidden = true;
-      try {
-        const x = (await post('/api/auth/phone', { phone: f.elements.phone.value })).me;
-        if (x.phoneOk) return o.onMe(x);
-        btn.disabled = false; p.textContent = '이 번호도 명부와 다릅니다. 번호가 바뀌었으면 확인을 거친 뒤 열립니다.'; p.hidden = false;
-      }
-      catch (x) { btn.disabled = false; p.textContent = x.message; p.hidden = false; }
-    };
-  }
-
-  const api = { mount, mountPhone, result, inApp, outUrl, formatPhone, phoneInput };
+  const api = { mount, result, inApp, outUrl, formatPhone, phoneInput };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.SignIn = api;
 })();

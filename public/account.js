@@ -1,4 +1,4 @@
-// 구글 로그인 → 이름·전화번호 → 이름이 명부에 있으면 바로 승인, 없으면 신규 회원으로 보고 임원진 승인.
+// 구글 로그인 → 이름·전화번호 → 이름이 명부에 있으면 바로 가입, 없으면 신규 회원으로 보고 임원진 승인.
 // 가입 승인은 첫 화면의 관리 화면(「할 일」)에서 한다.
 // ?next=/경로 로 들어오면 로그인·승인을 마친 뒤 그 화면으로 돌아간다(같은 사이트 경로만).
 // 로그인 상태는 서버가 주는 쿠키(HttpOnly)로 남는다 — 이 화면은 상태를 보여 주고 활동명을 받을 뿐이다.
@@ -51,13 +51,11 @@
       v.innerHTML = `<div class="b-card"><h2>${S.joined ? '가입이 완료되었습니다' : `${esc(who)} 님`}</h2>
         <p class="m-help">${esc(S.joined ? who + ' 님, 환영합니다.' : me.email || '')}</p>
         ${window.SignIn.result(me, S.joined)}
-        ${me.phoneOk ? '' : '<div id="phSlot"></div>'}
         ${NEXT ? `<a class="primary linkbtn" href="${esc(NEXT)}">돌아가기</a>` : '<a class="primary linkbtn" href="/#enter">입장하기</a>'}
         <a class="ghost linkbtn" href="/matches.html#p/${encodeURIComponent(memberKey)}">내 기록 보기</a>
         ${me.admin ? '<a class="ghost linkbtn" style="margin-top:8px" href="/#manage">관리 화면</a>' : ''}
         <button type="button" class="ghost" id="logout">로그아웃</button></div>`;
       $('logout').onclick = logout;
-      if ($('phSlot')) window.SignIn.mountPhone($('phSlot'), { onMe: x => { S.me = x; render(); toast('전화번호를 확인했습니다.'); } });
       return;
     }
     mountSignIn();

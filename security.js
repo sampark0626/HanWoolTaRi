@@ -63,7 +63,8 @@ const cookie = (req, name) => {
 };
 
 // login: login-gate, guard: 총무 비밀번호·직책 확인
-function gate({ login, guard, prod, secret, HL_KEY }) {
+// joinOk: 단장 PC의 접속 열쇠 확인 (phone-box.js)
+function gate({ login, guard, prod, secret, HL_KEY, joinOk = () => false }) {
   const sign = s => crypto.createHmac('sha256', 'pass:' + secret).update(s).digest('base64url');
   const passOk = req => {
     if (!secret) return false;
@@ -81,6 +82,12 @@ function gate({ login, guard, prod, secret, HL_KEY }) {
     const hl = req.headers['x-hl-key'];
     if (hl !== undefined && /^\/matches(\/|$)/.test(req.path)) {
       if (same(hl, HL_KEY)) return next();
+      return res.status(403).json({ error: '열쇠가 맞지 않습니다.' });
+    }
+    // 단장 PC: 전화번호 가져가기만
+    const pc = req.headers['x-join-key'];
+    if (pc !== undefined && /^\/join\//.test(req.path)) {
+      if (joinOk(pc)) return next();
       return res.status(403).json({ error: '열쇠가 맞지 않습니다.' });
     }
     const key = req.query.key;

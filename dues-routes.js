@@ -79,7 +79,7 @@ module.exports = function mountDues(app, deps) {
       who = await login.need(req, res); if (!who) return;
       // 이름만 확인된 계정에는 주지 않는다 (번호를 묻기 전에 가입한 회원)
       const p = await login.phone(req);
-      if (p !== 'ok') return res.json({ state: p === 'wait' ? 'phone-wait' : 'phone' });
+      if (p !== 'ok') return res.json({ state: 'phone-wait' });
     }
     const list = await read();
     if (!list.length) return res.json({ state: 'empty' });
