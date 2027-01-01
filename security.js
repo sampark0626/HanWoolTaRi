@@ -8,7 +8,7 @@
 const crypto = require('crypto');
 
 // 로그인하기 전에 필요한 것. config 는 로그인 전이면 회원 명단을 비우고 준다.
-const OPEN = /^\/(auth\/(google|config|me|logout|name|phone)|config|status)$/;
+const OPEN = /^\/(auth\/(google|config|me|logout|name)|config|status)$/;
 const PASS = 'hl_adm', PASS_SEC = 2 * 3600;
 
 const CSP = [

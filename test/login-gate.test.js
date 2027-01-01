@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const makeGate = require('../login-gate');
 
-const ROSTER = ['김철수', '이영희', '박민수', '최지훈S'];
+const ROSTER = ['김철수', '이영희', '박민수', '홍길동S'];
 const ROSTER_VIEW = ROSTER.map(v => ({ v, label: v }));
 
 // 헤더로 보낸 이름을 되돌리는 가짜 계정
@@ -17,7 +17,7 @@ async function serveDecoded(loginOn) {
   app.use(express.json());
   const common = {
     ROSTER, ROSTER_VIEW, LABELS: {}, DORMANT: new Set(), AGE: {},
-    AUTH: { 김철수: 'h', 이영희: 'h', 박민수: 'h', 최지훈S: 'h' }, NEED_CODE: true,
+    AUTH: { 김철수: 'h', 이영희: 'h', 박민수: 'h', 홍길동S: 'h' }, NEED_CODE: true,
     codeOk: (n, c) => c === '1234',
     guard: (req, res) => (req.query.key === 'K' ? true : (res.status(403).json({ error: 'no' }), false)),
     tooMany: () => false, noteFail: () => {}, fails: new Map(), IS_PROD: true,

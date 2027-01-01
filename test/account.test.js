@@ -276,8 +276,8 @@ test('API: 수정한 쿠키·남의 토큰은 통하지 않는다', async t => {
 });
 
 test('가입 관리자 이름: 괄호 안 다른 이름도 같이 인정', () => {
-  const m = require('../account-routes').parseAdmins('변정후(변상주), 김주한 ,');
-  assert.deepEqual([...m], ['변정후', '변상주', '김주한']);
+  const m = require('../account-routes').parseAdmins('가상일(가상이), 가상삼 ,');
+  assert.deepEqual([...m], ['가상일', '가상이', '가상삼']);
   assert.equal(require('../account-routes').parseAdmins('').size, 0);
 });
 

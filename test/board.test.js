@@ -579,7 +579,7 @@ test('라인업 공유: 보드 응답에서 스타팅·후보·명단을 가른�
   assert.deepEqual(c.bench.map(b => b.name), ['나']);
   assert.deepEqual(c.roster.map(r => [r.name, r.start]), [['감독가', true], ['가', true], ['나', false]]);
   assert.equal(c.teamName, '한울팀'); assert.equal(c.coach, '감독가'); assert.equal(c.formationId, '4-2-3-1');
-  assert.deepEqual(LU.splitLabel('최지훈 (동생)'), ['최지훈', '동생']);
+  assert.deepEqual(LU.splitLabel('홍길동 (동생)'), ['홍길동', '동생']);
   assert.equal(LU.mainName('김가가'), '김가가');
   const empty = LU.fromBoard(d, 1, {}, '');
   assert.equal(empty.tokens.length + empty.bench.length, 0);
