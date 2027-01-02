@@ -432,3 +432,63 @@ test('접기: 최근 주만 펼치고, 지난 주·달력·회비 안내는 접�
   assert.match(f('error'), /data-fold="flow" open>/); assert.match(f('error'), /처리 중단/);
   assert.match(f('idle'), /data-fold="flow"><summary>/);
 });
+
+// ---------- 연간 계획 (단장 요청 2027-01-02) ----------
+const RULE = [['match', '가나FC'], ['match', '다라FC'], ['practice', '훈련 및 자체전'], ['match', '가나FC'], ['practice', '자체전 또는 초대 매치']].map(([kind, title]) => ({ kind, title }));
+
+test('연간 계획: 주차는 그 달의 몇 번째 일요일이고, 날짜별로 정한 것이 먼저다', () => {
+  const p = { rule: E.cleanRule(RULE), days: {} };
+  assert.deepEqual(['2027-01-03', '2027-01-10', '2027-01-17', '2027-01-24', '2027-01-31', '2027-02-07'].map(d => E.titleOf(E.planAt(p, d))),
+    ['가나FC 경기', '다라FC 경기', '훈련 및 자체전', '가나FC 경기', '자체전 또는 초대 매치', '가나FC 경기']);
+  p.days['2027-02-07'] = { kind: 'off', title: '' };
+  assert.equal(E.planAt(p, '2027-02-07').kind, 'off');
+  assert.equal(E.titleOf({ kind: 'match', title: '초대 매치' }), '초대 매치');
+  const now = kst('2027-01-02T10:00:00');
+  for (const d of [{ '2027-01-04': RULE[0] }, { '2026-12-27': RULE[0] }, { '2029-01-07': RULE[0] }, { '2027-01-03': { kind: 'event', title: '' } }, { '2027-01-03': { kind: 'x' } }])
+    assert.throws(() => E.cleanDays(d, now), E.EventError);
+  assert.throws(() => E.cleanRule(RULE.slice(1)), E.EventError);
+  const plan = E.planned(p, [], { on: true, until: '2027-01-24' }, now);
+  assert.deepEqual(plan.slice(0, 2).map(x => x.date), ['2027-01-31', '2027-02-14']);
+  assert.deepEqual(E.planned(p, [], { on: false, until: '' }, now), []);
+  assert.equal(E.planRows(p, [], '', now).at(-1).date, '2028-12-31');
+});
+
+test('연간 계획 API: 이미 열린 투표의 이름이 바뀌고 응답은 남는다. 따로 고친 일정은 그대로', async t => {
+  const call = await serve(t), up = async () => (await call('/events')).body.upcoming;
+  const wk = d => Math.ceil(+d.slice(8) / 7) - 1, want = d => E.titleOf(RULE[wk(d)]);
+  const first = await up();
+  const [a, b, c] = first.slice(-3);                                // 오늘이 일요일이어도 아직 시작하지 않은 날들
+  await call('/events/reply?key=K', { id: a.id, member: '김철수', s: 'yes' });
+  await call('/events/admin/save?key=K', { id: b.id, date: b.date, kind: 'event', title: '야유회' });
+  assert.equal((await call('/events/admin/plan', { rule: RULE })).status, 403);
+  assert.equal((await call('/events/admin/plan?key=K', { rule: RULE })).status, 200);
+  let now = await up(), at = d => now.find(e => e.date === d);
+  assert.deepEqual([at(a.date).title, at(a.date).yes, at(a.date).id], [want(a.date), 1, a.id]);
+  assert.equal(at(b.date).title, '야유회');
+  assert.equal(at(c.date).title, want(c.date));
+  // 날짜 하나만 바꾸고, 쉬는 주로 바꾸면 취소로 보인다
+  const later = (await call('/events')).body.plan[0];
+  assert.equal(later.title, want(later.date));
+  await call('/events/admin/plan?key=K', { days: { [a.date]: { kind: 'practice', title: '체력 훈련' }, [c.date]: { kind: 'off' }, [later.date]: { kind: 'event', title: '총회' } } });
+  now = await up();
+  assert.deepEqual([at(a.date).title, at(a.date).yes, at(c.date).status], ['체력 훈련', 1, 'cancelled']);
+  assert.equal((await call('/events')).body.plan[0].title, '총회');
+  // 기본을 다시 바꿔도 따로 정한 날은 그대로, 쉬던 주를 되살리면 다시 열린다
+  await call('/events/admin/plan?key=K', { rule: RULE.map(() => ({ kind: 'practice', title: '' })), days: { [c.date]: { kind: 'practice', title: '' } } });
+  now = await up();
+  assert.deepEqual([at(a.date).title, at(c.date).title, at(c.date).status], ['체력 훈련', '자체전', 'open']);
+  // 삭제한 주는 쉬는 주로 보이고, 다시 정하면 만들어진다
+  await call('/events/admin/delete?key=K', { id: c.id });
+  const row = async () => (await call('/events/admin/list?key=K')).body.plan.rows.find(r => r.date === c.date);
+  assert.equal((await row()).kind, 'off');
+  await call('/events/admin/plan?key=K', { days: { [c.date]: RULE[0] } });
+  assert.deepEqual([(await row()).title, (await row()).made], ['가나FC', true]);
+});
+
+test('연간 계획 화면: 달력에 「예정」과 그 달 일정이 보인다', () => {
+  const j = { today: '2027-01-02', past: [], upcoming: [{ id: 1, date: '2027-01-03', title: '가나FC 경기', status: 'open' }], plan: [{ date: '2027-01-31', kind: 'practice', title: '<b>초대' }] };
+  const html = F.calendar(j, { ym: '2027-01', sel: '' });
+  assert.match(html, /s-plan" data-date="2027-01-31"/);
+  assert.match(html, /<ul class="frmonth">.*가나FC 경기.*&lt;b&gt;초대/);
+  assert.equal(F.onDate(j, '2027-01-31')[0].planned, true);
+});

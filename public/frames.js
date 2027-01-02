@@ -57,10 +57,15 @@
     const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
     const by = {};
     for (const e of [...j.upcoming, ...j.past]) (by[e.date] = by[e.date] || []).push(e);
+    const plan = Object.fromEntries((j.plan || []).map(e => [e.date, e]));
     let cells = '<i></i>'.repeat(first);
     for (let d = 1; d <= last; d++) {
       const date = `${st.ym}-${pad(d)}`, es = by[date] || [];
       const cls = [(first + d - 1) % 7 === 0 ? 'sun' : '', date === j.today ? 'today' : '', date === st.sel ? 'sel' : ''];
+      if (!es.length && plan[date]) {
+        cells += `<button type="button" class="${cls.join(' ')} has s-plan" data-date="${date}" aria-label="${m}월 ${d}일 ${esc(plan[date].title)} 예정"><b>${d}</b><small>예정</small></button>`;
+        continue;
+      }
       if (!es.length) { cells += `<span class="${cls.join(' ')}"><b>${d}</b></span>`; continue; }
       const e = es.find(x => x.status !== 'cancelled') || es[0];
       const s = e.status === 'cancelled' ? 'off' : e.mine || (e.date < j.today ? 'past' : 'ask');
@@ -69,9 +74,18 @@
     }
     return `<div class="frcalhead"><button type="button" data-ym="${addMonth(st.ym, -1)}" aria-label="지난달">‹</button>
         <h3>${y}년 ${m}월</h3><button type="button" data-ym="${addMonth(st.ym, 1)}" aria-label="다음 달">›</button></div>
-      <div class="frcal"><em class="sun">일</em>${'월화수목금토'.split('').map(w => `<em>${w}</em>`).join('')}${cells}</div>`;
+      <div class="frcal"><em class="sun">일</em>${'월화수목금토'.split('').map(w => `<em>${w}</em>`).join('')}${cells}</div>${monthList(j, st.ym)}`;
   }
-  const onDate = (j, d) => (j && d ? [...j.upcoming, ...j.past].filter(e => e.date === d) : []);
+  // 이 달 일요일마다 무엇을 하는지 한눈에. 지난 일정은 달력에서 날짜를 눌러 본다.
+  function monthList(j, ym) {
+    const l = [...j.upcoming, ...(j.plan || [])].filter(e => e.date.startsWith(ym)).sort((a, b) => a.date.localeCompare(b.date));
+    return l.length ? `<ul class="frmonth">${l.map(e => `<li${e.status === 'cancelled' ? ' class="off"' : ''}><b>${+e.date.slice(8)}일</b><span>${esc(e.title)}${e.status === 'cancelled' ? ' · 취소' : ''}</span></li>`).join('')}</ul>` : '';
+  }
+  const onDate = (j, d) => {
+    if (!j || !d) return [];
+    const l = [...j.upcoming, ...j.past].filter(e => e.date === d);
+    return l.length ? l : (j.plan || []).filter(e => e.date === d).map(e => ({ ...e, planned: true }));
+  };
 
   // ---------- 출석 ----------
   function attendance(j) {

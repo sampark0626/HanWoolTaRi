@@ -837,7 +837,9 @@
     }
     const opened = new Set([...box.querySelectorAll('.evroster[open]')].map(d => +d.dataset.id));
     const writing = $('evForm');          // 적던 일정은 목록을 다시 그려도 지우지 않는다
+    const plan = $('evPlanBox');          // 적던 계획도 마찬가지
     box.innerHTML = EV.admin(ADEV, evEdit, opened);
+    if (plan && $('evPlanBox')) { if (plan.dataset.dirty) $('evPlanBox').replaceWith(plan); else $('evPlanBox').open = plan.open; }
     const form = $('evForm');
     if (form && writing && writing.dataset.id === form.dataset.id) form.replaceWith(writing);
     evTitleLabel();
@@ -862,6 +864,18 @@
       evEdit = 0;
       await renderAdCal();
     } catch (e) { evErr('evFormErr', e); btn.disabled = false; }
+  }
+  async function savePlan(f) {
+    const btns = [...f.querySelectorAll('.primary')], err = f.querySelector('.err');
+    err.hidden = true;
+    btns.forEach(b => { b.disabled = true; });
+    try {
+      await evPost('admin/plan', EV.planValues(f));
+      delete $('evPlanBox').dataset.dirty;
+      await renderAdCal();
+      if ($('evPlan')) $('evPlan').querySelectorAll('.primary').forEach(b => { b.textContent = '저장했습니다'; });
+      loadEvents();                       // 회원 화면의 투표명도 바로 바뀌게
+    } catch (e) { err.textContent = e.message; err.hidden = false; btns.forEach(b => { b.disabled = false; }); err.scrollIntoView({ block: 'center' }); }
   }
   async function adEvent(b) {
     const act = b.dataset.act, id = +b.dataset.id;
@@ -2190,10 +2204,19 @@
   });
   $('adCal').addEventListener('submit', e => {
     e.preventDefault();
+    if (e.target.id === 'evPlan') return savePlan(e.target);
     if (e.target.id !== 'evWeekly') return saveEvent(e.target);
     sendForm(e.target, v => evPost('admin/weekly', v)).then(ok => { if (ok) renderAdCal(); });
   });
-  $('adCal').addEventListener('change', e => { if (e.target.name === 'kind') evTitleLabel(); });
+  $('adCal').addEventListener('change', e => {
+    if (e.target.name === 'kind') evTitleLabel();
+    if (e.target.matches('.evslot select')) EV.slotKind(e.target);
+  });
+  $('adCal').addEventListener('input', e => {
+    if (!e.target.closest('.evslot')) return;
+    $('evPlanBox').dataset.dirty = '1';
+    $('evPlan').querySelectorAll('.primary').forEach(b => { b.textContent = '계획 저장'; });
+  });
   $('cards').addEventListener('click', e => {
     const ft = e.target.closest('[data-foot]'); if (ft) return saveFoot(ft);
     const x = e.target.closest('[data-season],[data-ideadel],[data-pact],[data-post],[data-team],[data-share],[data-tab],[data-weeks],[data-flow],[data-rv],[data-fill],[data-sc],.frthumb,[data-go]'); if (!x) return;

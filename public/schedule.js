@@ -43,6 +43,8 @@
   // open: 참석자 명단을 펼쳐 둔다 (달력에서 날짜를 눌러 연 경우)
   function item(e, j, admin, open) {
     const p = parts(e.date);
+    if (e.planned) return `<section class="evitem"><header><div class="evdate"><b>${p.d}</b><span>${p.m}월 (${p.w})</span></div>
+      <div class="evinfo"><h3>${esc(e.title)}</h3><p>참석 투표는 약 4주 전에 시작합니다</p></div><span class="evleft">예정</span></header></section>`;
     const past = e.date < j.today;
     return `<section class="evitem${e.status === 'cancelled' ? ' off' : ''}">
       <header><div class="evdate"><b>${p.d}</b><span>${p.m}월 (${p.w})</span></div>
@@ -81,7 +83,7 @@
       <h3 class="sub">${e ? '일정 수정' : '새 일정'}</h3>
       <label>종류<select name="kind">${Object.entries(j.kinds).map(([k, t]) =>
         `<option value="${k}"${k === v.kind ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
-      <label id="evTitleRow"><span>제목</span><input name="title" maxlength="40" autocomplete="off" value="${esc(v.rawTitle)}"></label>
+      <label id="evTitleRow"><span>투표명</span><input name="title" maxlength="40" autocomplete="off" value="${esc(v.rawTitle)}"></label>
       <div class="evrow"><label>날짜<input name="date" type="date" required value="${esc(v.date)}"></label>
         <label>시작 시간<input name="time" type="time" value="${esc(v.time)}"></label></div>
       <label>장소<input name="place" maxlength="40" autocomplete="off" value="${esc(v.place)}"></label>
@@ -121,11 +123,48 @@
   function weeklyForm(w) {
     if (!w) return '';
     return `<details class="frvform"><summary>매주 일요일 자동 등록 · ${w.on ? '켜짐' : '꺼짐'}</summary><form id="evWeekly" class="evform">
-      <label class="frcheck"><input type="checkbox" name="on"${w.on ? ' checked' : ''}> 4주 앞까지 일요일 자체전을 미리 등록합니다</label>
+      <label class="frcheck"><input type="checkbox" name="on"${w.on ? ' checked' : ''}> 4주 앞까지 일요일 일정을 연간 계획대로 미리 등록합니다</label>
       <div class="evrow"><label>시작 시간<input name="time" type="time" value="${esc(w.time)}"></label>
         <label>장소<input name="place" maxlength="40" autocomplete="off" value="${esc(w.place)}"></label></div>
       <p class="hintline">쉬는 주는 해당 일정만 취소하거나 삭제해 주세요. 다시 등록되지 않습니다.</p>
       <p class="err" role="alert" hidden></p><button class="primary" type="submit">저장</button></form></details>`;
+  }
+  // ---------- 연간 계획 ----------
+  const NAME_HINT = { practice: '자체전', match: '상대팀 이름', event: '행사 이름', off: '쉬는 주' };
+  const slot = (kinds, s, attr, what) => `<div class="evslot" ${attr} data-k="${esc(s.kind)}" data-t="${esc(s.title)}">
+      <select aria-label="${what} 종류">${Object.entries({ ...kinds, off: '쉬는 주' }).map(([k, t]) =>
+        `<option value="${k}"${k === s.kind ? ' selected' : ''}>${t}</option>`).join('')}</select>
+      <input aria-label="${what} 투표명" maxlength="40" autocomplete="off" value="${esc(s.title)}" placeholder="${NAME_HINT[s.kind] || ''}"${s.kind === 'off' ? ' disabled' : ''}></div>`;
+  function planForm(j) {
+    if (!j.plan) return '';
+    const { rule, rows } = j.plan, year = j.today.slice(0, 4);
+    const months = y => [...new Set(rows.filter(r => r.date.startsWith(y)).map(r => r.date.slice(0, 7)))].map(ym =>
+      `<details class="evmonth"${ym === j.today.slice(0, 7) ? ' open' : ''}><summary>${y}년 ${+ym.slice(5)}월</summary>${rows.filter(r => r.date.startsWith(ym)).map(r =>
+        `<div class="evday"><b>${parts(r.date).d}일 <small>${r.week}주차${r.made ? ' · 투표 등록됨' : ''}</small></b>${slot(j.kinds, r, `data-date="${r.date}"`, when({ date: r.date }))}</div>`).join('')}</details>`).join('');
+    return `<details class="frvform" id="evPlanBox"><summary>연간 계획 · 투표명</summary><form id="evPlan" class="evform">
+      ${j.weekly && !j.weekly.on ? '<p class="kitwarn">매주 일요일 자동 등록이 꺼져 있어 계획이 투표로 등록되지 않습니다.</p>' : ''}
+      <h3 class="sub">주차별 기본 일정</h3>
+        <p class="hintline">그 달의 몇 번째 일요일인지에 따라 적용합니다. 상대팀 경기는 상대팀 이름만 입력하면 「경기」가 붙습니다.</p>
+        ${rule.map((s, i) => `<div class="evday"><b>${i + 1}주차</b>${slot(j.kinds, s, `data-week="${i}"`, `${i + 1}주차`)}</div>`).join('')}
+        <p class="err" role="alert" hidden></p><button class="primary" type="submit">계획 저장</button>
+      <h3 class="sub">날짜별 계획</h3>
+        <p class="hintline">기본과 다른 날만 바꿔 주세요. 이미 등록된 투표도 이름이 바뀌고 받은 응답은 유지됩니다. 등록된 투표를 쉬는 주로 바꾸면 취소로 표시됩니다.</p>
+        ${months(year)}${months(String(+year + 1))}
+        <button class="primary" type="submit">계획 저장</button></form></details>`;
+  }
+  // 적은 값을 서버에 보낼 모양으로. 기본은 바뀌었을 때만, 날짜는 바꾼 날만 보낸다.
+  function planValues(f) {
+    const read = [...f.querySelectorAll('.evslot')].map(d => {
+      const kind = d.querySelector('select').value;
+      return { d: d.dataset, kind, title: kind === 'off' ? '' : d.querySelector('input').value.trim() };
+    });
+    const diff = x => x.kind !== x.d.k || x.title !== x.d.t, val = ({ kind, title }) => ({ kind, title });
+    const rule = read.filter(x => x.d.week), days = read.filter(x => x.d.date && diff(x));
+    return { ...(rule.some(diff) ? { rule: rule.map(val) } : {}), days: Object.fromEntries(days.map(x => [x.d.date, val(x)])) };
+  }
+  function slotKind(sel) {
+    const i = sel.parentNode.querySelector('input');
+    i.placeholder = NAME_HINT[sel.value]; i.disabled = sel.value === 'off';
   }
   // opened: 펼쳐 둔 명단의 일정 번호들. 대신 답할 때마다 접히지 않게.
   function admin(j, editing, opened) {
@@ -133,7 +172,7 @@
     const e = all.find(x => x.id === editing);
     const it = x => adminItem(x, j, opened.has(x.id));
     return (editing ? form(j, e) : '<header class="adtop"><h3 class="sub">일정</h3><button type="button" class="primary evnew" data-act="new">새 일정</button></header>')
-      + weeklyForm(j.weekly) + '<p class="err" id="evAdErr" role="alert" hidden></p>'
+      + planForm(j) + weeklyForm(j.weekly) + '<p class="err" id="evAdErr" role="alert" hidden></p>'
       + (j.upcoming.length ? j.upcoming.map(it).join('') : '<p class="note">다가오는 일정이 없습니다.</p>')
       + (j.past.length ? '<h3 class="sub">지난 일정</h3>' + j.past.map(it).join('') : '');
   }
@@ -143,9 +182,9 @@
     return `${e.title} · ${when(e)}${e.place ? ' · ' + e.place : ''}\n참석 ${yes.length}명\n${yes.join(', ')}`;
   }
   // 종류에 따라 제목 칸의 뜻이 달라진다
-  const TITLE_LABEL = { practice: '제목 (비우면 「자체전」)', match: '상대팀 이름', event: '행사 이름' };
+  const TITLE_LABEL = { practice: '투표명 (비우면 「자체전」)', match: '상대팀 이름 (뒤에 「경기」가 붙습니다)', event: '행사 이름' };
 
-  const api = { counts, when, left, homeCard, item, list, admin, copyText, nextSunday, TITLE_LABEL };
+  const api = { counts, when, left, homeCard, item, list, admin, planValues, slotKind, copyText, nextSunday, TITLE_LABEL };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.Schedule = api;
 })();

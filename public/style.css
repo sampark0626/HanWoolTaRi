@@ -1230,6 +1230,21 @@ body.acct { background: var(--hw-gray-0); }
 .frcal .has.s-off b { text-decoration: line-through; }
 .frcal .has.sel { border-color: var(--hw-black); }
 #calDay .evitem { margin-top: 10px; }
+.frcal .has.s-plan { background: #fff; border: 1px dashed #b8c4de; }
+.frmonth { list-style: none; margin-top: 12px; border-top: 1px solid var(--hw-gray-1); }
+.frmonth li { display: flex; gap: 12px; padding: 9px 2px; font-size: 15.5px; line-height: 1.4; border-bottom: 1px solid var(--hw-gray-1); }
+.frmonth b { flex: none; min-width: 42px; } .frmonth span { min-width: 0; overflow-wrap: anywhere; }
+.frmonth .off { color: #5b6472; text-decoration: line-through; }
+/* 연간 계획 */
+.evday { margin-top: 14px; }
+.evday > b { font-size: 15.5px; } .evday small { font-size: 13.5px; font-weight: 400; color: #5b6472; }
+.evslot { display: grid; grid-template-columns: 122px minmax(0, 1fr); gap: 6px; }
+#admin .evslot :is(select, input) { min-height: 48px; margin-top: 8px; padding: 10px 8px; font-size: 16px; letter-spacing: -.02em; }
+.evslot input:disabled { background: var(--hw-gray-0); }
+.evmonth { margin-top: 10px; border-top: 1px solid var(--hw-gray-1); }
+.evmonth summary { min-height: 48px; display: flex; align-items: center; font-size: 16px; font-weight: 700; cursor: pointer; }
+.evmonth summary::before { content: '›'; width: 18px; color: #5b6472; }
+.evmonth[open] summary::before { transform: rotate(90deg); transform-origin: 30% 55%; }
 
 /* 소식 · 회비 안내 */
 .frline { margin-top: 14px; padding: 0 16px; background: #fff; border: 1px solid var(--hw-gray-1); border-radius: 12px; }

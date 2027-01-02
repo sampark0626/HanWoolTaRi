@@ -5,6 +5,8 @@
 //
 //   시각은 전부 한국 시간이다. Render 서버는 UTC로 돌아서 오프셋을 붙여 계산한다.
 const KINDS = { practice: '자체전', match: '상대팀 경기', event: '행사' };
+// 고르는 칸에 보이는 이름. 훈련만 하는 날도 이 종류로 적고 투표명을 따로 쓴다.
+const KIND_LABELS = { practice: '훈련·자체전', match: '상대팀 경기', event: '행사' };
 const PLACE_MAX = 40, TITLE_MAX = 40, NOTE_MAX = 200;
 const DAY = 86400000;
 
@@ -44,9 +46,10 @@ function cleanEvent(b) {
   };
 }
 
-// 화면에 쓸 이름. 상대팀 경기의 title 은 상대 이름이다.
+// 화면에 쓸 이름(투표명). 상대팀 경기의 title 은 상대 이름이다. 이미 경기 이름처럼 끝나면 「경기」를 덧붙이지 않는다.
+const GAME_NAME = /(경기|매치|리그|친선전|평가전|교류전|연습전)$/;
 function titleOf(e) {
-  if (e.kind === 'match') return e.title ? `${e.title} 경기` : KINDS.match;
+  if (e.kind === 'match') return !e.title ? KINDS.match : GAME_NAME.test(e.title) ? e.title : `${e.title} 경기`;
   return e.title || KINDS[e.kind];
 }
 
@@ -74,7 +77,8 @@ function split(events, now = Date.now(), pastMax = 5) {
 }
 
 // ---------- 매주 일요일 자동 ----------
-// 총무가 매주 올리지 않아도 앞으로 4주치 일요일 자체전이 올라가 있게 한다 (총무 요청 2026-12-24).
+// 총무가 매주 올리지 않아도 앞으로 4주치 일요일 일정이 올라가 있게 한다 (총무 요청 2026-12-24).
+// 무엇을 올릴지는 아래 「연간 계획」이 정한다.
 //   설정: { on, time, place, until }   until = 여기까지는 이미 만들었다. 총무가 지운 일요일이 되살아나지 않는다.
 const WEEKLY_DAYS = 27;
 const WEEKLY_DEFAULT = { on: true, time: '', place: '', until: '' };
@@ -94,6 +98,74 @@ function sundaysToMake(w, events, now = Date.now()) {
   return out.map(date => ({ date, make: !have.has(date) }));
 }
 
+// ---------- 연간 계획 ----------
+// 일요일마다 무엇을 할지 미리 정한다 (단장 요청 2027-01-02). 참석 투표는 4주 앞에 열리고, 그 전에는 달력에 「예정」으로만 보인다.
+//   계획: { rule: [1주차 … 5주차], days: { 'YYYY-MM-DD': 그날만 다르게 } }
+//   한 칸: { kind, title }   kind 가 'off' 면 쉬는 주
+//   주차는 그 달의 몇 번째 일요일인지다.
+const PLAN_AHEAD = 365;
+const PLAN_BLANK = { kind: 'practice', title: '' };
+const sameSlot = (a, b) => a.kind === b.kind && a.title === b.title;
+const weekOf = date => Math.ceil(Number(date.slice(8)) / 7);
+const ruleAt = (plan, date) => plan.rule[weekOf(date) - 1] || PLAN_BLANK;
+const planAt = (plan, date) => plan.days[date] || ruleAt(plan, date);
+
+function cleanSlot(b, where) {
+  const kind = String((b || {}).kind || '');
+  if (kind === 'off') return { kind, title: '' };
+  if (!Object.prototype.hasOwnProperty.call(KINDS, kind)) fail(`${where}: 일정 종류를 선택해 주세요.`);
+  const title = text(b.title, TITLE_MAX, `${where} 이름`);
+  if (kind === 'event' && !title) fail(`${where}: 행사 이름을 입력해 주세요.`);
+  return { kind, title };
+}
+function cleanRule(list) {
+  if (!Array.isArray(list) || list.length !== 5) fail('1주차부터 5주차까지 모두 보내 주세요.');
+  return list.map((x, i) => cleanSlot(x, `${i + 1}주차`));
+}
+function cleanDays(days, now = Date.now()) {
+  const today = todayKst(now), out = {};
+  for (const [k, v] of Object.entries(days || {})) {
+    const date = cleanDate(k);
+    if (new Date(date + 'T00:00:00Z').getUTCDay() !== 0) fail('연간 계획은 일요일만 정할 수 있습니다.');
+    if (date < today) fail('지난 날짜의 계획은 바꿀 수 없습니다.');
+    if (Number(date.slice(0, 4)) > Number(today.slice(0, 4)) + 1) fail('계획은 내년까지 세울 수 있습니다.');
+    out[date] = cleanSlot(v, `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일`);
+  }
+  return out;
+}
+// from 부터 to 까지의 일요일
+function sundays(from, to) {
+  const out = [];
+  for (let t = Date.parse(from + 'T00:00:00Z'); t <= Date.parse(to + 'T00:00:00Z'); t += DAY) {
+    const d = new Date(t);
+    if (d.getUTCDay() === 0) out.push(d.toISOString().slice(0, 10));
+  }
+  return out;
+}
+// 그 일요일의 일정. 자동으로 만든 것을 먼저 보고, 없으면 사람이 올린 경기를 본다.
+const eventAt = (events, date) => events.find(e => e.date === date && e.auto === date)
+  || events.find(e => e.date === date && e.kind !== 'event') || null;
+// 올라간 일정이 있으면 그것이 답이다. 이미 만들 차례가 지났는데 없으면 사람이 지운 주다.
+function slotAt(plan, events, date, until) {
+  const e = eventAt(events, date);
+  if (e) return e.status === 'cancelled' ? { kind: 'off', title: '' } : { kind: e.kind, title: e.title };
+  return date <= (until || '') ? { kind: 'off', title: '' } : planAt(plan, date);
+}
+// 총무 화면의 표: 오늘부터 내년 말까지
+function planRows(plan, events, until, now = Date.now()) {
+  const today = todayKst(now);
+  return sundays(today, `${Number(today.slice(0, 4)) + 1}-12-31`)
+    .map(date => ({ date, week: weekOf(date), made: !!eventAt(events, date), ...slotAt(plan, events, date, until) }));
+}
+// 회원 달력의 「예정」: 아직 투표가 열리지 않은 일요일
+function planned(plan, events, w, now = Date.now()) {
+  if (!w.on) return [];
+  const today = todayKst(now), end = new Date(Date.parse(today + 'T00:00:00Z') + PLAN_AHEAD * DAY).toISOString().slice(0, 10);
+  return sundays(today, end).filter(d => d > (w.until || '') && !eventAt(events, d))
+    .map(date => ({ date, ...planAt(plan, date) })).filter(x => x.kind !== 'off')
+    .map(x => ({ date: x.date, kind: x.kind, title: titleOf(x) }));
+}
+
 // ---------- 출석 현황 ----------
 // 시작한 자체전·경기 가운데 「참석」으로 남은 횟수. 행사와 취소된 일정은 세지 않는다.
 function attendance(events, replies, member, now = Date.now()) {
@@ -104,6 +176,7 @@ function attendance(events, replies, member, now = Date.now()) {
 }
 
 module.exports = {
+  cleanRule, cleanDays, ruleAt, planAt, sameSlot, eventAt, planRows, planned, PLAN_BLANK, KIND_LABELS,
   cleanWeekly, sundaysToMake, WEEKLY_DEFAULT, attendance,
   KINDS, PLACE_MAX, TITLE_MAX, NOTE_MAX, EventError,
   cleanEvent, cleanReply, titleOf, closesAt, isOpen, todayKst, split,
