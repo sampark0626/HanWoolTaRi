@@ -15,6 +15,8 @@ const openFrom = e => new Date(Date.parse(e.date + 'T00:00:00Z') - 86400000).toI
 const nextMatch = (events, now = Date.now()) => events
   .filter(e => e.kind === 'match' && e.status === 'open' && e.date >= ER.todayKst(now))
   .sort((a, b) => a.date.localeCompare(b.date) || String(a.time).localeCompare(String(b.time)) || a.id - b.id)[0] || null;
+// 이번 주(오늘부터 6일 뒤까지) 경기인가. 이때부터 참석을 누른 순서대로 회원 모두에게 보인다 (단장 요청 2027-01-02)
+const isSoon = (e, now = Date.now()) => !!e && Date.parse(e.date) - Date.parse(ER.todayKst(now)) <= 6 * 86400000;
 const isActive = (e, now = Date.now()) => !!e && ER.todayKst(now) >= openFrom(e);
 
 function clean(b, known) {
@@ -40,4 +42,4 @@ async function published(settings, id) {
   return d && d.open ? d : null;
 }
 
-module.exports = { StartError, openFrom, nextMatch, isActive, clean, parse, trim, toRows, published };
+module.exports = { StartError, openFrom, nextMatch, isSoon, isActive, clean, parse, trim, toRows, published };

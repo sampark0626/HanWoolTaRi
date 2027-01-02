@@ -1,8 +1,9 @@
-// 팀정보의 「상대팀 경기」 — 스타팅 라인업 (단장 요청 2027-01-02).
-// 자체전(청백전) 명단·포메이션과 갈래를 나눈다. 선수단만 작성하고, 게시하면 회원에게 보인다.
+// 팀정보의 「이번주 경기」 — 참석을 누른 순서대로 필드에 세운다. 참석하는 재미를 위한 화면이다 (단장 요청 2027-01-02).
+// 먼저 누른 11명은 큰 말, 그 뒤는 색이 다른 작은 이름표(서브)로 같은 필드에 함께 놓는다.
+// 자체전(청백전) 명단·포메이션과 갈래를 나눈다. 선수단이 고친 라인업은 게시하면 회원에게 보인다.
 // 회장과 운영단장은 게시 전에도 볼 수 있지만 고치지는 못한다. 막는 일은 서버(starting-routes.js)가 한다.
 window.ST = (() => {
-  const C = window.BoardCore, FR = window.Frames;
+  const C = window.BoardCore, LU = window.LU, FR = window.Frames;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const code = id => C.POS_CODE[id] || id;
   const EMPTY = () => Array(11).fill(null);
@@ -47,27 +48,54 @@ window.ST = (() => {
     if (JSON.stringify(L) !== was) X.redraw();
   }
   const reset = () => { seq++; L = undefined; D = null; tab = ''; };
-  const now = () => tab || (L && L.active && (can('see') || shown()) ? 'match' : 'own');
-  const todo = () => can('edit') && L.active && !(L.line && L.line.open);
+  const now = () => tab || (L && L.soon ? 'match' : 'own');
 
-  const tabs = () => (!L ? '' : `<div class="frseason sttabs" role="group" aria-label="경기 선택">${[['match', '상대팀 경기'], ['own', '자체전']].map(([k, t]) =>
+  const tabs = () => (!L ? '' : `<div class="frseason sttabs" role="group" aria-label="경기 선택">${[['match', '이번주 경기'], ['own', '자체전']].map(([k, t]) =>
     `<button type="button" data-st="tab" data-k="${k}" class="${now() === k ? 'on' : ''}" aria-pressed="${now() === k}">${t}</button>`).join('')}</div>`);
 
+  // 필드에는 이름만 쓴다. 같은 이름이 둘이면 구분까지 쓴다
+  const short = p => { const m = LU.mainName(p.label); return L.pool.some(q => q.v !== p.v && LU.mainName(q.label) === m) ? p.label : m; };
+  const wide = (t, fs) => LU.approxWidth(t, fs);
+  const tag = p => (p.num == null ? '' : p.num + ' ') + short(p);
   function pitch(form, slots, edit) {
-    const me = X.me();
-    return `<div class="stwrap"><div class="lkframe alone"><div class="fpitch lkboard stfield">${C.FORMATION_BY_ID[form].slots.map((s, i) => {
+    const me = X.me(), subs = rest(slots);
+    const main = C.FORMATION_BY_ID[form].slots.map((s, i) => {
       const p = slots[i] && who(slots[i]), pos = code(s.role);
       if (!p && !edit) return '';
+      const name = p ? short(p) : '선택', half = Math.ceil(Math.max(24, wide(name, 14) / 2 + 6));
       const cls = `fp${p ? '' : ' none'}${p && p.v === me && !edit ? ' me' : ''}${edit && D.sel === i ? ' sel' : ''}`;
       const act = edit ? `data-st="slot" data-i="${i}"${p ? ` data-v="${esc(p.v)}"` : ''}` : `data-pl="${esc(p.v)}"`;
-      return `<button type="button" class="${cls}" ${act} aria-label="${pos} ${p ? esc(p.label) : '비어 있음'}" style="left:clamp(29px, ${s.x * 100}%, calc(100% - 29px));top:${s.role === 'GK' ? 'calc(100% - 42px)' : s.y * 94 + '%'}">
-        <i style="--fc:var(--hw-black);--ft:#fff">${p ? (p.num == null ? '' : p.num) : pos}</i><b>${p ? esc(p.label) : '선택'}</b></button>`;
-    }).join('')}</div></div>${side(slots, edit)}</div>`;
+      return `<button type="button" class="${cls}" ${act} aria-label="${pos} ${p ? esc(p.label) : '비어 있음'}" style="left:clamp(${half}px, ${s.x * 100}%, calc(100% - ${half}px));top:${s.role === 'GK' ? 'calc(100% - 38px)' : s.y * 95 + '%'}">
+        <i style="--fc:var(--hw-black);--ft:#fff">${p ? (p.num == null ? '' : p.num) : pos}</i><b>${esc(name)}</b></button>`;
+    }).join('');
+    // 서브도 희망 포지션에 맞추어 나누어 세운다. 자리는 그린 뒤에 place 가 잡는다
+    const at = {};
+    for (let k = 0; k < subs.length; k += C.FIELD_MAX) {
+      const g = subs.slice(k, k + C.FIELD_MAX).map(p => p.v), put = C.autoLayout(form, g, X.pos, X.foot);
+      g.forEach(v => { const f = put[v] && C.FORMATION_BY_ID[form].slots.find(s => s.x === put[v].x && s.y === put[v].y); at[v] = f ? f.role : 'CM'; });
+    }
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(place);
+    return `<div class="stwrap"><div class="lkframe alone"><div class="fpitch lkboard stfield">${main}${subs.map(p =>
+      `<button type="button" class="stsub${p.v === me && !edit ? ' me' : ''}" data-role="${at[p.v]}" ${edit ? `data-st="man" data-v="${esc(p.v)}"` : `data-pl="${esc(p.v)}"`} aria-label="서브 ${esc(p.label)}">${esc(tag(p))}</button>`).join('')}</div></div><div class="stover"></div></div>`;
   }
   const rest = slots => L.pool.filter(p => p.going && !slots.includes(p.v));
-  // 필드 옆의 서브. 참석을 신청한 순서대로 선다
-  const side = (slots, edit) => { const l = rest(slots), me = X.me(); return `<div class="stside"><h4>서브 ${l.length}</h4>${l.map(p =>
-    `<button type="button" ${edit ? `data-st="man" data-v="${esc(p.v)}"` : `data-pl="${esc(p.v)}"`}${p.v === me && !edit ? ' class="me"' : ''}><i>${p.num == null ? '' : p.num}</i><b>${esc(p.label)}</b></button>`).join('')}</div>`; };
+  // 서브 이름표를 선발과 겹치지 않는 빈 곳에 놓는다. 자체전 필드의 후보 이름과 같은 방법(lineup.js placeBench)을 쓴다.
+  // 놓을 곳이 모자라면 필드 아래 줄에 둔다
+  function place() {
+    const f = document.querySelector('.stfield');
+    if (!f || drag) return;
+    const over = f.closest('.stwrap').querySelector('.stover'), R = f.getBoundingClientRect(), subs = [...f.closest('.stwrap').querySelectorAll('.stsub')];
+    if (!R.width) return;
+    const box = el => { const r = el.getBoundingClientRect(); return { x0: r.left - R.left, x1: r.right - R.left, y0: r.top - R.top, y1: r.bottom - R.top }; };
+    const put = LU.placeBench({ W: R.width, H: R.height, fs: 14, gap: 2, measure: wide,
+      boxes: [...f.querySelectorAll('.fp i, .fp b')].map(box), items: subs.map(el => ({ key: el.getAttribute('data-v') || el.getAttribute('data-pl'), label: el.textContent, pos: [el.dataset.role] })) });
+    subs.forEach(el => {
+      const p = put[el.getAttribute('data-v') || el.getAttribute('data-pl')];
+      (p ? f : over).appendChild(el);
+      el.style.left = p ? p.cx / R.width * 100 + '%' : ''; el.style.top = p ? p.cy / R.height * 100 + '%' : '';
+      el.classList.add('on');
+    });
+  }
   const hm = iso => { const t = new Date(Date.parse(iso) + 9 * 3600000).toISOString(); return `${FR.md(t.slice(0, 10))} ${t.slice(11, 16)}`; };
   const squad = body => `<section class="frcard frcoach stcard" id="stCard"><header><h3>스타팅 라인업</h3></header>${body}</section>`;
 
@@ -111,18 +139,15 @@ window.ST = (() => {
   // 화면 한 갈래: { html, title, tag }
   function section() {
     const e = L.event;
-    if (!e) return { html: '<p class="frhelp frempty">예정된 상대팀 경기가 없습니다.</p>', title: '상대팀 경기', tag: '스타팅 라인업' };
-    const ln = shown(), head = { title: e.title, tag: [FR.md(e.date), e.time, e.place, ln && ln.open ? ln.form : L.active && can('see') ? '게시 전' : ''].filter(Boolean).join(' · ') };
-    if (!L.active) {
-      const say = `스타팅 라인업은 경기 하루 전인 ${FR.md(L.from)}부터 작성합니다.`;
-      return { ...head, html: can('see') ? squad(`<p class="frhelp">${say}</p>`) : `<p class="frhelp frempty">${say} 선수단이 게시하면 여기에 표시됩니다.</p>` };
-    }
-    if (can('edit') && D) return { ...head, html: editor() };
-    if (!ln) return { ...head, html: can('see') ? squad(`${pitch(FORM, lay(firsts(), FORM), false)}`) : '<p class="frhelp frempty">스타팅 라인업은 선수단이 게시하면 표시됩니다.</p>' };
-    if (!ln.open) return { ...head, html: squad(`${pitch(ln.form, ln.slots, false)}`) };
-    const i = ln.slots.indexOf(X.me());
-    if (i >= 0) { head.tag = [e.title, FR.md(e.date), ln.form].join(' · '); head.title = `${who(X.me()).label} 님은 ${code(C.FORMATION_BY_ID[ln.form].slots[i].role)}입니다`; }
-    return { ...head, html: `<section class="frcard lkplan">${pitch(ln.form, ln.slots, false)}</section>` };
+    if (!e) return { html: '<p class="frhelp frempty">예정된 상대팀 경기가 없습니다.</p>', title: '이번주 경기', tag: '' };
+    const ln = shown(), slots = ln ? ln.slots : lay(firsts(), FORM), form = ln ? ln.form : FORM;
+    const head = { title: e.title, tag: [FR.md(e.date), e.time, e.place, ln && !ln.open ? '게시 전' : `참석 ${L.pool.filter(p => p.going).length}명`].filter(Boolean).join(' · ') };
+    if (!L.soon) return { title: '이번주 경기', tag: '', html: `<p class="frhelp frempty">이번 주에는 상대팀 경기가 없습니다.<br>다음 경기는 ${FR.md(e.date)} ${esc(e.title)}입니다.</p>` };
+    if (L.active && can('edit') && D) return { ...head, html: editor() };
+    if (!slots.some(Boolean)) return { ...head, html: '<p class="frhelp frempty">참석을 누르면 누른 순서대로 필드에 표시됩니다.</p>' };
+    const i = slots.indexOf(X.me());
+    if (i >= 0) { head.tag = [e.title, FR.md(e.date)].join(' · ') + (ln && !ln.open ? ' · 게시 전' : ''); head.title = `${who(X.me()).label} 님은 ${code(C.FORMATION_BY_ID[form].slots[i].role)}입니다`; }
+    return { ...head, html: ln && !ln.open ? squad(pitch(form, slots, false)) : `<section class="frcard lkplan">${pitch(form, slots, false)}</section>` };
   }
 
   const touch = () => { D.dirty = true; D.err = D.msg = ''; };
@@ -132,10 +157,10 @@ window.ST = (() => {
     if (at >= 0) D.slots[at] = D.slots[i];
     D.slots[i] = v; D.sel = -1; D.man = ''; touch();
   }
-  // 끌기: 필드의 선수나 서브를 다른 자리에 놓으면 바꾸고, 필드 선수를 서브 칸에 놓으면 서브로 간다
+  // 끌기: 선발이나 서브를 다른 선수 위에 놓으면 둘을 바꾼다
   let drag = null, dragged = 0;
   function down(e) {
-    const el = e.target.closest('.stfield [data-st=slot][data-v], .stside [data-st=man]');
+    const el = e.target.closest('.stfield [data-st=slot][data-v], .stwrap [data-st=man]');
     if (el && D && !D.busy) drag = { el, v: el.dataset.v, id: e.pointerId, x: e.clientX, y: e.clientY, on: false };
   }
   function move(e) {
@@ -151,16 +176,18 @@ window.ST = (() => {
     if (!d.on) return;
     dragged = Date.now();
     const inside = el => { const r = el.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
-    const field = document.querySelector('.stfield'), bench = document.querySelector('.stside');
+    const field = document.querySelector('.stfield');
     if (!cancel && field && inside(field)) {
-      let to = -1, best = 60;
-      field.querySelectorAll('[data-st=slot]').forEach(s => {
+      let to = null, best = 45;
+      document.querySelectorAll('.stfield [data-st=slot], .stfield .stsub').forEach(s => {
         if (s === d.el) return;
-        const r = s.querySelector('i').getBoundingClientRect(), far = Math.hypot(r.left + r.width / 2 - e.clientX, r.top + r.height / 2 - e.clientY);
-        if (far < best) { best = far; to = +s.dataset.i; }
+        const r = (s.querySelector('i') || s).getBoundingClientRect(), far = Math.hypot(r.left + r.width / 2 - e.clientX, r.top + r.height / 2 - e.clientY);
+        if (far < best) { best = far; to = s; }
       });
-      if (to >= 0) seat(d.v, to);
-    } else if (!cancel && bench && inside(bench) && D.slots.includes(d.v)) { D.slots[D.slots.indexOf(d.v)] = null; touch(); }
+      const at = D.slots.indexOf(d.v);
+      if (to && to.dataset.st === 'slot') seat(d.v, +to.dataset.i);
+      else if (to && at >= 0) seat(to.dataset.v, at);          // 선발을 서브 위에 놓으면 둘을 바꾼다
+    }
     X.redraw();
   }
   async function save(open) {
@@ -212,5 +239,5 @@ window.ST = (() => {
   }
   const dirty = () => !!(D && D.dirty);
   const more = on => { if (D) D.more = on; };
-  return { init: x => { X = x; }, load, reset, now, ready: () => !!L, pick: k => { tab = k; }, todo, tabs, section, click, change, dirty, more, down, move, up };
+  return { init: x => { X = x; }, load, reset, now, ready: () => !!L, tabs, section, click, change, dirty, more, down, move, up };
 })();

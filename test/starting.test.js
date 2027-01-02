@@ -41,6 +41,7 @@ test('경기 하루 전 0시부터 열리고, 자체전·취소된 경기는 대
   assert.equal(e.id, 3);
   assert.equal(S.isActive(e, kst('2027-01-08T23:59:00')), false);
   assert.equal(S.isActive(e, kst('2027-01-09T00:00:00')), true);
+  assert.deepEqual(['2027-01-03T23:59:00', '2027-01-04T00:00:00', '2027-01-10T20:00:00'].map(d => S.isSoon(e, kst(d))), [false, true, true]);
   assert.equal(S.nextMatch(list, kst('2027-01-11T00:00:00')), null);
   assert.equal(ER.opponentOf({ title: '가나FC 경기' }), '가나FC');
 });
@@ -52,7 +53,8 @@ test('작성은 선수단만, 게시 전에는 선수단과 운영단장만 보�
   const doc = { id, rev: 0, form: '4-3-3', slots: slots('선수님', '회원님'), open: false };
   const save = (me, x = {}, phone) => call('/starting/save?key=me', me, { ...doc, ...x }, phone);
   assert.equal((await save('감독님')).status, 403);                       // 아직 하루 전이 아니다
-  assert.equal((await call('/starting', '감독님')).body.active, false);
+  const early = (await call('/starting', '운영님')).body;                // 작성 전에도 참석한 분은 모두에게 보인다
+  assert.deepEqual([early.active, early.soon, early.pool.map(p => p.v)], [false, true, ['회원님']]);
   clock.t = kst('2027-01-09T09:00:00');
   for (const n of ['단장님', '회장님', '운영님', '회원님', null]) assert.equal((await save(n)).status, 403, String(n));
   assert.equal((await save('감독님', {}, 'wait')).status, 403);           // 번호가 확인되지 않은 계정
@@ -111,15 +113,16 @@ test('참석을 다시 눌러도 처음 신청한 순서를 지키고, 답을 �
 // 화면 코드(public/starting.js)를 브라우저 없이 돌린다
 test('자동 갱신 직후에 선수를 바꿔도 자동 배치된 나머지 선수가 남는다', async () => {
   const pool = Array.from({ length: 13 }, (_, i) => ({ v: '선수' + i, label: '선수' + i, num: i, going: true }));
-  const body = { event: { id: 1, title: '가나FC 경기', date: '2027-01-10' }, from: '2027-01-09', active: true, edit: true, see: true, rev: 0, line: null, pool };
-  const window = { BoardCore: require('../public/core'), Frames: { md: d => d } };
+  const body = { event: { id: 1, title: '가나FC 경기', date: '2027-01-10' }, soon: true, active: true, edit: true, see: true, rev: 0, line: null, pool };
+  const window = { BoardCore: require('../public/core'), LU: require('../public/lineup'), Frames: { md: d => d } };
   require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/starting.js'), 'utf8'),
     { window, fetch: async () => ({ ok: true, json: async () => JSON.parse(JSON.stringify(body)) }), Date, Math, document: {} });
   const ST = window.ST, count = () => Number(ST.section().html.match(/<b>(\d+)명<\/b> 배치/)[1]);
   ST.init({ me: () => '선수0', viewAs: () => false, pos: () => [], foot: () => null, redraw() {} });
   await ST.load();
   assert.match(ST.section().html, /<option selected>4-2-3-1/);
-  assert.match(ST.section().html, /서브 2/);
+  assert.equal((ST.section().html.match(/class="stsub/g) || []).length, 2);
+  assert.equal(ST.now(), 'match');
   await ST.load();                                     // 달라진 것이 없어 다시 그리지 않는다
   ST.click({ dataset: { st: 'man', v: '선수12' } });
   ST.click({ dataset: { st: 'seat', i: '3' } });

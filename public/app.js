@@ -607,7 +607,7 @@
   let PENDING = 0;                        // 가입 관리자에게: 승인을 기다리는 가입 신청 수
   const SECS = {
     me: { title: '내정보', tag: '유니폼 · 포지션 · 출석 · 회비' },
-    team: { title: '팀정보', tag: '스타팅 라인업과 자체전 명단' },
+    team: { title: '팀정보', tag: '이번주 경기와 자체전 명단' },
     video: { title: '하이라이트', tag: '경기 영상' },
     event: { title: '이벤트', tag: '공지와 행사' },
     room: { title: '라커룸', tag: '' },
@@ -695,9 +695,8 @@
     }
 
     // --- 팀정보 ---
-    // 상대팀 경기 라인업과 자체전은 갈래를 나눈다 (단장 요청 2027-01-02)
+    // 이번주(상대팀) 경기와 자체전은 갈래를 나눈다 (단장 요청 2027-01-02)
     const ct = coachTeamOf(voter), match = ST.ready() && ST.now() === 'match';
-    if (ST.todo()) todo.push({ sec: 'team', text: '스타팅 라인업을 작성해 주세요', go: 'lineup' });
     G.team.push(ST.tabs());
     if (match) { const s = ST.section(); G.team.push(s.html); teamHead = { title: s.title, tag: s.tag }; }
     if (!match && ct < 0 && !VIEW_AS && myCaps().includes('teams'))
@@ -2310,7 +2309,6 @@
       const f = document.querySelector(`[data-fill="${b.dataset.id}"]`); if (f) openScenes(f);
     }
     if (b.dataset.go === 'approve') roleOpen('todo');
-    if (b.dataset.go === 'lineup') { ST.pick('match'); openSec('team'); }
   });
   window.addEventListener('popstate', e => {
     if (!$('home').classList.contains('on')) return;
