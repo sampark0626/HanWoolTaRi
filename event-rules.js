@@ -53,6 +53,9 @@ function titleOf(e) {
   return e.title || KINDS[e.kind];
 }
 
+// 경기 기록에 적을 상대 이름: 「○○FC 경기」 → 「○○FC」
+const opponentOf = e => String(e.title || '').replace(GAME_NAME, '').trim();
+
 // 시작 시각에 회원 답을 닫는다. 시간을 안 적은 일정은 그날이 끝날 때.
 const closesAt = e => (e.time ? Date.parse(`${e.date}T${e.time}:00+09:00`)
   : Date.parse(`${e.date}T00:00:00+09:00`) + DAY);
@@ -179,5 +182,5 @@ module.exports = {
   cleanRule, cleanDays, ruleAt, planAt, sameSlot, eventAt, planRows, planned, PLAN_BLANK, KIND_LABELS,
   cleanWeekly, sundaysToMake, WEEKLY_DEFAULT, attendance,
   KINDS, PLACE_MAX, TITLE_MAX, NOTE_MAX, EventError,
-  cleanEvent, cleanReply, titleOf, closesAt, isOpen, todayKst, split,
+  cleanEvent, cleanReply, titleOf, opponentOf, closesAt, isOpen, todayKst, split,
 };

@@ -245,16 +245,16 @@
     });
     if ($('goBtn')) { $('newBtn').onclick = openNew; $('goBtn').onclick = () => start($('goBtn'), todayKst(), r.matches.filter(m => m.date === todayKst())); }
   }
-  // 경기 시작: 그날 첫 경기는 자체전 보드의 두 팀으로, 다음 경기는 앞 경기 명단으로
+  // 경기 시작: 그날 첫 경기는 자체전 보드의 두 팀으로(상대팀 경기 날은 스타팅 라인업으로), 다음 경기는 앞 경기 명단으로
   const lastOf = ms => ms.reduce((a, m) => (!a || m.label > a.label ? m : a), null);
   const startHtml = all => { const p = lastOf(all.filter(m => m.date === todayKst())); return `<div class="b-card m-start"><button type="button" class="primary" id="goBtn">오늘 ${p ? p.label + 1 : 1}경기 시작</button>
-      <p class="m-help">${p ? `명단은 ${p.label}경기 선발 그대로입니다.` : '명단은 자체전 팀 구성에서 가져옵니다.'}</p>
+      <p class="m-help">${p ? `명단은 ${p.label}경기 선발 그대로입니다.` : S.meta.today ? `${esc(S.meta.today.opponent || '상대팀')} 경기로 만듭니다. ${S.meta.today.line ? '명단은 게시된 스타팅 라인업에서 가져옵니다.' : '게시된 스타팅 라인업이 없어 명단은 경기 화면에서 입력합니다.'}` : '명단은 자체전 팀 구성에서 가져옵니다.'}</p>
       <button type="button" class="b-link" id="newBtn">다른 날짜나 상대팀 경기 만들기</button><div id="newBox"></div></div>`; };
   async function start(btn, date, ms) {
     const p = lastOf(ms);
     btn.disabled = true;
     try {
-      const r = await api('POST', '/api/matches', { date, label: p ? p.label + 1 : 1, ...(p ? { from: p.id } : { fromBoard: true, duration: S.meta.duration }) });
+      const r = await api('POST', '/api/matches', { date, label: p ? p.label + 1 : 1, ...(p ? { from: p.id } : { fromEvent: true, fromBoard: true, duration: S.meta.duration }) });
       location.hash = 'm/' + r.match.id;
     } catch (e) { toast(e.message); btn.disabled = false; }
   }

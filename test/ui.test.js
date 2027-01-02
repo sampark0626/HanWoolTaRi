@@ -282,7 +282,7 @@ test('시나리오 3: 모바일(360px) 규칙·빈 저장·두 번 누르기·�
   assert.match(css, /@media \(max-width: 360px\)/);
   assert.ok(!/[^.\w]confirm\(\s*['"`]/.test(js), '브라우저 confirm() 을 쓰지 않는다');
   assert.ok(!/\balert\(/.test(js), '브라우저 alert() 을 쓰지 않는다');
-  assert.match(html, /matches\.js\?v=14/);
+  assert.match(html, /matches\.js\?v=15/);
   assert.match(html, /matches\.css\?v=7/);
   assert.match(html, /frames\.js\?v=23/);
   // 경기 정보 고치기 2열 그리드가 390/360px 에서 넘치지 않게 — 트랙 minmax(0,1fr)·항목 min-width:0·입력 칸 width:100%
@@ -521,4 +521,15 @@ test('시나리오 5: 로그인 모드 — 운영단·회장은 골 기록이 �
   member.window.location.hash = '#list';
   await waitFor(() => q(member, '.m-mcard'), '회원 목록');
   assert.equal(q(member, '[data-mdel]'), null);
+});
+
+test('상대팀 경기 날에는 「오늘 1경기 시작」이 상대팀 경기를 만든다', async t => {
+  const { open, eventStore } = await boot(t), ER = require('../event-rules');
+  await eventStore.create(ER.cleanEvent({ date: ER.todayKst(), kind: 'match', title: '가나FC' }));
+  const dom = open('', { key: 'K', admin: true, label: '총무' });
+  await waitFor(() => q(dom, '#goBtn'), '시작 버튼');
+  assert.match(text(dom, '.m-start .m-help'), /가나FC 경기로 만듭니다\. 게시된 스타팅 라인업이 없어/);
+  q(dom, '#goBtn').click();
+  await waitFor(() => q(dom, '.m-hero .t'), '경기 화면');
+  assert.match(text(dom, '.m-hero .t'), /1경기 · 상대팀 경기/);
 });

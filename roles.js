@@ -2,7 +2,8 @@
 //
 //   회장     모든 권한
 //   운영단   가입 승인 · 회원 명부 보기와 고치기 · 일정·유니폼 신청·회비 올리기 · 글쓰기 · 건의함 처리
-//   감독     가입 승인 · 한울/타리 두 팀의 선수 명단·포메이션·자리 고치기 · 글쓰기
+//   감독     가입 승인 · 한울/타리 두 팀의 선수 명단·포메이션·자리 고치기 · 상대팀 경기 스타팅 라인업 · 글쓰기
+//            (조직도의 「선수단」이 이 직책이다. 라인업은 운영단이 고치지 못한다 — 단장 요청 2027-01-02)
 //   임원     가입 승인 · 회원 명부 보기 · 글쓰기 (부회장·고문·상조회장처럼 위 셋에 없는 임원)
 //   연락처(전화번호·생년월일)는 사이트에 두지 않는다 (단장 결정 2027-01-01). PC 명부에만 있다.
 //   한 분이 여러 직책을 가질 수 있다. 총무 비밀번호(?key=)는 전처럼 모든 것을 연다.
@@ -16,9 +17,9 @@
 //   화면은 총무 비밀번호 자리에 key=me 를 보낸다. 그러면 여기서 로그인한 분의 직책을 보고,
 //   그 직책이 쓸 수 있는 주소일 때만 guard 가 통과시킨다. 어느 직책이 무엇을 여는지는 아래 두 표가 전부다.
 const KINDS = [
-  { id: 'president', name: '회장', caps: ['all', 'approve', 'members', 'roster', 'teams', 'events', 'kit', 'dues', 'post', 'idea'] },
+  { id: 'president', name: '회장', caps: ['all', 'approve', 'members', 'roster', 'teams', 'lineup', 'events', 'kit', 'dues', 'post', 'idea'] },
   { id: 'ops', name: '운영단', caps: ['approve', 'members', 'roster', 'events', 'kit', 'dues', 'post', 'idea'] },
-  { id: 'coach', name: '감독', caps: ['approve', 'teams', 'post'] },
+  { id: 'coach', name: '감독', caps: ['approve', 'teams', 'lineup', 'post'] },
   { id: 'officer', name: '임원', caps: ['approve', 'members', 'post'] },
 ];
 const PATHS = [
@@ -29,6 +30,7 @@ const PATHS = [
   ['kit', /^\/api\/kit\/admin\//],
   ['dues', /^\/api\/dues\/admin\//],
   ['idea', /^\/api\/ideas\/admin\//],
+  ['lineup', /^\/api\/starting\/save$/],
   ['teams', /^\/api\/board\/(mine|formation|publish|name|admin\/check|admin\/move)$/],
 ];
 const ME = 'me';

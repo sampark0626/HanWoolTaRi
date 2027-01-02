@@ -583,6 +583,16 @@ try {
   console.error('[일정] 시작 실패 — 나머지는 그대로 동작합니다:', e);
 }
 
+// ---------- 상대팀 경기 스타팅 라인업 ----------
+try {
+  require('./starting-routes')(app, {
+    settings: { get: k => store.get(k), set: (k, v) => store.set(k, v) }, eventStore, numbers: numbersNow,
+    ROSTER, LABELS, DORMANT, guard, roles, accounts, login, HL_OWNER: (process.env.HL_OWNER || '').trim(),
+  });
+} catch (e) {
+  console.error('[라인업] 시작 실패 — 나머지는 그대로 동작합니다:', e);
+}
+
 // ---------- 게시판 (공지·행사·회비 규칙) ----------
 try {
   require('./post-routes')(app, {

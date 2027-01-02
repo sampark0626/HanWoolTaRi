@@ -607,7 +607,7 @@
   let PENDING = 0;                        // 가입 관리자에게: 승인을 기다리는 가입 신청 수
   const SECS = {
     me: { title: '내정보', tag: '유니폼 · 포지션 · 출석 · 회비' },
-    team: { title: '팀정보', tag: '자체전 명단과 포지션' },
+    team: { title: '팀정보', tag: '스타팅 라인업과 자체전 명단' },
     video: { title: '하이라이트', tag: '경기 영상' },
     event: { title: '이벤트', tag: '공지와 행사' },
     room: { title: '라커룸', tag: '' },
@@ -695,20 +695,25 @@
     }
 
     // --- 팀정보 ---
-    const ct = coachTeamOf(voter);
-    if (ct < 0 && !VIEW_AS && myCaps().includes('teams'))
-      G.team.push(`<section class="frcard frcoach"><header><h3>팀 구성</h3><span>두 팀 모두</span></header>
+    // 상대팀 경기 라인업과 자체전은 갈래를 나눈다 (단장 요청 2027-01-02)
+    const ct = coachTeamOf(voter), match = ST.ready() && ST.now() === 'match';
+    if (ST.todo()) todo.push({ sec: 'team', text: '스타팅 라인업을 작성해 주세요', go: 'lineup' });
+    G.team.push(ST.tabs());
+    if (match) { const s = ST.section(); G.team.push(s.html); teamHead = { title: s.title, tag: s.tag }; }
+    if (!match && ct < 0 && !VIEW_AS && myCaps().includes('teams'))
+      G.team.push(`<section class="frcard frcoach"><header><h3>팀 구성</h3><span>선수단 전용</span></header>
         <p class="frhelp">선수 명단과 포메이션을 수정합니다. 수정한 뒤 「게시하기」를 누르면 회원에게 보입니다.</p>
         <button type="button" class="primary" data-go="board">팀 구성 열기</button></section>`);
     if (ct >= 0) {
       const myturn = BOARD.phase === 'draft' && BOARD.turn === ct;
       if (myturn) todo.push({ sec: 'team', text: '현재 선수를 선택하실 차례입니다', go: 'coach' });
-      G.team.push(`<section class="frcard frcoach"><header><h3>팀 구성</h3><span>${esc(teamName(ct))} ${isDelegateV(voter) ? '보조 감독' : '감독'}</span></header>
+      if (!match) G.team.push(`<section class="frcard frcoach"><header><h3>팀 구성</h3><span>선수단 전용 · ${esc(teamName(ct))} ${isDelegateV(voter) ? '보조 감독' : '감독'}</span></header>
         <p class="frhelp">${BOARD.phase === 'setup' ? '총무가 팀 나누기를 시작하면 선수를 선택할 수 있습니다.'
           : hasForm(ct) ? '게시한 포메이션이 회원에게 보입니다. 수정한 뒤에는 다시 게시해 주세요.' : '선수와 자리를 정한 뒤 「게시하기」를 누르면 회원에게 보입니다.'}</p>
         <button type="button" class="primary" data-go="coach">팀 구성 열기</button></section>`);
     }
-    if (!BOARD) G.team.push('<p class="frhelp">팀 정보를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.</p>');
+    if (match) { /* 자체전 명단은 「자체전」에서 보여준다 */ }
+    else if (!BOARD) G.team.push('<p class="frhelp">팀 정보를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.</p>');
     else if (!BOARD.teams.some(l => l.length)) G.team.push('<p class="frhelp frempty">아직 팀을 나누기 전입니다. 팀이 정해지면 명단과 자리가 여기에 표시됩니다.</p>');
     else {
       const t = teamSeg >= 0 ? teamSeg : Math.max(mt, 0), tp = teamParts(t, voter, true), co = coachName(t), now = FR.teamStatus(BOARD);
@@ -772,7 +777,7 @@
     show('home');
     if (evFor !== voter) {                 // 다른 회원의 답·회비가 잠깐이라도 보이지 않게
       EVENTS = POSTS = DUES = IDEAS = undefined; MYSTATS = null; statYear = 'latest'; CANREC = false; evFor = voter;
-      cal = { ym: '', sel: '' }; folds = {}; teamSeg = -1; openPost = postEdit = 0;
+      cal = { ym: '', sel: '' }; folds = {}; teamSeg = -1; openPost = postEdit = 0; ST.reset();
     }
     renderHome();
     setHomeTab(homeTab, true);
@@ -1006,7 +1011,7 @@
   }
   async function loadHomeExtras() {
     const who = voter;
-    loadDues(); loadIdeas();
+    loadDues(); loadIdeas(); ST.load();
     loadPosts().then(() => { if (voter === who && $('home').classList.contains('on')) renderHome(); });
     const [ms, st, meta] = await Promise.all([
       MATCHES ? MATCHES : fetch('/api/matches').then(r => (r.ok ? r.json() : { matches: [] })).then(j => { CLIPS = j.clips || CLIPS; if (j.flow) loadFlow(); return j.matches || []; }).catch(() => []),
@@ -1126,6 +1131,7 @@
     renderHome();
     window.scrollTo(0, 0);
     if (hubSec === 'team' || hubSec === 'me') refreshBoard();      // 감독이 방금 게시한 것이 바로 보이게
+    if (hubSec === 'team') ST.load();
   }
   async function refreshBoard() {
     const b = await fetchBoard();
@@ -1133,6 +1139,12 @@
     if (b && $('home').classList.contains('on') && JSON.stringify(b) !== JSON.stringify(BOARD)) { BOARD = b; renderHome(); }
   }
   // 팀정보를 보고 있는 동안에는 선발과 게시가 저절로 따라온다. 선발 중 3초, 그 밖에는 10초 (단장 요청 2026-12-30)
+  ST.init({
+    me: () => voter, viewAs: () => VIEW_AS,
+    pos: v => (BOARD ? posOfV(v) : []), foot: v => (((BOARD && BOARD.members) || []).find(m => m.v === v) || {}).foot || null,
+    redraw: () => { if ($('home').classList.contains('on')) renderHome(); },
+  });
+  setInterval(() => { if (watching()) ST.load(); }, 15000);
   const watching = () => !document.hidden && hubSec === 'team' && homeTab === 'me' && $('home').classList.contains('on');
   (function watchTeam() {
     setTimeout(async () => { if (watching()) await refreshBoard(); watchTeam(); },
@@ -2219,8 +2231,9 @@
   });
   $('cards').addEventListener('click', e => {
     const ft = e.target.closest('[data-foot]'); if (ft) return saveFoot(ft);
-    const x = e.target.closest('[data-season],[data-ideadel],[data-pact],[data-post],[data-team],[data-share],[data-tab],[data-weeks],[data-flow],[data-rv],[data-fill],[data-sc],.frthumb,[data-go]'); if (!x) return;
+    const x = e.target.closest('[data-st],[data-season],[data-ideadel],[data-pact],[data-post],[data-team],[data-share],[data-tab],[data-weeks],[data-flow],[data-rv],[data-fill],[data-sc],.frthumb,[data-go]'); if (!x) return;
     const d = x.dataset;
+    if (d.st) return ST.click(x);
     if (d.season) return seasonPick(x);
     if (d.ideadel) return delIdea(x);
     if (d.flow) return flowAct(x);
@@ -2249,8 +2262,9 @@
     const g = RV.seen(REVIEW, rvGame(k), RVUI.draft[k]);
     for (const b of e.target.closest('.rvgame').querySelectorAll('.rvbar button')) b.disabled = b.dataset.rv === 'publish' && !!RV.lack(g);
   });
-  $('cards').addEventListener('toggle', e => { if (e.target.matches('.rvmonths')) RVUI.months = e.target.open; }, true);
-  window.addEventListener('beforeunload', e => { if (Object.values(RVUI.draft).some(d => !RV.empty(d))) e.preventDefault(); });
+  $('cards').addEventListener('change', e => ST.change(e.target));
+  $('cards').addEventListener('toggle', e => { if (e.target.matches('.stmore')) ST.more(e.target.open); if (e.target.matches('.rvmonths')) RVUI.months = e.target.open; }, true);
+  window.addEventListener('beforeunload', e => { if (ST.dirty() || Object.values(RVUI.draft).some(d => !RV.empty(d))) e.preventDefault(); });
   $('cards').addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'postForm') savePost(e.target); if (e.target.id === 'vidForm') saveVideo(e.target); if (e.target.id === 'ideaForm') addIdea(e.target); });
   $('adPosts').addEventListener('click', e => {
     const x = e.target.closest('[data-pact],[data-post]'); if (!x) return;
@@ -2292,6 +2306,7 @@
       const f = document.querySelector(`[data-fill="${b.dataset.id}"]`); if (f) openScenes(f);
     }
     if (b.dataset.go === 'approve') roleOpen('todo');
+    if (b.dataset.go === 'lineup') { ST.pick('match'); openSec('team'); }
   });
   window.addEventListener('popstate', e => {
     if (!$('home').classList.contains('on')) return;

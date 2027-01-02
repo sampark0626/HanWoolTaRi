@@ -1817,9 +1817,41 @@ html.judging { overflow: hidden; }
 .frtools > details > summary::after, .frtools > .frvform > summary::after { border-color: #3d4654; }
 .frtools > .s-error > summary > span { color: #a3190f; }
 .frtools summary:focus-visible, .frtools a.frline:focus-visible { outline-offset: -3px; }
-.frcoach, .mgcard { background: var(--role); border: 1px solid var(--role-line); }
-.frcoach > header > span, .frcoach .frhelp { color: #3d4654; }
+.mgcard { background: var(--role); border: 1px solid var(--role-line); }
+/* 선수단(감독)만 쓰는 메뉴는 연두색. 운영단의 회색과 나눈다. 운영단장이 볼 때도 같은 색이다 (단장 요청 2027-01-02) */
+:root { --squad: #d3ead9; --squad-line: #9cc8a9; --squad-ink: #1f5a34; }
+.frcoach { background: var(--squad); border: 1px solid var(--squad-line); }
+.frcoach > header > span { padding: 3px 10px; border-radius: 999px; background: var(--squad-ink); color: #fff; font-size: 14px; }
+.frcoach .frhelp { color: #2c4234; }
+
+#home .mgcard.squad { background: var(--squad); border-color: var(--squad-line); }
+.mgcard.squad .mgbtns button { border-color: var(--squad-line); }
+.mgcard:not(.squad) .mgbtns .squad { background: var(--squad); border-color: var(--squad-line); }
+
+/* 스타팅 라인업 */
+.frseason.sttabs button { flex: 1; }
+.stcard h3 { font-size: 18px; } .stsel > h3, .stcard > h3 { margin-top: 14px; }
+.sttop { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; margin-top: 12px; }
+.sttop label { font-size: 15px; font-weight: 700; }
+.sttop select { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 0 12px; border: 1px solid var(--squad-line); border-radius: 10px; background: #fff; color: inherit; font: inherit; font-size: 17px; }
+.stcard .ghost { min-height: 48px; margin: 0; background: #fff; }
+.stview .lkframe { margin: 14px 0 0; border-radius: 12px; }
+.stfield .fp.none i { background: #fff; color: #475467; border: 2px dashed #8a93a3; font-size: 15px; box-shadow: none; }
+.stfield .fp.none b { color: #475467; font-weight: 500; }
+.stfield .fp.sel { z-index: 2; } .stfield .fp.sel i { box-shadow: 0 0 0 3px #fcfcfb, 0 0 0 6px var(--hw-blue); }
+.stcount { margin-top: 12px; font-size: 16px; }
+.stcard .stwarn { color: #8a3b00; }
+.stpick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.stpick button { min-width: 0; min-height: 56px; padding: 8px 10px; border: 1px solid var(--squad-line); border-radius: 10px; background: #fff; text-align: left; }
+.stpick b { display: block; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stpick i { margin-right: 6px; font-style: normal; color: #475467; }
+.stpick small { display: block; margin-top: 2px; font-size: 14px; color: #475467; }
+.stpick .in { background: #eef5f0; }
+.stmore summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; font-size: 16px; font-weight: 700; cursor: pointer; }
+.stacts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; } .stcard .stacts button { min-height: 52px; margin: 0; }
 #home .primary[data-pact="new"] { background: var(--role); color: var(--hw-black); border: 1px solid var(--role-line); }
+
+.stmore summary::after { content: '펼치기'; font-size: 14px; font-weight: 400; color: #2c4234; } .stmore[open] summary::after { content: '접기'; }
 
 /* 연도 고르기: 내 기록·하이라이트 */
 .frseason { display: flex; gap: 8px; margin: 0 0 12px; overflow-x: auto; }

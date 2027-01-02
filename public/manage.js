@@ -292,11 +292,13 @@
   function card(me) {
     if (!me || (!(me.roles || []).length && !me.admin)) return '';
     const caps = me.caps || [];
-    const head = `<section class="mgcard"><header><h3>관리</h3><span>${(me.roles || []).map(esc).join(' · ')}</span></header>`;
+    // 선수단(감독)만 맡은 분은 카드 전체가, 다른 직책도 있는 분은 선수단 메뉴만 연두색이다 (단장 요청 2027-01-02)
+    const squad = caps.includes('teams') && !caps.includes('events');
+    const head = `<section class="mgcard${squad ? ' squad' : ''}"><header><h3>관리</h3><span>${(me.roles || []).map(esc).join(' · ')}</span></header>`;
     // 직책은 있는데 번호 확인이 안 끝난 분: 왜 안 열리는지 말하고 그 자리에서 적게 한다
     if (!caps.length && !me.admin) return head + `<p>본인 확인이 끝나면 관리 메뉴가 열립니다.${me.phoneDiff ? ' 회장이나 단장이 확인합니다.' : ''}</p></section>`;
     const list = QUICK.filter(([, , c]) => caps.includes('all') || caps.includes(c) || (c === 'approve' && me.admin));
-    return head + `<div class="mgbtns">${list.map(([k, t]) => `<button type="button" data-mg="${k}">${t}</button>`).join('')}</div></section>`;
+    return head + `<div class="mgbtns">${list.map(([k, t]) => `<button type="button" data-mg="${k}"${k === 'board' ? ' class="squad"' : ''}>${t}</button>`).join('')}</div></section>`;
   }
 
   window.MG = { todo, roster, roles, card };

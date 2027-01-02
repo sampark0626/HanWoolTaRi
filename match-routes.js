@@ -25,6 +25,7 @@ const R = require('./match-rules');
 const Q = require('./quick-rules');
 const ER = require('./event-rules');
 const FLOW = require('./flow-rules');
+const START = require('./starting-rules');
 const RV = require('./review-rules');
 const C = require('./public/core');
 
@@ -178,6 +179,14 @@ module.exports = function mountMatches(app, deps) {
   });
   const yearsOf = all => [...new Set([Q.todayKst(), ...all.map(m => m.date || '')].map(d => d.slice(0, 4)).filter(Boolean))].sort().reverse();
 
+  // 그날 일정이 상대팀 경기인지. 경기를 시작할 때 종류·상대 이름·게시한 스타팅 라인업을 여기서 가져온다 (단장 요청 2027-01-02)
+  async function opponentDay(date) {
+    if (!eventStore) return null;
+    const ev = (await eventStore.all()).filter(e => e.date === date && e.kind !== 'event' && e.status === 'open')
+      .sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')) || a.id - b.id)[0];
+    return ev && ev.kind === 'match' ? { opponent: ER.opponentOf(ev), line: await START.published(settings, ev.id) } : null;
+  }
+
   // ---------- 보기 (누구나) ----------
   app.get('/api/matches/meta', wrap(async (req, res) => {
     const [all, recs, coaches] = await Promise.all([store.all(), recorders(), coachesNow()]);
@@ -185,7 +194,9 @@ module.exports = function mountMatches(app, deps) {
     // 회장·운영단은 골·점수·영상이 있는 경기도 지운다 (화면이 「이 경기 지우기」를 항상 보여 줄 수 있게 내려준다)
     const canDeleteAll = !!(login.on && me && (await roleRecords(req)));
     const can = !!(login.on && me && (canDeleteAll || (await canRecord(me))));
+    const opp = await opponentDay(Q.todayKst()).catch(() => null);
     res.json({
+      today: opp && { opponent: opp.opponent, line: !!opp.line },
       members: await membersView(),
       positions: C.POSITIONS.map(p => ({ id: p.id, name: p.name, group: p.group })),
       kinds: R.KINDS.map(k => ({ id: k, name: R.KIND_LABEL[k] })),
@@ -269,6 +280,8 @@ module.exports = function mountMatches(app, deps) {
     if (!a) return;
     const b = req.body || {};
     const m = R.blank();
+    const opp = b.fromEvent && !b.from ? await opponentDay(String(b.date || '')) : null;
+    if (opp) { b.kind = 'opponent'; b.opponent = opp.opponent; }
     R.setMeta(m, {
       date: b.date, label: b.label || 1, kind: b.kind || 'scrimmage',
       ...(b.opponent !== undefined ? { opponent: b.opponent } : {}),
@@ -278,6 +291,7 @@ module.exports = function mountMatches(app, deps) {
     const prev = b.from ? await store.get(Number(b.from) || 0) : null;
     if (b.from && !prev) return bad(res, '앞 경기를 찾지 못했습니다.', 404);
     if (prev) R.follow(m, prev);
+    else if (opp) { if (opp.line) { const known = await rosterSet(); R.setLineup(m, START.toRows(opp.line, known), known); } }
     else if (b.fromBoard && m.kind === 'scrimmage' && boardStore) {
       const st = await boardStore.state();
       const known = await rosterSet();
