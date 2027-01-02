@@ -26,9 +26,11 @@ window.ST = (() => {
     if (D.auto) D.slots = lay(firsts());                      // 다시 그리지 않는 갱신 뒤에도 배치가 비지 않게 바로 채운다
   }
   // 선수를 희망 포지션에 맞추어 앉힌다
+  // 정해 둔 골키퍼가 있으면 GK 에 고정하고, 나머지 선수는 필드 자리에만 앉힌다 (단장 결정 2027-01-02)
   function lay(names, form = D.form) {
-    const put = C.autoLayout(form, names, X.pos, X.foot);
-    return C.FORMATION_BY_ID[form].slots.map(s => names.find(v => put[v] && put[v].x === s.x && put[v].y === s.y) || null);
+    const gk = names.includes(L.keeper) ? L.keeper : null, rest = names.filter(v => v !== gk);
+    const put = C.autoLayout(form, rest, gk ? v => X.pos(v).filter(p => p !== 'GK') : X.pos, X.foot);
+    return C.FORMATION_BY_ID[form].slots.map(s => (gk && s.role === 'GK' ? gk : rest.find(v => put[v] && put[v].x === s.x && put[v].y === s.y) || null));
   }
   // 포메이션만 바꿀 때: 같은 선수들을 다시 앉히되, 골키퍼는 그대로 둔다
   function reseat() {
@@ -38,7 +40,8 @@ window.ST = (() => {
     if (gk && at > 0) { D.slots[at] = D.slots[0]; D.slots[0] = gk; }
   }
   // 먼저 참석을 신청한 11명. 12번째부터는 서브다 (단장 요청 2027-01-02)
-  const firsts = () => L.pool.filter(p => p.going).slice(0, C.FIELD_MAX).map(p => p.v);
+  // 정해 둔 골키퍼는 늦게 눌러도 선발이고, 나머지 열 자리를 누른 순서로 채운다
+  const firsts = () => { const go = L.pool.filter(p => p.going).map(p => p.v), gk = go.includes(L.keeper) ? [L.keeper] : []; return [...gk, ...go.filter(v => v !== L.keeper)].slice(0, C.FIELD_MAX); };
   async function load() {
     const n = ++seq, was = JSON.stringify(L);
     const j = await fetch('/api/starting', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);

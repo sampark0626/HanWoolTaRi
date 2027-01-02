@@ -67,6 +67,8 @@ const AUTH = Object.fromEntries(
 const NEED_CODE = Object.keys(AUTH).length > 0;
 
 // 휴면 회원 (포메이션 보드에서 어두운 아이콘, 지명 대상 아님). 명부와 같은 이유로 코드에 넣지 않는다.
+// 상대팀 경기의 골키퍼. 앞에 적은 분부터 본다. 참석한 첫 분이 GK 에 선다 (단장 결정 2027-01-02)
+const KEEPERS = (process.env.KEEPERS || '').split(',').map(s => s.trim()).filter(Boolean);
 const DORMANT = new Set((process.env.DORMANT || '').split(',').map(s => s.trim()).filter(Boolean));
 
 // 연령대 (팀을 연령대 비율로 나누는 데 쓴다): 이름:30대,이름:40대 ...
@@ -587,7 +589,7 @@ try {
 try {
   require('./starting-routes')(app, {
     settings: { get: k => store.get(k), set: (k, v) => store.set(k, v) }, eventStore, numbers: numbersNow,
-    ROSTER, LABELS, DORMANT, guard, roles, accounts, login, HL_OWNER: (process.env.HL_OWNER || '').trim(),
+    ROSTER, LABELS, DORMANT, KEEPERS, guard, roles, accounts, login, HL_OWNER: (process.env.HL_OWNER || '').trim(),
   });
 } catch (e) {
   console.error('[라인업] 시작 실패 — 나머지는 그대로 동작합니다:', e);

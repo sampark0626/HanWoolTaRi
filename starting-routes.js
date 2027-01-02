@@ -7,7 +7,7 @@ const R = require('./starting-rules');
 const ER = require('./event-rules');
 
 module.exports = function mountStarting(app, deps) {
-  const { settings, eventStore, ROSTER, LABELS, DORMANT, guard, roles, accounts, login, numbers = async () => ({}), HL_OWNER = '', now = Date.now } = deps;
+  const { settings, eventStore, ROSTER, LABELS, DORMANT, KEEPERS = [], guard, roles, accounts, login, numbers = async () => ({}), HL_OWNER = '', now = Date.now } = deps;
   const labelOf = n => LABELS[n] || n;
   const everyone = async () => [...new Set([...ROSTER, ...(accounts && accounts.enabled ? await accounts.extraMembers() : [])])];
   const wrap = fn => async (req, res) => {
@@ -33,6 +33,7 @@ module.exports = function mountStarting(app, deps) {
       event: { id: ev.id, title: ER.titleOf(ev), date: ev.date, time: ev.time, place: ev.place }, soon, active, edit, see,
       rev: see && d ? d.rev : 0,
       line: shown ? { form: shown.form, slots: shown.slots, open: shown.open, at: shown.at, ...(see && shown.by ? { by: labelOf(shown.by) } : {}) } : null,
+      keeper: (soon && KEEPERS.find(n => going.has(n) && known.has(n))) || null,     // 자동 배치에서 GK 에 고정할 분
       pool: list.map(v => ({ v, label: labelOf(v), num: num[v] == null ? null : num[v], going: going.has(v) })),
     };
   }

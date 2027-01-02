@@ -19,7 +19,7 @@ async function serve(t, clock) {
   app.use(roles.middleware);
   const guard = (req, res) => { const r = require('../roles').check(req, res); if (r !== null) return r; if (req.query.key === 'K') return true; res.status(403).json({ error: 'no' }); return false; };
   const eventStore = require('../event-store')(null), boardStore = require('../board-store')(null);
-  const deps = { settings, eventStore, boardStore, roles, accounts, login, guard, ROSTER, ROSTER_VIEW: ROSTER.map(v => ({ v, label: v })), LABELS: {}, DORMANT: new Set(['휴면님']), HL_OWNER: '단장님',
+  const deps = { settings, eventStore, boardStore, roles, accounts, login, guard, ROSTER, ROSTER_VIEW: ROSTER.map(v => ({ v, label: v })), LABELS: {}, DORMANT: new Set(['휴면님']), KEEPERS: ['운영님', '선수님'], HL_OWNER: '단장님',
     numbers: async () => ({ 회원님: 7 }), AUTH: {}, NEED_CODE: false, IS_PROD: false, HL_KEY: '', codeOk: () => true, tooMany: () => false, noteFail() {}, fails: new Map() };
   require('../starting-routes')(app, { ...deps, now: () => clock.t });
   require('../match-routes')(app, { ...deps, store: require('../match-store')(null), quickStore: require('../quick-store')(null) });
@@ -80,6 +80,15 @@ test('참석을 먼저 신청한 순서로 명단을 준다', async t => {
   assert.deepEqual((await call('/starting', '감독님')).body.pool.filter(p => p.going).map(p => p.v), ['선수님', '회원님', '감독님']);
 });
 
+test('골키퍼는 앞에 적은 분부터, 참석한 분으로 정한다', async t => {
+  const { call, eventStore } = await serve(t, { t: kst('2027-01-09T09:00:00') }), { id } = await eventStore.create(ev('2027-01-10'));
+  const gk = async () => (await call('/starting', '회원님')).body.keeper;
+  await eventStore.reply(id, '회원님', { s: 'yes' }); await eventStore.reply(id, '운영님', { s: 'no' });
+  assert.equal(await gk(), null);
+  await eventStore.reply(id, '선수님', { s: 'yes' }); assert.equal(await gk(), '선수님');
+  await eventStore.reply(id, '운영님', { s: 'yes' }); assert.equal(await gk(), '운영님');
+});
+
 test('잘못된 라인업은 받지 않는다', () => {
   const known = new Set(ROSTER), bad = x => assert.throws(() => S.clean({ form: '4-4-2', slots: slots('회원님'), ...x }, known), S.StartError);
   bad({ form: '9-9-9' }); bad({ slots: ['회원님'] }); bad({ slots: slots('없는님') }); bad({ slots: slots('회원님', '회원님') }); bad({ slots: slots(), open: true });
@@ -108,6 +117,26 @@ test('참석을 다시 눌러도 처음 신청한 순서를 지키고, 답을 �
   assert.equal(await at(), '2027-01-01T00:00:00.000Z');
   await say('no');
   assert.notEqual(await at(), '2027-01-01T00:00:00.000Z');
+});
+
+test('정해 둔 골키퍼는 늦게 눌러도 GK 에 서고, 다른 골키퍼 희망자는 필드에 선다', async () => {
+  const pool = Array.from({ length: 14 }, (_, i) => ({ v: '선수' + i, label: '선수' + i, num: i, going: true }));
+  const run = async (keeper, list = pool) => {
+    const window = { BoardCore: require('../public/core'), LU: require('../public/lineup'), Frames: { md: d => d } };
+    const body = { event: { id: 1, title: '가나FC 경기', date: '2027-01-10' }, soon: true, active: false, edit: false, see: false, rev: 0, line: null, keeper, pool: list };
+    require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/starting.js'), 'utf8'),
+      { window, fetch: async () => ({ ok: true, json: async () => body }), Date, Math, document: {} });
+    window.ST.init({ me: () => null, viewAs: () => false, pos: v => (v === '선수0' || v === '선수13' ? ['GK'] : ['CM']), foot: () => null, redraw() {} });
+    await window.ST.load();
+    return window.ST.picture().cells;
+  };
+  const first = cs => Array.from(cs, c => c.lines[0] && c.lines[0].name);
+  const a = first(await run('선수13'));
+  assert.equal(a[0], '선수13');
+  assert.deepEqual([...a].sort(), ['선수13', ...Array.from({ length: 10 }, (_, i) => '선수' + i)].sort());   // 11번째로 누른 분이 서브 첫 순서
+  assert.equal(first(await run(null))[0], '선수0');                     // 정해 둔 분이 없으면 전처럼 희망 포지션으로
+  const few = first(await run('선수13', [pool[0], pool[13]]));
+  assert.equal(few[0], '선수13'); assert.equal(few.filter(Boolean).length, 2);
 });
 
 // 화면 코드(public/starting.js)를 브라우저 없이 돌린다
