@@ -450,6 +450,16 @@ function playerGames(matches, member, quick = []) {
   return out.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.label || 0) - (a.label || 0));
 }
 
+// 한 회원의 골·도움 장면. 골 판독에서 장면에 이어 둔 것만 있다. 유튜브 하이라이트의 t 초부터 튼다 (단장 요청 2027-01-02)
+// 짧은 판독 영상은 지워지므로 쓰지 않는다. 자책골은 넣지 않는다.
+function playsOf(matches, member) {
+  return matches.filter(m => m.video).flatMap(m => scenesOf(m)
+    .filter(s => s.state === 'goal' && !s.og && (s.scorer === member || s.assist === member))
+    .map(s => ({ date: m.date, label: m.label, title: matchTitle(m), url: m.video.url, t: s.t,
+      what: s.scorer === member ? 'goal' : 'assist', mate: (s.scorer === member ? s.assist : s.scorer) || null })))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.label - a.label || a.t - b.t);
+}
+
 // 화면 제목: "12/14 1경기 · 청백전" / "12/14 2경기 · vs 성수FC"
 function matchTitle(m) {
   const d = m.date ? `${+m.date.slice(5, 7)}/${+m.date.slice(8, 10)}` : '날짜 미정';
@@ -492,7 +502,7 @@ function lineupFromBoard(board, roster, core) {
 
 module.exports = {
   KINDS, KIND_LABEL, POS_IDS, DURATION_DEFAULT, MatchError,
-  isDate, blank, setMeta, setLineup, follow, addEvent, cleanScenes, scenesOf, markScene, judgeOf, closeAt, youtubeDue, clipsOver, clipsWanted, editEvent, delEvent, cleanVideo,
+  isDate, blank, setMeta, setLineup, follow, addEvent, cleanScenes, scenesOf, markScene, judgeOf, playsOf, closeAt, youtubeDue, clipsOver, clipsWanted, editEvent, delEvent, cleanVideo,
   teamName, memberTeam, scoreOf, scoreFromEvents, stintMinutes, resultFor,
   filterMatches, filterQuick, quickTitle, playerStats, playerGames, matchTitle, lineupFromBoard,
 };

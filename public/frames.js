@@ -303,6 +303,15 @@
           (x.drives || []).map((u, i, all) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">원본 영상${all.length > 1 ? ' ' + (i + 1) : ''} (구글 드라이브)</a>`).join('')}</p>${x.m && (x.m.scenes || []).length ? `<button type="button" class="frfill" data-fill="${x.id}">${sceneBtn(x.m)}</button><div class="frscenes" hidden></div>` : ''}</article>`).join('')}</div>`, i === 0, 'frweek')).join('')
       + (ws.length > show ? `<button type="button" class="ghost" data-weeks="${show + 6}">지난 영상 더 보기</button>` : '');
   }
+  // 내 기록의 골·도움 장면. 누르면 하이라이트를 그 장면부터 재생한다 (단장 요청 2027-01-02)
+  function plays(list, year, now = thisYear()) {
+    const l = (list || []).map(p => ({ ...p, yt: ytId(p.url) })).filter(p => p.yt);
+    if (!l.length) return !year || year === now ? '<p class="frhelp">골 판독에서 골이나 도움이 확인되면 이곳에서 영상을 볼 수 있습니다.</p>' : '';
+    const row = p => { const goal = p.what === 'goal', name = goal ? '골' : '도움', mate = p.mate ? (goal ? `도움 ${esc(p.mate)}` : `${esc(p.mate)} 골`) : '';
+      return `<li class="frvid"><div><b>${name}</b>${mate ? ` <span>${mate}</span>` : ''}<small>${esc(p.title)}</small></div><button type="button" class="frthumb" data-yt="${p.yt}" data-t="${p.t}" aria-label="${esc(p.title)} ${name} 장면 재생"><img src="https://i.ytimg.com/vi/${p.yt}/mqdefault.jpg" width="320" height="180" alt="" loading="lazy"><i></i></button></li>`; };
+    const SHOW = 5, ul = x => `<ul class="frplays">${x.map(row).join('')}</ul>`;
+    return ul(l.slice(0, SHOW)) + (l.length > SHOW ? `<details class="frplaymore"><summary>장면 ${l.length - SHOW}개 더 보기</summary>${ul(l.slice(SHOW))}</details>` : '');
+  }
   // ---------- 하이라이트 처리 상태 (단장 본인만) ----------
   const hm = iso => new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(11, 16);
   const when = iso => `${day(iso)} ${hm(iso)}`;
@@ -336,7 +345,7 @@
       <p class="hintline">같은 날짜, 같은 번호의 영상이 이미 있으면 새 영상으로 바뀝니다.</p>
       <p class="err" role="alert" hidden></p><button class="primary" type="submit">등록</button></form></details>`;
 
-  const api = { fold, seasonTabs, thisYear, withFixed, teamStatus, TABS, HREF, md, tabs, pageTabs, plainTitle, kindBadge, left, calendar, onDate, attendance, dues, duesLine, payLinks, payAmount, titles, rules, posts, postForm, weeks, videos, scenes, sceneBtn, sceneLeft, sceneAsk, flow, videoForm, won, esc, ytId };
+  const api = { fold, seasonTabs, thisYear, withFixed, teamStatus, TABS, HREF, md, tabs, pageTabs, plainTitle, kindBadge, left, calendar, onDate, attendance, dues, duesLine, payLinks, payAmount, titles, rules, posts, postForm, weeks, videos, plays, scenes, sceneBtn, sceneLeft, sceneAsk, flow, videoForm, won, esc, ytId };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.Frames = api;
 })();

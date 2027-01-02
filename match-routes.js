@@ -263,7 +263,8 @@ module.exports = function mountMatches(app, deps) {
     const f = filt(req.query, [...all, ...quick]);
     const mine = R.playerStats(all, f, quick).find(x => x.member === name)
       || { member: name, apps: 0, minutes: 0, goals: 0, assists: 0, og: 0, w: 0, d: 0, l: 0, points: 0, mainPos: null };
-    res.json({ ...mine, label: labelOf(name), games: R.playerGames(R.filterMatches(all, f), name, R.filterQuick(quick, f)), year: f.year, years: yearsOf([...all, ...quick]) });
+    res.json({ ...mine, label: labelOf(name), games: R.playerGames(R.filterMatches(all, f), name, R.filterQuick(quick, f)),
+      plays: R.playsOf(R.filterMatches(all, f), name).map(p => ({ ...p, ...(p.mate ? { mate: labelOf(p.mate) } : {}) })), year: f.year, years: yearsOf([...all, ...quick]) });
   }));
 
   // ---------- 기록 (기록원·총무) ----------

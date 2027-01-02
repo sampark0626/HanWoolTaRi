@@ -685,10 +685,10 @@
     G.me.push(FR.attendance(EVENTS), FR.dues(DUES));
     // --- 내정보: 경기 기록 · 계정 ---
     const st = MYSTATS;
-    if (st && (st.apps || (st.years || []).length > 1)) {
+    if (st && (st.apps || (st.plays || []).length || (st.years || []).length > 1)) {
       G.me.push(`<section class="frcard"><header><h3>${st.year ? st.year + '년 ' : ''}내 경기 기록</h3><a class="frmore" href="/matches.html${st.year ? `?year=${st.year}` : ''}#p/${encodeURIComponent(voter)}">경기별로 보기</a></header>${FR.seasonTabs('stat', st.years || [], st.year)}<div class="statrow">
           <div><b>${st.apps}</b><span>경기</span></div><div><b>${st.minutes}</b><span>분</span></div>
-          <div><b>${st.goals}</b><span>골</span></div><div><b>${st.assists}</b><span>도움</span></div></div></section>`);
+          <div><b>${st.goals}</b><span>골</span></div><div><b>${st.assists}</b><span>도움</span></div></div>${FR.plays(st.plays, st.year)}</section>`);
     }
     if (CFG.login && !VIEW_AS) {
       G.me.push(`<section class="frcard"><header><h3>계정</h3><a class="frmore" href="/account.html">계정 보기</a></header><p class="frhelp">구글로 로그인했습니다.</p></section>`);
@@ -2259,7 +2259,7 @@
     if (d.share) return shareTeam(+d.share);
     if (d.tab) return openSec(d.tab);
     if (d.weeks) { vidWeeks = +d.weeks; return renderHome(); }
-    if (x.matches('.frthumb')) return playVideo(x);
+    if (x.matches('.frthumb')) return playVideo(x, +x.dataset.t || 0);
     const b = x;
     if (b.dataset.go === 'vote') toChoose();
     if (b.dataset.go === 'kit') { ADMIN_EDIT = VIEW_AS; showNumbers(); }

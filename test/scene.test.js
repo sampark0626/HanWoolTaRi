@@ -112,3 +112,17 @@ test('할 일: 최근 4주 경기의 남은 골 장면만 세고, 가장 최근 
   assert.equal(F.sceneAsk([g(1, '2026-11-01', 1, 0)], '2026-12-29'), null);
   assert.equal(F.sceneAsk(null, '2026-12-29'), null);
 });
+
+test('내 기록의 플레이 영상: 본인의 골과 도움만, 하이라이트의 그 장면부터', () => {
+  const m = { ...mk(), id: 1 };
+  mark(m, 604, { result: 'goal', team: 0, scorer: '김철수', assist: '이영희' });
+  mark(m, 900, { result: 'goal', team: 1, og: true, scorer: '김철수' });                    // 자책골은 넣지 않는다
+  const of = n => R.playsOf([m], n).map(p => [p.what, p.t, p.mate]);
+  assert.deepEqual([of('김철수'), of('이영희'), of('박민수')], [[['goal', 83, '이영희']], [['assist', 83, '김철수']], []]);
+  const p = R.playsOf([m], '김철수')[0], h = F.plays([p], '2026', '2027');
+  assert.match(h, /data-yt="abcdefghijk" data-t="83"/); assert.match(h, /도움 이영희/);
+  assert.match(F.plays([], '2027', '2027'), /골 판독/); assert.equal(F.plays([], '2026', '2027'), '');
+  const many = F.plays(Array(7).fill(p), '2026', '2027');
+  assert.match(many, /장면 2개 더 보기/); assert.equal(many.match(/<li/g).length, 7);
+  assert.ok(!F.plays([{ ...p, mate: '<b>x' }], '2026', '2027').includes('<b>x'));
+});
