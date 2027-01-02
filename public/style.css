@@ -1835,16 +1835,17 @@ html.judging { overflow: hidden; }
 .sttop label { font-size: 15px; font-weight: 700; }
 .sttop select { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 0 12px; border: 1px solid var(--squad-line); border-radius: 10px; background: #fff; color: inherit; font: inherit; font-size: 17px; }
 .stcard .ghost { min-height: 48px; margin: 0; background: #fff; }
-.stwrap { margin-top: 14px; }
-.stwrap .lkframe.alone { margin: 0; padding: 6px; } .lkplan > .stwrap { margin: -6px -8px -4px; }
-.stfield.fpitch.lkboard { aspect-ratio: 68 / 100; }
-.stpos { position: absolute; display: grid; justify-items: center; transform: translateX(-50%); padding: 0; border: 0; background: none; color: #11151d; font: inherit; }
-.stpos > b { min-width: 28px; margin-bottom: 1px; padding: 0 5px; border-radius: 4px; background: var(--hw-black); color: #fff; font-size: 12px; line-height: 17px; text-align: center; }
-.stpos > span, .stpos > button { padding: 0 3px; border: 0; border-radius: 3px; background: rgba(252,252,251,.88); color: inherit; font: inherit; font-size: 13px; font-weight: 700; line-height: 17px; white-space: nowrap; }
-.stpos > .stwait { color: #55606f; font-weight: 500; }
-.stpos > .me { background: var(--hw-blue); color: #fff; font-weight: 700; }
+/* 판과 동그라미는 자체전(.lkframe .lkboard .fp)을 그대로 쓴다. 여기서는 이름을 여러 줄로 쌓는 것만 정한다 */
+.stcard .lkframe.alone { margin: 14px -8px 0; } .lkplan > .stwrap > .lkframe.alone { margin: -16px; border-radius: 11px; }
+.stfield.fpitch.lkboard { aspect-ratio: 68 / 96; }
+.lkboard .fp.stpos { display: grid; justify-items: center; gap: 0; width: max-content; transform: translateX(-50%); padding: 0; border: 0; background: none; color: #11151d; font: inherit; }
+.lkboard .fp.stpos i { width: 30px; height: 30px; margin-bottom: 1px; font-size: 17px; }
+.lkboard .fp.stpos.me i { font-size: 18px; box-shadow: 0 0 0 2px #fcfcfb, 0 0 0 4px var(--hw-blue); }
+.stpos > span, .stpos > button { padding: 0 3px; border: 0; border-radius: 3px; background: rgba(252,252,251,.88); color: inherit; font: inherit; font-size: 13px; font-weight: 700; line-height: 16px; white-space: nowrap; }
+.stpos > .stwait { color: #59606c; font-weight: 500; }
+.stpos > .me { color: var(--hw-blue); font-weight: 900; }
 .stpos small { font-size: 10px; }
-.stpos i { margin-right: 3px; font: 700 14px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; }
+.stpos em { margin-right: 3px; font: 700 14px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; }
 .stcount { margin-top: 12px; font-size: 16px; }
 .stcard .stwarn { color: #8a3b00; }
 #stCard .sheet { z-index: 90; }

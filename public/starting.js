@@ -1,5 +1,5 @@
 // 팀정보의 「이번주 경기」 — 참석을 누른 순서대로 필드에 세운다. 참석하는 재미를 위한 화면이다 (단장 요청 2027-01-02).
-// 필드에는 포지션 이름만 두고, 그 아래에 번호와 이름을 누른 순서대로 적는다. 첫 줄이 선발, 다음 줄부터 서브다.
+// 필드는 자체전과 같은 판·같은 동그라미를 쓴다(단장 요청: 통일감). 동그라미에 포지션 이름을 두고, 그 아래에 번호와 이름을 누른 순서대로 적는다. 첫 줄이 선발, 다음 줄부터 서브다.
 // 자체전(청백전) 명단·포메이션과 갈래를 나눈다. 선수단이 고친 라인업은 게시하면 회원에게 보인다.
 // 회장과 운영단장은 게시 전에도 볼 수 있지만 고치지는 못한다. 막는 일은 서버(starting-routes.js)가 한다.
 window.ST = (() => {
@@ -60,8 +60,8 @@ window.ST = (() => {
   function groups(form, slots) {
     const S = C.FORMATION_BY_ID[form].slots, out = slots.map(v => (v ? [who(v)] : []));
     for (const p of rest(slots)) {
-      let to = 0, best = Infinity;
-      S.forEach((s, i) => { const c = C.fitCost(X.pos(p.v), s.role, X.foot(p.v)) + out[i].length * 1.5; if (c < best) { best = c; to = i; } });
+      let to = 0, best = Infinity;                             // 가운데 CB 는 바로 아래가 골키퍼라 줄을 늘리지 않는다
+      S.forEach((s, i) => { const c = C.fitCost(X.pos(p.v), s.role, X.foot(p.v)) + out[i].length * 1.5 + (s.role === 'CB' && s.x === .5 ? 9 : 0); if (c < best) { best = c; to = i; } });
       out[to].push(p);
     }
     return out;
@@ -71,11 +71,11 @@ window.ST = (() => {
     return `<div class="stwrap"><div class="lkframe alone"><div class="fpitch lkboard stfield">${groups(form, slots).map((l, i) => {
       const s = C.FORMATION_BY_ID[form].slots[i], pos = code(s.role);
       const half = Math.ceil(Math.max(20, ...l.map(p => (LU.approxWidth(short(p).replace(/ ?\(.+\)$/, ''), 13) + LU.approxWidth((short(p).match(/\(.+\)$/) || [''])[0], 10) + (p.num == null ? 0 : String(p.num).length * 6 + 4)) / 2 + 3)));
-      const line = (p, k) => { const c = [k || p.v !== slots[i] ? 'stwait' : '', p.v === me && !edit ? 'me' : ''].join(' '), t = `${p.num == null ? '' : `<i>${p.num}</i>`}${esc(short(p)).replace(/ ?(\(.+\))$/, '<small>$1</small>')}`;
+      const line = (p, k) => { const c = [k || p.v !== slots[i] ? 'stwait' : '', p.v === me && !edit ? 'me' : ''].join(' '), t = `${p.num == null ? '' : `<em>${p.num}</em>`}${esc(short(p)).replace(/ ?(\(.+\))$/, '<small>$1</small>')}`;
         return edit ? `<span class="${c}">${t}</span>` : `<button type="button" class="${c}" data-pl="${esc(p.v)}">${t}</button>`; };
-      const at = `style="left:clamp(${half}px, ${s.x * 100}%, calc(100% - ${half}px));top:${(2 + (s.y - .16) * 110).toFixed(1)}%"`;
-      const body = `<b>${pos}</b>${l.map(line).join('')}`;
-      return edit ? `<button type="button" class="stpos" data-st="slot" data-i="${i}" aria-label="${pos} ${l.map(p => esc(p.label)).join(', ') || '비어 있음'}" ${at}>${body}</button>` : `<div class="stpos" ${at}>${body}</div>`;
+      const at = `style="left:clamp(${half}px, ${s.x * 100}%, calc(100% - ${half}px));top:${(1.5 + (s.y - .16) * 108).toFixed(1)}%"`;
+      const body = `<i style="--fc:var(--hw-black);--ft:#fff">${pos}</i>${l.map(line).join('')}`, cls = `fp stpos${!edit && slots[i] === me ? ' me' : ''}`;
+      return edit ? `<button type="button" class="${cls}" data-st="slot" data-i="${i}" aria-label="${pos} ${l.map(p => esc(p.label)).join(', ') || '비어 있음'}" ${at}>${body}</button>` : `<div class="${cls}" ${at}>${body}</div>`;
     }).join('')}</div></div></div>`;
   }
   const hm = iso => { const t = new Date(Date.parse(iso) + 9 * 3600000).toISOString(); return `${FR.md(t.slice(0, 10))} ${t.slice(11, 16)}`; };
