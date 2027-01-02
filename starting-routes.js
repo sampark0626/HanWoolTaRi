@@ -1,7 +1,7 @@
 // 상대팀 경기 스타팅 라인업 API.  /api/starting
 //
-//   보기   게시한 라인업은 회원 모두. 게시 전에는 선수단(roles.js 의 lineup)과 운영단장(HL_OWNER)만
-//   작성   선수단만. 운영단장은 보기만 한다 (단장 요청 2027-01-02). 회장과 총무 비밀번호는 전처럼 모두 연다
+//   보기   게시한 라인업은 회원 모두. 게시 전에는 선수단(roles.js 의 lineup), 회장, 운영단장(HL_OWNER)만
+//   작성   선수단만. 회장과 운영단장은 보기만 한다 (단장 요청 2027-01-02). 총무 비밀번호는 전처럼 모두 연다
 const R = require('./starting-rules');
 const ER = require('./event-rules');
 
@@ -23,9 +23,11 @@ module.exports = function mountStarting(app, deps) {
     if (!ev) return { event: null, edit, see };
     const [raw, replies, num, all] = await Promise.all([settings.get('starting'), eventStore.replies(), numbers().catch(() => ({})), everyone()]);
     const active = R.isActive(ev, now()), d = R.parse(raw)[ev.id] || null, shown = active && d && (d.open || see) ? d : null;
-    const going = new Set(replies.filter(r => r.id === ev.id && r.s === 'yes').map(r => r.member)), put = new Set(shown ? shown.slots : []);
+    // 먼저 참석을 누른 순. 자동 배치와 서브가 이 순서를 따른다
+    const going = new Set(replies.filter(r => r.id === ev.id && r.s === 'yes').sort((a, b) => String(a.at).localeCompare(String(b.at))).map(r => r.member)), put = new Set(shown ? shown.slots : []);
     // 참석하는 분과 배치한 분. 작성하는 선수단에게만 나머지 활동 회원도 준다
-    const list = active ? all.filter(n => going.has(n) || put.has(n) || (edit && !DORMANT.has(n))) : [];
+    const known = new Set(all);
+    const list = active ? [...[...going].filter(n => known.has(n)), ...all.filter(n => !going.has(n) && (put.has(n) || (edit && !DORMANT.has(n))))] : [];
     return {
       event: { id: ev.id, title: ER.titleOf(ev), date: ev.date, time: ev.time, place: ev.place }, from: R.openFrom(ev), active, edit, see,
       rev: see && d ? d.rev : 0,
@@ -38,13 +40,14 @@ module.exports = function mountStarting(app, deps) {
     if (req.query.key && !guard(req, res)) return;
     const w = await roles.who(req), key = !!req.query.key;
     const edit = key || w.caps.includes('lineup');
-    const boss = !!HL_OWNER && w.name === HL_OWNER && (await login.phone(req)) === 'ok';
+    const boss = w.caps.includes('all') || !!HL_OWNER && w.name === HL_OWNER && (await login.phone(req)) === 'ok';
     res.json(await view(w.name, edit, edit || boss));
   }));
 
   let chain = Promise.resolve();                     // 두 분이 함께 저장해도 한 번에 하나씩
   app.post('/api/starting/save', wrap(async (req, res) => {
     if (!guard(req, res)) return;
+    if (req.role && !req.role.caps.includes('lineup')) return res.status(403).json({ error: '스타팅 라인업은 선수단만 작성할 수 있습니다.' });
     const b = req.body || {}, by = req.role ? req.role.name : null;
     const run = chain.then(async () => {
       const ev = R.nextMatch(await eventStore.all(), now());

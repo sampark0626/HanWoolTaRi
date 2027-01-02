@@ -113,8 +113,10 @@ module.exports = function mountEvents(app, deps) {
       if (ok) fails.delete(bucket);
       codeState = Object.prototype.hasOwnProperty.call(AUTH, member) ? ok : null;
     }
+    // 같은 답을 다시 눌러도 처음 신청한 순서를 지킨다 (스타팅 라인업의 자동 배치가 이 순서를 쓴다)
+    const was = (await store.replies()).find(r => r.id === e.id && r.member === member);
     await store.reply(e.id, member, s && {
-      s, at: new Date().toISOString(), codeOk: codeState, ...(admin ? { by: 'admin' } : {}),
+      s, at: was && was.s === s && was.at ? was.at : new Date().toISOString(), codeOk: codeState, ...(admin ? { by: 'admin' } : {}),
     });
     res.json({ ok: true, saved: true, s });
   }));

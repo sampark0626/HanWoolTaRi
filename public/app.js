@@ -701,13 +701,13 @@
     G.team.push(ST.tabs());
     if (match) { const s = ST.section(); G.team.push(s.html); teamHead = { title: s.title, tag: s.tag }; }
     if (!match && ct < 0 && !VIEW_AS && myCaps().includes('teams'))
-      G.team.push(`<section class="frcard frcoach"><header><h3>팀 구성</h3><span>선수단 전용</span></header>
+      G.team.push(`<section class="frcard frcoach"><header><h3>팀 구성</h3><span>두 팀 모두</span></header>
         <p class="frhelp">선수 명단과 포메이션을 수정합니다. 수정한 뒤 「게시하기」를 누르면 회원에게 보입니다.</p>
         <button type="button" class="primary" data-go="board">팀 구성 열기</button></section>`);
     if (ct >= 0) {
       const myturn = BOARD.phase === 'draft' && BOARD.turn === ct;
       if (myturn) todo.push({ sec: 'team', text: '현재 선수를 선택하실 차례입니다', go: 'coach' });
-      if (!match) G.team.push(`<section class="frcard frcoach"><header><h3>팀 구성</h3><span>선수단 전용 · ${esc(teamName(ct))} ${isDelegateV(voter) ? '보조 감독' : '감독'}</span></header>
+      if (!match) G.team.push(`<section class="frcard frcoach"><header><h3>팀 구성</h3><span>${esc(teamName(ct))} ${isDelegateV(voter) ? '보조 감독' : '감독'}</span></header>
         <p class="frhelp">${BOARD.phase === 'setup' ? '총무가 팀 나누기를 시작하면 선수를 선택할 수 있습니다.'
           : hasForm(ct) ? '게시한 포메이션이 회원에게 보입니다. 수정한 뒤에는 다시 게시해 주세요.' : '선수와 자리를 정한 뒤 「게시하기」를 누르면 회원에게 보입니다.'}</p>
         <button type="button" class="primary" data-go="coach">팀 구성 열기</button></section>`);
@@ -2263,6 +2263,10 @@
     for (const b of e.target.closest('.rvgame').querySelectorAll('.rvbar button')) b.disabled = b.dataset.rv === 'publish' && !!RV.lack(g);
   });
   $('cards').addEventListener('change', e => ST.change(e.target));
+  $('cards').addEventListener('pointerdown', ST.down);
+  document.addEventListener('pointermove', ST.move);
+  document.addEventListener('pointerup', e => ST.up(e, false));
+  document.addEventListener('pointercancel', e => ST.up(e, true));
   $('cards').addEventListener('toggle', e => { if (e.target.matches('.stmore')) ST.more(e.target.open); if (e.target.matches('.rvmonths')) RVUI.months = e.target.open; }, true);
   window.addEventListener('beforeunload', e => { if (ST.dirty() || Object.values(RVUI.draft).some(d => !RV.empty(d))) e.preventDefault(); });
   $('cards').addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'postForm') savePost(e.target); if (e.target.id === 'vidForm') saveVideo(e.target); if (e.target.id === 'ideaForm') addIdea(e.target); });

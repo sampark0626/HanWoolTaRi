@@ -23,6 +23,7 @@ async function serve(t, clock) {
     numbers: async () => ({ 회원님: 7 }), AUTH: {}, NEED_CODE: false, IS_PROD: false, HL_KEY: '', codeOk: () => true, tooMany: () => false, noteFail() {}, fails: new Map() };
   require('../starting-routes')(app, { ...deps, now: () => clock.t });
   require('../match-routes')(app, { ...deps, store: require('../match-store')(null), quickStore: require('../quick-store')(null) });
+  require('../event-routes')(app, { ...deps, store: eventStore });
   const srv = app.listen(0); await new Promise(r => srv.once('listening', r)); t.after(() => srv.close());
   const call = async (path, me, body, phone = 'ok') => {
     const r = await fetch(`http://127.0.0.1:${srv.address().port}/api${path}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
@@ -53,12 +54,12 @@ test('작성은 선수단만, 게시 전에는 선수단과 운영단장만 보�
   assert.equal((await save('감독님')).status, 403);                       // 아직 하루 전이 아니다
   assert.equal((await call('/starting', '감독님')).body.active, false);
   clock.t = kst('2027-01-09T09:00:00');
-  for (const n of ['단장님', '운영님', '회원님', null]) assert.equal((await save(n)).status, 403, String(n));
+  for (const n of ['단장님', '회장님', '운영님', '회원님', null]) assert.equal((await save(n)).status, 403, String(n));
   assert.equal((await save('감독님', {}, 'wait')).status, 403);           // 번호가 확인되지 않은 계정
   assert.equal((await save('감독님')).status, 200);
   const see = async (n, p) => (await call('/starting', n, null, p)).body;
   const boss = await see('단장님'), coach = await see('감독님');
-  assert.ok(boss.see && !boss.edit && boss.line.slots[1] === '회원님');
+  for (const b of [boss, await see('회장님')]) assert.ok(b.see && !b.edit && b.line.slots[1] === '회원님');
   assert.ok(coach.edit && coach.rev === 1 && !coach.pool.some(p => p.v === '휴면님'));
   assert.deepEqual(coach.pool.find(p => p.v === '회원님'), { v: '회원님', label: '회원님', num: 7, going: true });
   for (const n of ['운영님', '회원님']) { const b = await see(n); assert.ok(!b.line && !b.see && b.rev === 0, n); assert.deepEqual(b.pool.map(p => p.v), ['회원님']); }
@@ -67,8 +68,14 @@ test('작성은 선수단만, 게시 전에는 선수단과 운영단장만 보�
   assert.equal((await save('감독님', { rev: 1, open: true })).status, 200);
   const b = await see('회원님');
   assert.equal(b.line.form, '4-3-3'); assert.equal(b.line.by, undefined);
-  assert.equal((await save('회장님', { rev: 2 })).status, 200);
+  assert.equal((await save('감독님', { rev: 2 })).status, 200);
   assert.equal((await see('회원님')).line, null);                         // 게시 취소
+});
+
+test('참석을 먼저 신청한 순서로 명단을 준다', async t => {
+  const { call, eventStore } = await serve(t, { t: kst('2027-01-09T09:00:00') }), { id } = await eventStore.create(ev('2027-01-10'));
+  for (const [n, at] of [['감독님', '2027-01-08T03:00:00Z'], ['선수님', '2027-01-07T01:00:00Z'], ['회원님', '2027-01-07T09:00:00Z']]) await eventStore.reply(id, n, { s: 'yes', at });
+  assert.deepEqual((await call('/starting', '감독님')).body.pool.filter(p => p.going).map(p => p.v), ['선수님', '회원님', '감독님']);
 });
 
 test('잘못된 라인업은 받지 않는다', () => {
@@ -89,4 +96,32 @@ test('상대팀 경기 날 첫 경기는 상대 이름과 게시한 라인업으
   await call('/starting/save?key=me', '감독님', { ...s, rev: 1, open: true });
   m = (await make(3)).body.match;
   assert.deepEqual(m.lineup.map(r => [r.member, r.pos, r.team]), [['감독님', 'GK', 0], ['회원님', 'LB', 0]]);
+});
+
+test('참석을 다시 눌러도 처음 신청한 순서를 지키고, 답을 바꾸면 새로 신청한 것으로 본다', async t => {
+  const { call, eventStore } = await serve(t, { t: Date.now() }), { id } = await eventStore.create(ev('2099-01-04'));
+  const say = s => call('/events/reply', '회원님', { id, s }), at = async () => (await eventStore.replies()).find(r => r.member === '회원님').at;
+  await eventStore.reply(id, '회원님', { s: 'yes', at: '2027-01-01T00:00:00.000Z' });
+  assert.equal((await say('yes')).status, 200);
+  assert.equal(await at(), '2027-01-01T00:00:00.000Z');
+  await say('no');
+  assert.notEqual(await at(), '2027-01-01T00:00:00.000Z');
+});
+
+// 화면 코드(public/starting.js)를 브라우저 없이 돌린다
+test('자동 갱신 직후에 선수를 바꿔도 자동 배치된 나머지 선수가 남는다', async () => {
+  const pool = Array.from({ length: 13 }, (_, i) => ({ v: '선수' + i, label: '선수' + i, num: i, going: true }));
+  const body = { event: { id: 1, title: '가나FC 경기', date: '2027-01-10' }, from: '2027-01-09', active: true, edit: true, see: true, rev: 0, line: null, pool };
+  const window = { BoardCore: require('../public/core'), Frames: { md: d => d } };
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/starting.js'), 'utf8'),
+    { window, fetch: async () => ({ ok: true, json: async () => JSON.parse(JSON.stringify(body)) }), Date, Math, document: {} });
+  const ST = window.ST, count = () => Number(ST.section().html.match(/<b>(\d+)명<\/b> 배치/)[1]);
+  ST.init({ me: () => '선수0', viewAs: () => false, pos: () => [], foot: () => null, redraw() {} });
+  await ST.load();
+  assert.match(ST.section().html, /<option selected>4-2-3-1/);
+  assert.match(ST.section().html, /서브 2/);
+  await ST.load();                                     // 달라진 것이 없어 다시 그리지 않는다
+  ST.click({ dataset: { st: 'man', v: '선수12' } });
+  ST.click({ dataset: { st: 'seat', i: '3' } });
+  assert.equal(count(), 11);
 });

@@ -792,14 +792,7 @@
     return bi;
   }
   const slotName = C.slotName;
-  function fitTag(name, c) {
-    if (!posOf(name).length) return ['포지션 미입력', 'weak'];
-    if (c < .5) return ['주 포지션', 'good'];
-    if (c < 1.5) return ['부 포지션', 'good'];
-    if (c < 2.5) return ['3순위 포지션', 'good'];
-    if (c < 5) return ['비슷한 자리', 'ok'];
-    return ['경험 없는 자리', 'weak'];
-  }
+  const fitTag = (name, c) => C.fitLabel(posOf(name), c);
   function showSlotSheet() {
     if (!sh.shown) { sh.shown = true; S.busy++; }
     $('slotSheet').hidden = false; document.body.style.overflow = 'hidden';

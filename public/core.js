@@ -163,6 +163,16 @@
     return out;
   }
 
+  // fitCost 를 사람이 읽을 말로. 자체전 보드와 스타팅 라인업이 같이 쓴다
+  function fitLabel(positions, c) {
+    if (!positions || !positions.length) return ['포지션 미입력', 'weak'];
+    if (c < .5) return ['주 포지션', 'good'];
+    if (c < 1.5) return ['부 포지션', 'good'];
+    if (c < 2.5) return ['3순위 포지션', 'good'];
+    if (c < 5) return ['비슷한 자리', 'ok'];
+    return ['경험 없는 자리', 'weak'];
+  }
+
   const clamp01 = n => Math.min(1, Math.max(0, n));
   const round3 = n => Math.round(n * 1000) / 1000;
 
@@ -207,6 +217,6 @@
   return {
     POSITIONS, POS_BY, POS_CODE, isEither, posIndex, slotName, POS_IDS, MAX_POS, FIELD_MAX, FORMATIONS, FORMATION_BY_ID,
     FEET, FOOT_IDS, SLOT_SIDE,
-    fitCost, autoLayout, cleanPieces, cleanPositions, cleanFoot,
+    fitCost, fitLabel, autoLayout, cleanPieces, cleanPositions, cleanFoot,
   };
 });

@@ -1819,9 +1819,9 @@ html.judging { overflow: hidden; }
 .frtools summary:focus-visible, .frtools a.frline:focus-visible { outline-offset: -3px; }
 .mgcard { background: var(--role); border: 1px solid var(--role-line); }
 /* 선수단(감독)만 쓰는 메뉴는 연두색. 운영단의 회색과 나눈다. 운영단장이 볼 때도 같은 색이다 (단장 요청 2027-01-02) */
-:root { --squad: #d3ead9; --squad-line: #9cc8a9; --squad-ink: #1f5a34; }
+:root { --squad: #d3ead9; --squad-line: #9cc8a9; }
 .frcoach { background: var(--squad); border: 1px solid var(--squad-line); }
-.frcoach > header > span { padding: 3px 10px; border-radius: 999px; background: var(--squad-ink); color: #fff; font-size: 14px; }
+.frcoach > header > span { color: #2c4234; }
 .frcoach .frhelp { color: #2c4234; }
 
 #home .mgcard.squad { background: var(--squad); border-color: var(--squad-line); }
@@ -1830,23 +1830,35 @@ html.judging { overflow: hidden; }
 
 /* 스타팅 라인업 */
 .frseason.sttabs button { flex: 1; }
-.stcard h3 { font-size: 18px; } .stsel > h3, .stcard > h3 { margin-top: 14px; }
+.stcard h3 { font-size: 18px; }
 .sttop { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; margin-top: 12px; }
 .sttop label { font-size: 15px; font-weight: 700; }
 .sttop select { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 0 12px; border: 1px solid var(--squad-line); border-radius: 10px; background: #fff; color: inherit; font: inherit; font-size: 17px; }
 .stcard .ghost { min-height: 48px; margin: 0; background: #fff; }
-.stview .lkframe { margin: 14px 0 0; border-radius: 12px; }
+.stwrap { display: grid; grid-template-columns: minmax(0, 1fr) 68px; gap: 8px; align-items: start; margin-top: 14px; }
+.stwrap .lkframe.alone { margin: 0; padding: 6px; } .lkplan > .stwrap { margin: -4px -6px 0; }
+.stfield.fpitch.lkboard { aspect-ratio: 68 / 152; } .stfield .fp { width: 58px; }
+.stside { display: grid; gap: 6px; align-self: stretch; align-content: start; } .stside h4 { font-size: 15px; text-align: center; }
+.stside button { min-width: 0; min-height: 50px; padding: 4px 2px; border: 1px solid #c3c8d0; border-radius: 8px; background: #fff; color: inherit; text-align: center; }
+.stside i { display: block; min-height: 18px; font: 700 18px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; color: #475467; }
+.stside b { display: block; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.stside .me { border: 2px solid var(--hw-blue); } .stside .me b { color: var(--hw-blue); }
 .stfield .fp.none i { background: #fff; color: #475467; border: 2px dashed #8a93a3; font-size: 15px; box-shadow: none; }
 .stfield .fp.none b { color: #475467; font-weight: 500; }
 .stfield .fp.sel { z-index: 2; } .stfield .fp.sel i { box-shadow: 0 0 0 3px #fcfcfb, 0 0 0 6px var(--hw-blue); }
 .stcount { margin-top: 12px; font-size: 16px; }
 .stcard .stwarn { color: #8a3b00; }
-.stpick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-.stpick button { min-width: 0; min-height: 56px; padding: 8px 10px; border: 1px solid var(--squad-line); border-radius: 10px; background: #fff; text-align: left; }
-.stpick b { display: block; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stpick i { margin-right: 6px; font-style: normal; color: #475467; }
-.stpick small { display: block; margin-top: 2px; font-size: 14px; color: #475467; }
-.stpick .in { background: #eef5f0; }
+.stfield [data-st] { touch-action: none; } .stside [data-st] { touch-action: pan-y; }
+.stfield .drag, .stside .drag { z-index: 20; opacity: .85; }
+#stCard .sheet { z-index: 90; }
+.stsheet { max-height: 88dvh; overflow-y: auto; }
+.stsheet [data-st=pick], .stsheet [data-st=seat] { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; margin-top: 8px; padding: 9px 12px; border: 1px solid #c3c8d0; border-radius: 12px; background: #fff; color: inherit; text-align: left; }
+.stsheet .cur { border: 2px solid #11151d !important; }
+.stsheet span { flex: 1; min-width: 0; } .stsheet span b { display: block; font-size: 17px; }
+.stsheet small { font-size: 14px; color: #475467; } .stsheet > * > small, .stsheet details small { max-width: 34%; }
+.stsheet span small { max-width: none; }
+.stsheet em { flex: none; padding: 4px 8px; border-radius: 8px; font-size: 14px; font-style: normal; font-weight: 700; color: #fff; background: #5f6875; }
+.stsheet em.good { background: #17753f; } .stsheet em.ok { background: #8a5a00; }
 .stmore summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; font-size: 16px; font-weight: 700; cursor: pointer; }
 .stacts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; } .stcard .stacts button { min-height: 52px; margin: 0; }
 #home .primary[data-pact="new"] { background: var(--role); color: var(--hw-black); border: 1px solid var(--role-line); }
