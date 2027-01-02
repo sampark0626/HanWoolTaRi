@@ -76,7 +76,14 @@ window.ST = (() => {
       const at = `style="left:clamp(${half}px, ${s.x * 100}%, calc(100% - ${half}px));top:${(1.5 + (s.y - .16) * 108).toFixed(1)}%"`;
       const body = `<i style="--fc:var(--hw-black);--ft:#fff">${pos}</i>${l.map(line).join('')}`, cls = `fp stpos${!edit && slots[i] === me ? ' me' : ''}`;
       return edit ? `<button type="button" class="${cls}" data-st="slot" data-i="${i}" aria-label="${pos} ${l.map(p => esc(p.label)).join(', ') || '비어 있음'}" ${at}>${body}</button>` : `<div class="${cls}" ${at}>${body}</div>`;
-    }).join('')}</div></div></div>`;
+    }).join('')}</div></div>${slots.some(Boolean) ? '<button type="button" class="ghost stpic" data-pic="week">사진 복사</button>' : ''}</div>`;
+  }
+  // 지금 화면에 보이는 전술판을 사진으로 그릴 값. 본인 표시는 넣지 않는다
+  function picture() {
+    const e = L.event, ln = shown(), ed = L.active && can('edit') && D;
+    const form = ed ? D.form : ln ? ln.form : FORM, slots = ed ? D.slots : ln ? ln.slots : lay(firsts(), FORM);
+    return { title: e.title, sub: [FR.md(e.date), e.time, e.place, `참석 ${L.pool.filter(p => p.going).length}명`].filter(Boolean).join(' · '),
+      cells: groups(form, slots).map((l, i) => { const s = C.FORMATION_BY_ID[form].slots[i]; return { x: s.x, y: (1.5 + (s.y - .16) * 108) / 100, pos: code(s.role), lines: l.map(p => ({ num: p.num, name: short(p) })) }; }) };
   }
   const hm = iso => { const t = new Date(Date.parse(iso) + 9 * 3600000).toISOString(); return `${FR.md(t.slice(0, 10))} ${t.slice(11, 16)}`; };
   const squad = body => `<section class="frcard frcoach stcard" id="stCard"><header><h3>스타팅 라인업</h3></header>${body}</section>`;
@@ -176,5 +183,5 @@ window.ST = (() => {
   }
   const dirty = () => !!(D && D.dirty);
   const more = on => { if (D) D.more = on; };
-  return { init: x => { X = x; }, load, reset, now, ready: () => !!L, tabs, section, click, change, dirty, more };
+  return { init: x => { X = x; }, load, reset, now, ready: () => !!L, tabs, section, click, change, dirty, more, picture };
 })();

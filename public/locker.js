@@ -56,8 +56,12 @@
     return `<ul class="lkroom">${mine || !myLabel ? '' : cell(myLabel, null, true, false)}${list.map(g => cell(g.label, g.num, g.me, true)).join('')}</ul>`;
   }
 
+  // 사진용 라커 한 칸. 번호와 이름은 lineup.js renderRoom 이 덧그린다
+  const stamp = () => `<svg xmlns="http://www.w3.org/2000/svg" width="350" height="460" viewBox="0 0 70 92">${DEFS.replace(/^<svg[^>]*>|<\/svg>$/g, '')}
+      <rect x="1" width="68" height="92" fill="url(#lkBack)"/><path d="M1 0h68l-5 6H6Z" fill="#0007"/><g transform="translate(6 17) scale(.29)">${HANG.replace('class="lkhang"', 'fill="none" stroke="#b8c0cd" stroke-width="3.4" stroke-linecap="round"')}<use href="#lkShirt"/></g><path d="M1 88h68v4H1Z" fill="#c9a57c"/></svg>`;
+
   if (typeof document !== 'undefined') document.body.insertAdjacentHTML('afterbegin', DEFS);
-  const api = { DEFS, TEAM, jersey, hero, room };
+  const api = { DEFS, TEAM, jersey, hero, room, stamp };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.LK = api;
 })();

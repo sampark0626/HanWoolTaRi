@@ -1846,6 +1846,7 @@ html.judging { overflow: hidden; }
 .stpos > .me { color: var(--hw-blue); font-weight: 900; }
 .stpos small { font-size: 10px; }
 .stpos em { margin-right: 3px; font: 700 14px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; }
+.lkplan .stpic { margin-top: 30px; } .stcard .stpic { margin-top: 12px; }
 .stcount { margin-top: 12px; font-size: 16px; }
 .stcard .stwarn { color: #8a3b00; }
 #stCard .sheet { z-index: 90; }

@@ -70,7 +70,7 @@ test('디자인 통일: 메인 · 경기 기록 · 계정 화면이 같은 토�
   assert.ok(['index.html', 'matches.html', 'account.html'].every(f => v(f)));
   assert.equal(new Set(['index.html', 'matches.html', 'account.html'].map(v)).size, 1);   // style.css 버전 하나로
   assert.equal((matches.match(/matches\.css\?v=(\d+)/) || [])[1], (account.match(/matches\.css\?v=(\d+)/) || [])[1]);
-  assert.match(index, /frames\.js\?v=23/); assert.match(index, /app\.js\?v=78/);
+  assert.match(index, /frames\.js\?v=23/); assert.match(index, /app\.js\?v=79/);
   assert.match(matches, /frames\.js\?v=23/); assert.match(matches, /matches\.js\?v=15/);
   // 머리 띠·본문 폭·카드 — 경기 기록도 메인의 검정 머리 띠와 560px · 20px 여백
   assert.match(mcss, /body\.matches \.b-bar \{ padding: calc\(26px \+ env\(safe-area-inset-top\)\) 20px 20px; background: var\(--hw-black\); \}/);

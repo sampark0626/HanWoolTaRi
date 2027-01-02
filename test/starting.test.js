@@ -123,6 +123,9 @@ test('자동 갱신 직후에 선수를 바꿔도 자동 배치된 나머지 선
   assert.match(ST.section().html, /<option selected>4-2-3-1/);
   assert.equal((ST.section().html.match(/<span class="stwait/g) || []).length, 2);
   assert.equal(ST.now(), 'match');
+  const pic = ST.picture();                                             // 사진에도 화면과 같은 사람이 모두 들어간다
+  assert.equal(pic.cells.length, 11);
+  assert.equal(pic.cells.reduce((n, c) => n + c.lines.length, 0), 13);
   await ST.load();                                     // 달라진 것이 없어 다시 그리지 않는다
   ST.click({ dataset: { st: 'slot', i: '3' } });
   ST.click({ dataset: { st: 'pick', v: '선수12' } });

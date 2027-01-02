@@ -643,7 +643,7 @@
     const me0 = (CFG.roster.find(x => x.v === voter) || { label: voter }).label;
     let teamHead = null;                   // 팀정보 머리글: 내 자리 한 문장
     const next = EVENTS && EVENTS.upcoming[0], my = CFG.roster.find(x => x.v === voter);
-    G.room.push(next ? LK.room(next, my ? my.label : voter) : '<p class="frhelp frempty">등록된 일정이 없습니다.</p>');
+    G.room.push(next ? LK.room(next, my ? my.label : voter) + (next.going.length ? '<button type="button" class="ghost" data-pic="room">사진 복사</button>' : '') : '<p class="frhelp frempty">등록된 일정이 없습니다.</p>');
     const todo = [];                       // { sec, text, go } — sec 은 아래 탭 중 실제로 그 일이 있는 곳(빨간 점을 찍는다)
     // 승인 대기는 관리 화면에서 하는 일이다. 메인의 「할 일」에만 뜨고 내정보 안에는 없다 — 메인( '') 탭에 점을 찍는다.
     if (PENDING && !VIEW_AS) todo.push({ sec: '', text: `가입 신청 ${PENDING}명 승인 대기`, go: 'approve' });
@@ -723,7 +723,7 @@
       teamHead = { title: t === mt && hasForm(t) ? `${me0} 님은 ${mySpot(t)}입니다` : teamName(t), tag: [t === mt && hasForm(t) ? teamName(t) : '', co ? `감독 ${co}` : '감독 미정', tp.hasField ? tp.f.id : ''].filter(Boolean).join(' · ') };
       G.team.push(`<section class="frcard lkplan">${tp.hasField ? '' : '<header><h3>포메이션</h3></header>'}
         ${tp.hasField ? `<div class="lkframe"><div id="tmField" class="fpitch lkboard">${tp.field}</div></div>${tp.f.note ? `<h3>감독 메모</h3><p class="frnote">${esc(tp.f.note)}</p>` : ''}
-          <button type="button" class="ghost" data-share="${t}">라인업 이미지 저장 · 공유</button>`
+          <button type="button" class="ghost" data-share="${t}">사진 복사</button>`
           : '<p class="frhelp">감독이 아직 포메이션을 게시하지 않았습니다.</p>'}</section>`);
       G.team.push(`<section class="frcard"><header><h3>선수 명단</h3><span>${tp.list.length}명</span></header>
         ${tp.hasField ? '<p class="frhelp"><i class="sdot on"></i>선발</p>' : ''}<ul class="tmlist lklist">${tp.listHtml}</ul></section>`);
@@ -1536,7 +1536,14 @@
   function shareTeam(t) {
     if (!window.LU || !BOARD || t < 0) return;
     const f = (BOARD.formation || [])[t] || {};
-    LU.openShare(LU.fromBoard(BOARD, t, f.pieces || {}, f.id || ''));
+    LU.openShare(LU.fromBoard(BOARD, t, f.pieces || {}, f.id || ''), true);
+  }
+  // 이번주 경기 전술판과 라커룸 참석 명단을 사진으로 복사한다 (단장 요청 2027-01-02)
+  function copyPhoto(k) {
+    if (k === 'week') { const o = ST.picture(); return LU.openPhoto({ title: o.title, draw: () => LU.renderWeek(o), copy: true }); }
+    const e = EVENTS.upcoming[0];
+    const o = { title: e.title, sub: [FR.md(e.date), e.time, e.place, `참석 ${e.going.length}명`].filter(Boolean).join(' · '), list: e.going.map(p => ({ label: p.label, num: p.num })), stamp: LK.stamp() };
+    LU.openPhoto({ title: `${e.title} 참석`, draw: () => LU.renderRoom(o), copy: true });
   }
 
   // ---------- 관리자 ----------
@@ -1796,7 +1803,7 @@
         ? `<div class="lkframe alone"><div class="fpitch lkboard" id="adField">${tp.field}</div></div>
            <p class="note">${tp.f.note ? '감독 메모 — ' + esc(tp.f.note) : '포메이션 ' + esc(tp.f.id || '')}</p>`
         : '<p class="note">감독이 아직 포메이션을 게시하지 않았습니다. 팀원만 보여드립니다.</p>') +
-        `<button type="button" class="ghost" data-share="1">라인업 이미지 저장 · 공유</button>
+        `<button type="button" class="ghost" data-share="1">사진 복사</button>
          <h3 class="sub">팀원 ${tp.list.length}명${tp.hasField ? ' <span class="sleg"><i class="sdot on"></i>스타팅</span>' : ''}</h3>
          <ul class="tmlist lklist boxed">${tp.listHtml}</ul>`;
     }
@@ -2230,8 +2237,9 @@
   });
   $('cards').addEventListener('click', e => {
     const ft = e.target.closest('[data-foot]'); if (ft) return saveFoot(ft);
-    const x = e.target.closest('[data-st],[data-season],[data-ideadel],[data-pact],[data-post],[data-team],[data-share],[data-tab],[data-weeks],[data-flow],[data-rv],[data-fill],[data-sc],.frthumb,[data-go]'); if (!x) return;
+    const x = e.target.closest('[data-pic],[data-st],[data-season],[data-ideadel],[data-pact],[data-post],[data-team],[data-share],[data-tab],[data-weeks],[data-flow],[data-rv],[data-fill],[data-sc],.frthumb,[data-go]'); if (!x) return;
     const d = x.dataset;
+    if (d.pic) return copyPhoto(d.pic);
     if (d.st) return ST.click(x);
     if (d.season) return seasonPick(x);
     if (d.ideadel) return delIdea(x);

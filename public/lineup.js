@@ -314,19 +314,98 @@
     return cv;
   }
 
+  // 사진 공통 머리글. 아래쪽 여백은 카카오톡에서 잘려 보이지 않을 만큼만 둔다
+  const NUM = s => `700 ${s}px "Barlow Condensed","Arial Narrow",sans-serif`;
+  const INK = '#0d1118';
+  function sheetCanvas(h, title, sub) {
+    const cv = document.createElement('canvas'); cv.width = 1080; cv.height = Math.round(h);
+    const g = cv.getContext('2d');
+    g.fillStyle = INK; g.fillRect(0, 0, 1080, h);
+    let fs = 64; do { g.font = font('900', fs); } while (g.measureText(title).width > 1000 && (fs -= 4) > 30);
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(title, 40, 92);
+    g.fillStyle = '#b9c1ce'; g.font = font('500', 34); g.fillText(sub, 40, 148);
+    return [cv, g];
+  }
+
+  // 이번주 경기 전술판. 화면의 판(.lkboard)과 같은 모양으로 그린다. o: starting.js picture()
+  function renderWeek(o) {
+    const X = 30, Y = 190, W = 1020, H = W * 96 / 68, k = W / 290;
+    const [cv, g] = sheetCanvas(Y + H + 50, o.title, o.sub);
+    g.fillStyle = '#c9ccd0'; rr(g, X - 18, Y - 18, W + 36, H + 36, 24); g.fill();
+    g.fillStyle = '#fcfcfb'; g.fillRect(X, Y, W, H);
+    g.save(); g.translate(X, Y); g.scale(W / 680, H / 1050); g.strokeStyle = '#aeb9cb'; g.lineWidth = 4;
+    ['M20 20h640v1010H20ZM20 525h640M138 20v165h404V20M248 20v55h184V20M138 1030V865h404v165M248 1030v-55h184v55',
+      'M248 525a92 92 0 1 0 184 0a92 92 0 1 0-184 0', 'M267 185a92 92 0 0 0 146 0M267 865a92 92 0 0 1 146 0'].forEach(d => g.stroke(new Path2D(d)));
+    g.restore();
+    for (const c of o.cells) {
+      const parts = c.lines.map((l, i) => {
+        const w = i ? '500' : '700', m = /^(.*?) ?(\(.+\))$/.exec(l.name) || [0, l.name, ''];
+        const runs = [[l.num == null ? '' : String(l.num), NUM(14 * k), 3 * k], [m[1], font(w, 13 * k), 0], [m[2], font('500', 10 * k), 0]].filter(r => r[0]);
+        return { runs, w: runs.reduce((a, r) => { g.font = r[1]; return a + g.measureText(r[0]).width + r[2]; }, 0) + 6 * k };
+      });
+      const half = Math.max(20 * k, ...parts.map(p => p.w / 2)), cx = X + Math.min(Math.max(c.x * W, half), W - half), top = Y + c.y * H;
+      g.beginPath(); g.arc(cx, top + 15 * k, 15 * k, 0, Math.PI * 2); g.fillStyle = INK; g.fill();
+      g.fillStyle = '#fff'; g.font = NUM(17 * k); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(c.pos, cx, top + 15.5 * k);
+      g.textAlign = 'left';
+      parts.forEach((p, i) => {
+        const y = top + (31 + 16 * i) * k; let x = cx - p.w / 2;
+        g.fillStyle = 'rgba(252,252,251,.9)'; g.fillRect(x, y, p.w, 16 * k); x += 3 * k;
+        g.fillStyle = i ? '#59606c' : '#11151d';
+        for (const r of p.runs) { g.font = r[1]; g.fillText(r[0], x, y + 8.5 * k); x += g.measureText(r[0]).width + r[2]; }
+      });
+    }
+    return cv;
+  }
+
+  // 라커룸 참석 명단. o: { title, sub, list: [{ label, num }], stamp } — stamp 는 번호 없는 라커 한 칸(SVG 글)
+  async function renderRoom(o) {
+    const img = new Image(), url = URL.createObjectURL(new Blob([o.stamp], { type: 'image/svg+xml' }));
+    try { await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('이미지를 만들지 못했습니다.')); img.src = url; }); }
+    finally { URL.revokeObjectURL(url); }
+    const n = o.list.length, cols = n > 20 ? 6 : 5, GAP = 14, w = (1080 - 48 - GAP * (cols - 1)) / cols, h = w * 92 / 70, row = h + 74;
+    const [cv, g] = sheetCanvas(190 + row * Math.ceil(n / cols) + 10, o.title, o.sub);
+    const cell = document.createElement('canvas'); cell.width = Math.round(w); cell.height = Math.round(h);   // 한 번만 그려 두고 찍는다 (매번 그리면 몇 초 걸린다)
+    cell.getContext('2d').drawImage(img, 0, 0, cell.width, cell.height);
+    o.list.forEach((p, i) => {
+      const x = 24 + (i % cols) * (w + GAP), y = 190 + Math.floor(i / cols) * row, cx = x + w / 2, u = w / 70;
+      g.drawImage(cell, x, y, w, h);
+      g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      if (p.num != null) {
+        g.font = NUM((String(p.num).length > 2 ? 72 : 100) * .29 * u); g.lineJoin = 'round'; g.lineWidth = 5 * .29 * u;
+        g.strokeStyle = '#fff'; g.strokeText(p.num, x + 35 * u, y + 57 * u); g.fillStyle = '#c8202f'; g.fillText(p.num, x + 35 * u, y + 57 * u);
+      }
+      let fs = 34; do { g.font = font('700', fs); } while (g.measureText(p.label).width > w + 8 && --fs > 18);
+      g.fillStyle = '#fff'; g.fillText(p.label, cx, y + h + 42);
+    });
+    return cv;
+  }
+
   // ───────────────────────── 저장·공유 시트 ─────────────────────────
   async function ensureFonts() {
     if (!document.fonts || !document.fonts.load) return;
     try {
-      await Promise.all(['500', '600', '700', '800', '900'].map(w => document.fonts.load(`${w} 24px "Noto Sans KR"`, '한글ABC12')));
+      await Promise.all(['500', '600', '700', '800', '900'].map(w => document.fonts.load(`${w} 24px "Noto Sans KR"`, '한글ABC12')).concat(document.fonts.load(NUM(24), 'GK12')));
     } catch (e) { /* 폰트를 못 불러오면 기본 글꼴로 그린다 */ }
   }
 
-  async function openShare(o) {
+  const openShare = (o, copy) => openPhoto({ title: `${o.teamName} 라인업`, draw: () => renderCard(o), copy });
+
+  // 사진을 만들어 보여준다. copy 면 만들자마자 클립보드에 넣는다 — 카카오톡에 바로 붙여 넣도록 (단장 요청 2027-01-02)
+  async function openPhoto({ title, draw, copy }) {
     if (typeof document === 'undefined') return;
     const ov = document.createElement('div');
     ov.className = 'lu-ov';
-    ov.innerHTML = '<div class="lu-box"><p class="lu-load">이미지를 만드는 중…</p></div>';
+    ov.innerHTML = '<div class="lu-box"><p class="lu-load">사진을 만들고 있습니다</p></div>';
+    const made = (async () => {
+      await ensureFonts();
+      const blob = await new Promise(async (res, rej) => { try { (await draw()).toBlob(res, 'image/png'); } catch (e) { rej(e); } });
+      if (!blob) throw new Error('이미지를 만들지 못했습니다.');
+      return blob;
+    })();
+    // 누른 그 순간에 불러야 아이폰이 허락한다. 그래서 사진이 다 되기 전에 약속(Promise)으로 넘긴다
+    const canCopy = !!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem);
+    const toClip = async () => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': made })]); return true; } catch (e) { return false; } };
+    const copied = copy && canCopy ? toClip() : null;
     document.body.appendChild(ov);
     document.body.style.overflow = 'hidden';
     let url = '';
@@ -339,26 +418,29 @@
     document.addEventListener('keydown', onKey);
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
     try {
-      await ensureFonts();
-      const cv = renderCard(o);
-      const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
-      if (!blob) throw new Error('이미지를 만들지 못했습니다.');
+      const blob = await made;
       url = URL.createObjectURL(blob);
-      const fname = `${String(o.teamName).replace(/[\\/:*?"<>|]/g, '')}_라인업.png`;     // 파일 이름에 못 쓰는 글자는 뺀다
-      const tn = esc(o.teamName), fn = esc(fname);
+      const fname = `${String(title).replace(/[\\/:*?"<>|]/g, '').replace(/ /g, '_')}.png`;     // 파일 이름에 못 쓰는 글자는 뺀다
+      const tn = esc(title), fn = esc(fname);
       const file = new File([blob], fname, { type: 'image/png' });
       const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
-      ov.innerHTML = `<div class="lu-box" role="dialog" aria-modal="true" aria-label="${tn} 라인업 이미지">
-        <h3>${tn} 라인업</h3>
-        <img src="${url}" alt="${tn} 라인업">
-        <p class="lu-hint">이미지를 길게 눌러 저장하거나, 아래 버튼으로 공유해 주세요.</p>
-        ${canShare ? '<button type="button" class="primary" data-lu="share">공유하기</button>' : ''}
-        <a class="${canShare ? 'ghost' : 'primary'} linkbtn" data-lu="save" href="${url}" download="${fn}">이미지 저장</a>
+      ov.innerHTML = `<div class="lu-box" role="dialog" aria-modal="true" aria-label="${tn} 사진">
+        <h3>${tn}</h3>
+        <p class="lu-hint" role="status"></p>
+        <img src="${url}" alt="${tn}">
+        ${canCopy ? '<button type="button" class="primary" data-lu="copy">사진 복사</button>' : ''}
+        ${canShare ? `<button type="button" class="${canCopy ? 'ghost' : 'primary'}" data-lu="share">공유하기</button>` : ''}
+        <a class="${canCopy || canShare ? 'ghost' : 'primary'} linkbtn" data-lu="save" href="${url}" download="${fn}">사진 저장</a>
         <button type="button" class="plainlink" data-lu="close">닫기</button></div>`;
+      const say = ok => { ov.querySelector('.lu-hint').textContent = ok ? '사진을 복사했습니다. 카카오톡 대화창에 붙여 넣으세요.' : ok === false ? '복사하지 못했습니다. 사진을 길게 눌러 복사하거나 공유해 주세요.' : '사진을 길게 눌러 저장할 수도 있습니다.'; };
+      say(null);
+      if (copied) copied.then(say);
       ov.querySelector('[data-lu="close"]').addEventListener('click', close);
+      const cp = ov.querySelector('[data-lu="copy"]');
+      if (cp) cp.addEventListener('click', async () => say(await toClip()));
       const sh = ov.querySelector('[data-lu="share"]');
       if (sh) sh.addEventListener('click', async () => {
-        try { await navigator.share({ files: [file], title: `${o.teamName} 라인업` }); }
+        try { await navigator.share({ files: [file], title }); }
         catch (e) { /* 공유 창을 닫았거나 막힌 경우 — 저장 버튼이 남아 있다 */ }
       });
     } catch (e) {
@@ -368,5 +450,5 @@
     }
   }
 
-  return { POS_ORDER, ANCHORS, splitLabel, mainName, approxWidth, placeBench, fromBoard, decoratePitch, renderCard, openShare };
+  return { POS_ORDER, ANCHORS, splitLabel, mainName, approxWidth, placeBench, fromBoard, decoratePitch, renderCard, renderWeek, renderRoom, openShare, openPhoto };
 });
