@@ -2262,10 +2262,6 @@
     for (const b of e.target.closest('.rvgame').querySelectorAll('.rvbar button')) b.disabled = b.dataset.rv === 'publish' && !!RV.lack(g);
   });
   $('cards').addEventListener('change', e => ST.change(e.target));
-  $('cards').addEventListener('pointerdown', ST.down);
-  document.addEventListener('pointermove', ST.move);
-  document.addEventListener('pointerup', e => ST.up(e, false));
-  document.addEventListener('pointercancel', e => ST.up(e, true));
   $('cards').addEventListener('toggle', e => { if (e.target.matches('.stmore')) ST.more(e.target.open); if (e.target.matches('.rvmonths')) RVUI.months = e.target.open; }, true);
   window.addEventListener('beforeunload', e => { if (ST.dirty() || Object.values(RVUI.draft).some(d => !RV.empty(d))) e.preventDefault(); });
   $('cards').addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'postForm') savePost(e.target); if (e.target.id === 'vidForm') saveVideo(e.target); if (e.target.id === 'ideaForm') addIdea(e.target); });

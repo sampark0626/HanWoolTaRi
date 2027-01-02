@@ -121,10 +121,10 @@ test('자동 갱신 직후에 선수를 바꿔도 자동 배치된 나머지 선
   ST.init({ me: () => '선수0', viewAs: () => false, pos: () => [], foot: () => null, redraw() {} });
   await ST.load();
   assert.match(ST.section().html, /<option selected>4-2-3-1/);
-  assert.equal((ST.section().html.match(/class="stsub/g) || []).length, 2);
+  assert.equal((ST.section().html.match(/<span class="stwait/g) || []).length, 2);
   assert.equal(ST.now(), 'match');
   await ST.load();                                     // 달라진 것이 없어 다시 그리지 않는다
-  ST.click({ dataset: { st: 'man', v: '선수12' } });
-  ST.click({ dataset: { st: 'seat', i: '3' } });
+  ST.click({ dataset: { st: 'slot', i: '3' } });
+  ST.click({ dataset: { st: 'pick', v: '선수12' } });
   assert.equal(count(), 11);
 });
