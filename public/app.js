@@ -1538,12 +1538,18 @@
     const f = (BOARD.formation || [])[t] || {};
     LU.openShare(LU.fromBoard(BOARD, t, f.pieces || {}, f.id || ''), true);
   }
-  // 이번주 경기 전술판과 라커룸 참석 명단을 사진으로 복사한다 (단장 요청 2027-01-02)
+  // 이번주 경기 전술판과 라커룸 참석 명단을 사진 한 장으로 복사한다. 어느 쪽에서 눌러도 같다 (단장 요청 2027-01-02)
+  // 다음 일정이 자체전처럼 전술판이 없는 날이면 라커룸에서는 참석 명단만 담는다
   function copyPhoto(k) {
-    if (k === 'week') { const o = ST.picture(); return LU.openPhoto({ title: o.title, draw: () => LU.renderWeek(o), copy: true }); }
+    const both = o => (o.list.length ? LU.renderRoom({ ...o, week: o, stamp: LK.stamp() }) : LU.renderWeek(o));
+    if (k === 'week') { const o = ST.picture(); return o && LU.openPhoto({ title: o.title, draw: () => both(o), copy: true }); }
     const e = EVENTS.upcoming[0];
     const o = { title: e.title, sub: [FR.md(e.date), e.time, e.place, `참석 ${e.going.length}명`].filter(Boolean).join(' · '), list: e.going.map(p => ({ label: p.label, num: p.num })), stamp: LK.stamp() };
-    LU.openPhoto({ title: `${e.title} 참석`, draw: () => LU.renderRoom(o), copy: true });
+    LU.openPhoto({ title: `${e.title} 참석`, copy: true, draw: async () => {
+      await ST.load();                                       // 방금 누른 참석까지 담는다
+      const w = ST.picture(true);
+      return w && w.id === e.id ? both(w) : LU.renderRoom(o);
+    } });
   }
 
   // ---------- 관리자 ----------

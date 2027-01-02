@@ -78,11 +78,14 @@ window.ST = (() => {
       return edit ? `<button type="button" class="${cls}" data-st="slot" data-i="${i}" aria-label="${pos} ${l.map(p => esc(p.label)).join(', ') || '비어 있음'}" ${at}>${body}</button>` : `<div class="${cls}" ${at}>${body}</div>`;
     }).join('')}</div></div>${slots.some(Boolean) ? '<button type="button" class="ghost stpic" data-pic="week">사진 복사</button>' : ''}</div>`;
   }
-  // 지금 화면에 보이는 전술판을 사진으로 그릴 값. 본인 표시는 넣지 않는다
-  function picture() {
-    const e = L.event, ln = shown(), ed = L.active && can('edit') && D;
+  // 지금 화면에 보이는 전술판을 사진으로 그릴 값. 본인 표시는 넣지 않는다. 그릴 것이 없으면 null
+  // pub: 전술판을 보지 않고 누른 곳(라커룸)에서는 게시하기 전 라인업을 넣지 않는다
+  function picture(pub) {
+    if (!L || !L.soon || !L.event) return null;
+    const e = L.event, s0 = shown(), ln = pub && s0 && !s0.open ? null : s0, ed = !pub && L.active && can('edit') && D;
     const form = ed ? D.form : ln ? ln.form : FORM, slots = ed ? D.slots : ln ? ln.slots : lay(firsts(), FORM);
-    return { title: e.title, sub: [FR.md(e.date), e.time, e.place, `참석 ${L.pool.filter(p => p.going).length}명`].filter(Boolean).join(' · '),
+    if (!slots.some(Boolean)) return null;
+    return { id: e.id, title: e.title, list: L.pool.filter(p => p.going).map(p => ({ label: p.label, num: p.num })), sub: [FR.md(e.date), e.time, e.place, `참석 ${L.pool.filter(p => p.going).length}명`].filter(Boolean).join(' · '),
       cells: groups(form, slots).map((l, i) => { const s = C.FORMATION_BY_ID[form].slots[i]; return { x: s.x, y: (1.5 + (s.y - .16) * 108) / 100, pos: code(s.role), lines: l.map(p => ({ num: p.num, name: short(p) })) }; }) };
   }
   const hm = iso => { const t = new Date(Date.parse(iso) + 9 * 3600000).toISOString(); return `${FR.md(t.slice(0, 10))} ${t.slice(11, 16)}`; };

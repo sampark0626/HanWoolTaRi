@@ -328,9 +328,14 @@
   }
 
   // 이번주 경기 전술판. 화면의 판(.lkboard)과 같은 모양으로 그린다. o: starting.js picture()
+  const WEEK_H = 190 + 1020 * 96 / 68 + 50;
   function renderWeek(o) {
+    const [cv, g] = sheetCanvas(WEEK_H, o.title, o.sub);
+    drawWeek(g, o);
+    return cv;
+  }
+  function drawWeek(g, o) {
     const X = 30, Y = 190, W = 1020, H = W * 96 / 68, k = W / 290;
-    const [cv, g] = sheetCanvas(Y + H + 50, o.title, o.sub);
     g.fillStyle = '#c9ccd0'; rr(g, X - 18, Y - 18, W + 36, H + 36, 24); g.fill();
     g.fillStyle = '#fcfcfb'; g.fillRect(X, Y, W, H);
     g.save(); g.translate(X, Y); g.scale(W / 680, H / 1050); g.strokeStyle = '#aeb9cb'; g.lineWidth = 4;
@@ -354,20 +359,21 @@
         for (const r of p.runs) { g.font = r[1]; g.fillText(r[0], x, y + 8.5 * k); x += g.measureText(r[0]).width + r[2]; }
       });
     }
-    return cv;
   }
 
   // 라커룸 참석 명단. o: { title, sub, list: [{ label, num }], stamp } — stamp 는 번호 없는 라커 한 칸(SVG 글)
+  // week(전술판)가 있으면 전술판 아래에 붙여 한 장으로 만든다. 클립보드에는 사진이 한 장만 들어간다 (단장 요청 2027-01-02)
   async function renderRoom(o) {
     const img = new Image(), url = URL.createObjectURL(new Blob([o.stamp], { type: 'image/svg+xml' }));
     try { await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('이미지를 만들지 못했습니다.')); img.src = url; }); }
     finally { URL.revokeObjectURL(url); }
-    const n = o.list.length, cols = n > 20 ? 6 : 5, GAP = 14, w = (1080 - 48 - GAP * (cols - 1)) / cols, h = w * 92 / 70, row = h + 74;
-    const [cv, g] = sheetCanvas(190 + row * Math.ceil(n / cols) + 10, o.title, o.sub);
+    const n = o.list.length, cols = o.week ? Math.min(8, Math.max(6, Math.ceil(n / 2))) : n > 20 ? 6 : 5, top = o.week ? WEEK_H : 190, GAP = 14, w = (1080 - 48 - GAP * (cols - 1)) / cols, h = w * 92 / 70, row = h + 74;
+    const [cv, g] = sheetCanvas(top + row * Math.ceil(n / cols) + 10, o.title, o.sub);
+    if (o.week) drawWeek(g, o.week);
     const cell = document.createElement('canvas'); cell.width = Math.round(w); cell.height = Math.round(h);   // 한 번만 그려 두고 찍는다 (매번 그리면 몇 초 걸린다)
     cell.getContext('2d').drawImage(img, 0, 0, cell.width, cell.height);
     o.list.forEach((p, i) => {
-      const x = 24 + (i % cols) * (w + GAP), y = 190 + Math.floor(i / cols) * row, cx = x + w / 2, u = w / 70;
+      const x = 24 + (i % cols) * (w + GAP), y = top + Math.floor(i / cols) * row, cx = x + w / 2, u = w / 70;
       g.drawImage(cell, x, y, w, h);
       g.textAlign = 'center'; g.textBaseline = 'alphabetic';
       if (p.num != null) {

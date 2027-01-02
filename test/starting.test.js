@@ -130,4 +130,7 @@ test('자동 갱신 직후에 선수를 바꿔도 자동 배치된 나머지 선
   ST.click({ dataset: { st: 'slot', i: '3' } });
   ST.click({ dataset: { st: 'pick', v: '선수12' } });
   assert.equal(count(), 11);
+  assert.equal(pic.list.length, 13);                                    // 전술판 아래에 붙일 참석 명단
+  assert.equal(ST.picture().cells[3].lines[0].name, '선수12');
+  assert.deepEqual(ST.picture(true).cells, pic.cells);                  // 라커룸에서 만든 사진에는 게시 전 배치가 들어가지 않는다
 });
